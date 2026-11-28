@@ -387,7 +387,7 @@ class Game:
                 f"PLAYER: HP {p['hp']}/{p['max_hp']}, AC {self.eng.calculate_ac()}, "
                 f"STR {p['stats']['STR']} DEX {p['stats']['DEX']} CON {p['stats']['CON']} "
                 f"INT {p['stats']['INT']} WIS {p['stats']['WIS']} CHA {p['stats']['CHA']}\n"
-                f"SITUATION: {focus or 'The player wants to try something creative here.'}")
+                f"SITUATION: {focus or 'The player has described what they want to try here.'}")
         msgs = [{"role": "system", "content": SYSTEM_IMPROV},
                 {"role": "user", "content": user}]
         text, log = self.llm.improvise(msgs, T.SCHEMAS, self.dispatch,
@@ -399,6 +399,43 @@ class Game:
             self.last_narration = text
         else:
             ui.warn("(the LLM could not resolve the moment - the engine holds.)")
+
+    def _improvise_prompt(self):
+        """Bare 'improvise'/'i' (or the single-player I-choice): ask what the
+        player wants to do, then improvise that. The prompt IS the explicit
+        go-ahead, so there is no redundant Y/n confirm before a charge is spent.
+        An empty answer aborts (no insight spent)."""
+        try:
+            what = ui.prompt("What do you want to do? > ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            what = ""
+        if not what:
+            ui.warn("You hold your course - no insight spent.")
+            return
+        self.improvise(what, confirm=False)
+
+    def _unrecognized(self, raw):
+        """A line the parser did not recognise.
+        * Multiplayer: it is passed straight to the shared feed as chat - the
+          players talking to each other, not an improvise offer.
+        * Singleplayer: a two-option menu - (I)mprovise (then a clear
+          "What do you want to do?" prompt) or (H)elp for the command list.
+        Empty input on the menu just aborts (no insight spent)."""
+        if E.MODE == "multi":
+            ui.say(f"P1: {raw}")
+            return
+        try:
+            ans = ui.prompt("(I)mprovise or (H)elp for commands? > ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            ans = ""
+        if ans in ("i", "improvise"):
+            self._improvise_prompt()
+        elif ans in ("h", "help"):
+            ui.warn(self.HELP)
+        else:
+            ui.warn("You hold your course - no insight spent.")
 
     # ---------- helpers ----------
     def _fmt_move(self, res):
@@ -1627,8 +1664,11 @@ class Game:
         "\n"
         "INSIGHT (WIS-based, spent on unorthodox problem-solving):\n"
         "  improvise / i [what you try]   - asks the GM to resolve anything else\n"
-        "  Anything the parser doesn't recognise is offered as an improvise,\n"
-        "  and you are asked [Y/n] before a charge is spent.\n"
+        "            (bare 'improvise'/'i' asks 'What do you want to do?')\n"
+        "  Singleplayer: anything the parser doesn't recognise offers a menu -\n"
+        "  (I)mprovise (then 'What do you want to do?') or (H)elp for commands.\n"
+        "  Multiplayer: anything the parser doesn't recognise is passed to the\n"
+        "  shared feed as chat (the players talking to each other).\n"
         "\n"
         "COMBAT (auto-starts when a monster blocks your way):\n"
         "  attack (or Enter)  swing your equipped weapon\n"
@@ -1761,7 +1801,7 @@ class Game:
         elif verb == "roll":
             self.cmd_roll(arg or "")
         elif verb == "improvise" or verb == "i":
-            self.improvise(arg)
+            self._improvise_prompt() if arg is None else self.improvise(arg, confirm=False)
         elif verb == "narrate":
             self.narrate_on = not self.narrate_on
             ui.warn(f"LLM narration {'ON' if self.narrate_on else 'OFF'}.")
@@ -1772,11 +1812,9 @@ class Game:
         elif verb in ("jump", "leap", "hop"):
             self.cmd_jump(arg)
         else:
-            # parser miss -> offer improvise (confirmed, costs insight)
-            if self.insight > 0:
-                self.improvise(raw, confirm=True)
-            else:
-                ui.warn("Unknown command. Type 'help'.")
+            # parser miss -> mode-aware: multi passes it as chat; single
+            # offers the (I)mprovise / (H)elp menu (no improvise offer in multi).
+            self._unrecognized(raw)
 
         # --- redraw tail: room + HUD after every action, so state-changing
         # commands (equip, use, buy, sleep...) never leave a stale screen.

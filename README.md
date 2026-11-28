@@ -81,14 +81,71 @@ your character on first run.
 | `shop` / `buy` / `sell` | merchants are in the town (and some talk to you while selling) |
 | `cast` | mix reagents into spells from what you carry |
 | `sleep` | bedroll in the dungeon, or the inn — restores HP and insight |
-| `improvise` (or `i`) | try *anything else* — the GM resolves it (costs 1 insight) |
+| `improvise` (or `i`) | try *anything else* — the GM resolves it (costs 1 insight). Bare `improvise`/`i` asks **"What do you want to do?"**; `improvise <what you try>` uses it directly |
 | `status` / `time` / `roll` | character panel / day & hour / ad-hoc die roll |
 | `narrate` | toggle LLM prose on/off (**on by default**) |
 | `save` / `help` / `quit` / `reset` | exactly what they say |
 
-Anything the parser doesn't recognise is offered as an *improvise* — you're
-asked `[Y/n]` before an insight charge is spent. Combat auto-starts when
-something blocks your way: `attack`, `flee`, or `parley` your way out.
+**When the parser doesn't recognise a line** (this is mode-aware):
+
+- **Singleplayer:** you get a menu — **(I)mprovise** or **(H)elp** for the
+  command list. Pick **I** and you're asked *"What do you want to do?"*, so
+  you can retype your idea into a clear improvise action (it costs 1 insight).
+- **Multiplayer:** the line is passed straight to the shared feed as **chat** —
+  the players talking to each other, not an improvise offer.
+
+Combat auto-starts when something blocks your way: `attack`, `flee`, or
+`parley` your way out.
+
+---
+
+## Multiplayer (the "Caller" model)
+
+Multiplayer is one shared world driven by a single player — the **Caller** —
+with up to three **satellites** standing at the Caller's side. There is no
+separate server to run or configure beyond the normal web mode above: everyone
+opens the same page and picks a role.
+
+**The model, in one line:** the Caller drives the whole game (move, fight,
+shop, quests, improvise). Satellites are combatants co-located with the Caller
+— they **lock in** their next-turn combat action (Fight or Pass) and **chat**
+to the party. Loot and keys go to the Caller; a satellite at 0 HP is *down*
+for the session; if the Caller dies while a satellite is down, everyone
+respawns together, and the Caller revives a fallen satellite at the Temple of
+Radiance.
+
+### Starting a session
+
+Open the web page — the mode picker appears on load (and again after a reset).
+
+1. **How will you play?** → pick **Single-player** or **Multiplayer**.
+2. If **Multiplayer**:
+   - **how many players?** → 1 / 2 / 3 / 4 (the party size).
+   - **Who are you in this session?** → **Caller (P1)**, **Player 2**,
+     **Player 3**, or **Player 4**. (Your slot can't be larger than the party
+     size.)
+3. **Start.**
+
+### Joining (the satellites)
+
+Each satellite just opens the same page and picks **Multiplayer** → a party
+size → their slot (**Player 2 / 3 / 4**) → **Start**. That's it — no invite,
+no key, no config. The satellite lands at the Caller's side and gets a small
+panel *instead of* the command box:
+
+- **Lock in: Fight** / **Lock in: Pass** — set this satellite's next-turn
+  combat action. (No input = Pass, so the game never waits on a satellite.)
+- **say something to the party…** — post a line to the shared feed (the big
+  chat window).
+
+The **Caller (P1)** keeps the full command box and, on top of the normal
+commands, the satellite verbs: `sat` (roster), `lockin` (see who's ready),
+`revive` (raise a down satellite at the Temple), and `transfer` / `give` /
+`hand` (move gear or gold between the Caller and a satellite).
+
+> The shared feed is the one place everyone writes. In multiplayer, anything
+> the Caller types that isn't a recognised command also lands there as chat —
+> so the big window is a real party channel, not a command box.
 
 ---
 
@@ -156,117 +213,13 @@ data/*.json   the entire world
   paint this.
 - **`api.py` endpoints** — `GET /api/state`, `GET /api/events?cursor=N`,
   `POST /api/command {text}` (409 if busy), `POST /api/answer {text}` for
-  blocking prompts (combat, menus, conversation), `POST /api/reset`. The
-  blocking conversation/combat loops survive HTTP: a command can pause on a
-  prompt, stream new lines to the client, then finish when answered.
-
-## Roadmap
-
-- **Phase 1 — structured command API** ✅
-- **Phase 2 — web shell** ✅ *(shipped with v0.2.0: compass, structured HUD,
-  inventory action buttons, message log, command box, quest offer buttons)*
-- **Phase 3 — hotspots as click targets** ✅ *(arrived early with 2c — chips
-  fire talk / attack / open / pray / get / disarm / search)*
-- **Phase 4 — art assets** (cached room imagery, item icons, a paper doll).
-- **Phase 5 — generated imagery** (on-demand, seeded for consistency).
-
-(A dedicated mobile/touch layout is deliberately out of scope for now — a
-fork is welcome to own it.)
-
-**Content horizons** (we intend to keep building, and so can you): many more
-NPCs with distinct voices, dynamic NPC schedules (who's where, when), expanded
-town districts, an overworld with more towns beyond Luminaria, and more
-quests, monsters, and weird rooms all along the way.
-
-### Magic system (sub-phase 2d, in progress)
-
-The goal: every spell has a **real mechanical effect** that moves the game,
-instead of leaning on the LLM to invent outcomes. Magic is deliberately
-powerful in Luminaria — that's why it's locked behind a complex reagent
-system. The engine resolves the dice, the state, and the consequences; the LLM
-only narrates.
-
-**Damage formula:** a damage spell deals `Xd6 + X` where `X = INT - 10`
-(no halving). Low-level casters can't use the big spells — a L3 Fireball at
-INT 10 is a fizzle.
-
-**Work is landing in batches**, each pushable on its own:
-
-1. **Batch 1 — damage spells + buff infrastructure** *(done, v0.3.1)*: the
-   buff system (durations that tick on the turn loop, feeding AC / attacks /
-   movement), a shared monster-save helper, and the five damage spells —
-   **Fireball**, **Lightning Bolt** (d20 to hit), **Wall of Fire** (damage
-   over time), **Disintegrate** (no corpse), and **Kill** (instant).
-2. **Batch 2 — control spells** *(done, v0.3.2)*: **Sleep** (≤20 HP no save;
-   21+ gets a save; sleeping targets take 10× damage and can be passed by —
-   killing one in sleep costs −3 Virtue), **Hold Person** (persons only, no
-   save), **Web** (DEX attack, works on all types, held until it tears free),
-   **Charm Person** (persons only, no save) and **Charm Monster** (any, no
-   save) — both pacify and clear the encounter — and **Confusion** (−4 to its
-   attacks, 1-in-6 it strikes itself). A data-driven `kind` field was added to
-   every bestiary entry (person / undead / beast / construct / elemental /
-   demon) so Hold/Charm Person can't touch undead or monsters.
-3. **Batch 3 — utility spells** *(done, v0.3.3)*: **Lock** (seals the
-   room's doors, both sides, persists), **Knock** (unlocks them —
-   locked→closed), **Levitate** (5-turn buff; pits / water / gaps don't catch
-   you) and **Fly** (10-turn buff; same gap bypass), **Invisibility** (5-turn
-   buff; no ambushes, and an existing encounter no longer blocks you —
-   slipping back the way you came past a hostile is a flee, −1 Virtue),
-   **Water Breathing** (10-turn buff; forward-compatible for future water
-   rooms / levels), **Passwall** (removes a wall obstacle, permanent),
-   **Teleport** (guaranteed (x, y, z) — out-of-bounds is a comedic void
-   death), **Locate Object or Person** (BFS the floor, direction + rooms
-   away), **Continuous Light** (100-turn glow), **Remove Curse** (clears
-   Cursed + restores max HP), **Dispel Magic** (clears your buffs + the
-   room's enchantments + light), and **Find Traps** (reports the trap here +
-   which adjoining rooms hold them). (Control Weather is deferred until there's
-   weather to control; Read Language was cut for now — nothing in the world
-   needs it yet, it may return with relevant mechanics.)
-4. **Batch 4 — LLM-tool spells** *(done, v0.3.4)*: the seam where the
-   engine returns a **validated fact** and the LLM only writes the voice /
-   roleplay around it — the LLM never invents game state. **Polymorph**
-   (L4; after mixing, name a creature with caution and precision — if it's
-   in the bestiary you take its AC + attack bonus for 3 turns, otherwise the
-   reagents fizzle; the bestiary is the guardrail), **Commune with the Dead**
-   (L5; a corpse in the room answers three yes/no questions — the LLM
-   answers *as the creature it was*, so a rat or a spider has little to say
-   about dungeon trap engineering), **Telekinesis** (L5; throw a room object
-   at the encounter for Xd4+X, or pull one to you — the room's object list
-   is the guardrail), **Speak with Plants** (L4; 5-turn buff; the plants
-   reveal a page, a lore line, or a secret the engine picks from the readable
-   ledger), **Speak with Animals** (L2; 5-turn buff; the beast here answers
-   questions via the LLM), and the wildcard **Wish** (L6; the player describes
-   the effect and the LLM gets access to all engine tools and executes the
-   plan as closely as the rules allow — the cost is already controlled by
-   the Stellar-Ichor reagent). (Divinate was cut for now — too many
-   pitfalls, it may return later; Neutralize Poison was cut as redundant,
-   superseded by Remove Curse / Purify. Both are out of `spells.json` — 42
-   spells remain.)
-5. **Batch 5 — curses + counter-features** *(done, v0.3.5)*: the `Cursed`
-   status finally has a body — it's permanent until **Remove Curse**, and it
-   costs **−1 to hit** in `calculate_attack_bonus`. It's applied two ways: the
-   new **Warding Glyph (Curse)** trap (a failed DEX save sears you) and
-   **negative shrines**. Half of dungeon Shrine rooms now generate as negative
-   (a blackened altar): meditating there with positive Virtue **curses** you,
-   with Virtue ≤ −50 it **drinks your guilt** (+50 Virtue, +1 stat — it
-   "spends" the negativity), and mid-range souls it leaves alone. Positive
-   dungeon shrines trade 50 Virtue for +1 stat, like the town Temple. This
-   batch also **repairs dungeon-shrine meditation** (Shrine rooms were
-   unreachable — only the town `shrine` flag worked) and **fixes the Poison
-   Needle** (it now rolls a CON save and actually applies Poisoned, instead of
-   dealing its 1 damage and dropping the effect). The **`see_invisible`**
-   monster trait (Basilisk, Gargoyle) nullifies the **Invisibility**
-   move-bypass — those creatures see through the illusion and block you.
-   (The glyph feature and Raise-Dead curses from the original Batch 5 scope
-   were dropped — the glyph may return with Read Language.)
-
-The full per-spell design (what each one does, whether it's mechanical, a
-buff, or an LLM tool) is tracked in the project notes. If you're forking,
-batches 1–3 are pure engine work you can read and extend; batch 4 is where
-the LLM-tool seam lives (the engine validates the fact, the LLM only voices it).
-
-Everyone is free to build on this however they wish — it's GPL-3.0. We'll
-keep adding to it; consider this a world with room in it.
+  blocking prompts (combat, menus, conversation), `POST /api/reset`. Multiplayer
+  adds `POST /api/mode` (launch single/multi), `POST /api/lockin` (a satellite's
+  next-turn action), `POST /api/chat` (the shared feed), `POST /api/transfer`
+  (gear/gold to or from a satellite), `GET /api/roster`, and `POST /api/claim`
+  / `POST /api/release` (which browser holds a slot). The blocking
+  conversation/combat loops survive HTTP: a command can pause on a prompt,
+  stream new lines to the client, then finish when answered.
 
 ## License
 

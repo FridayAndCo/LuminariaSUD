@@ -23,7 +23,7 @@ terminal gets colour panels, the API always receives clean, tag-free text.
 
 import re
 
-from io_layer import TerminalIO
+from io_layer import TerminalIO, QueueIO
 
 try:
     from rich.console import Console
@@ -195,7 +195,7 @@ def show_room(engine, narration=None, exits_line=None):
 
 def _is_api():
     """True when a QueueIO sink is active (web mode)."""
-    return type(SINK).__name__ == "QueueIO"
+    return isinstance(SINK, QueueIO)
 
 
 def say(text):
