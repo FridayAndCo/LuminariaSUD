@@ -1321,6 +1321,21 @@ class GameEngine:
                 return s
         return None
 
+    def _party_presence(self):
+        """A one-line description of the party for NPC/scene awareness. In a
+        multi session the NPCs know a party is present (the Caller, who speaks
+        for the party, plus the satellites at the Caller's side); in single the
+        player is alone."""
+        if not self.satellites:
+            return "You are alone - a single adventurer."
+        bits = ["the Caller (who speaks for the party)"]
+        for s in self.satellites:
+            if s.is_down():
+                bits.append(f"{s.slot}, who is down and being supported")
+            else:
+                bits.append(f"{s.slot} ({s.data['hp']}/{s.data['max_hp']} HP)")
+        return "A party is present: " + ", ".join(bits) + "."
+
     def load_satellites(self, party_size):
         """Build the satellite roster for a multi session. P1 is the Caller
         (self.player, already loaded); P2..P(party_size-1) become satellites,
@@ -1635,6 +1650,7 @@ class GameEngine:
             "sleep_hint": sleep_hint,
             "shrine_slot": shrine_slot,
             "time_of_day": self.time_label(),
+            "party": self._party_presence(),
             "lore_grounding": NARRATIVE_CONTEXT,
         }
 
@@ -2131,7 +2147,8 @@ class GameEngine:
         monster = (corpse.get("monster") or "").lower()
         return bool(monster) and (low in monster or monster in low)
 
-    def search_corpse(self, name=None):
+    def search_corpse(self, name=None, player=None):
+        p = player if player is not None else self.player
         """Loot a corpse left by a slain monster in the current room. A bare
         'search' loots the only corpse (or the first unsearched one); naming a
         monster loots that specific corpse. Takes its gold and items, then
@@ -2160,12 +2177,12 @@ class GameEngine:
             items = [list(e) for e in (loot.get("items", []) or [])]
             taken, notes, leftovers = [], [], []
             if gold > 0:
-                self.player.update_gold(gold)
+                p.update_gold(gold)
                 taken.append(f"{gold} gold")
             for entry in items:
                 item_name = entry[0]
                 qty = entry[1] if len(entry) > 1 else 1
-                res = self.player.add_item(item_name, qty)
+                res = p.add_item(item_name, qty)
                 if res.get("success"):
                     taken.append(item_name + (f" x{qty}" if qty > 1 else ""))
                 else:
@@ -3724,6 +3741,7 @@ class GameEngine:
                   "instruction": "Roleplay this character using the traits provided. Remember that citizens of Luminaria have drifting memories."}
         if getattr(npc, "shop", None):
             result["shop"] = npc.shop
+        result["party"] = self._party_presence()
         result.update(self.talk_hook_quest(npc.name))
         return result
 
@@ -4471,12 +4489,13 @@ class GameEngine:
                 "like a remembered sentence. (Virtue +1)"
                 + (f" It is {label}." if label else ""))
 
-    def search_traps(self):
+    def search_traps(self, player=None):
+        p = player if player is not None else self.player
         pos = self.player.data["position"]
         room_id = f"{pos['x']}_{pos['y']}_{pos['z']}"
         room = self.world.get_room(pos["x"], pos["y"], pos["z"])
         # Searching costs an hour of careful work.
-        self.player.update_satiety(-1)
+        p.update_satiety(-1)
 
         if not room.get("trap"):
             if random.random() < 0.05:
@@ -4486,7 +4505,7 @@ class GameEngine:
 
         trap_type = room.get("trap_type", "Pressure Plate (Darts)")
         dc = TRAP_DATA.get(trap_type, {}).get("dc", 12)
-        roll = self.roll_dice(20, max(self.get_stat_bonus("WIS"), self.get_stat_bonus("INT")))
+        roll = self.roll_dice(20, max(self.get_stat_bonus("WIS", p), self.get_stat_bonus("INT", p)))
         if roll >= dc:
             if room_id in self.world.rooms:
                 self.world.rooms[room_id]["trap_spotted"] = True
@@ -4501,7 +4520,7 @@ class GameEngine:
                     self.world.save()
                 msg = (f"You go too deep with your probing fingers and set the "
                        f"{trap_type} off yourself! {res['msg']}")
-                self.player.update_hp(0)
+                p.update_hp(0)
                 return msg
             return (f"You go too deep with your probing fingers and nearly set the "
                     f"{trap_type} off - it holds.")
@@ -4535,7 +4554,7 @@ class GameEngine:
             self.world.save()
         return name, MAGIC_DATA.get("magic_liquids", {}).get(name)
 
-    def scan_magic(self):
+    def scan_magic(self, player=None):
         """Deterministic aura scan of the current room. Facts only - the prose
         is the narrator's job."""
         pos = self.player.data["position"]
@@ -4665,7 +4684,8 @@ class GameEngine:
                 "auras": res["auras"], "reading": res["reading"],
                 "message": "Detect Magic: " + res["reading"]}
 
-    def disarm_trap(self):
+    def disarm_trap(self, player=None):
+        p = player if player is not None else self.player
         pos = self.player.data["position"]
         room_id = f"{pos['x']}_{pos['y']}_{pos['z']}"
         room = self.world.get_room(pos["x"], pos["y"], pos["z"])
@@ -4673,7 +4693,7 @@ class GameEngine:
             return "There is no active trap here to disarm."
         trap_type = room.get("trap_type", "Pressure Plate (Darts)")
         dc = TRAP_DATA.get(trap_type, {}).get("dc", 12)
-        roll = self.roll_dice(20, self.get_stat_bonus("DEX"))
+        roll = self.roll_dice(20, self.get_stat_bonus("DEX", p))
         if roll >= dc:
             if room_id in self.world.rooms:
                 self.world.rooms[room_id]["disarmed"] = True
@@ -4681,7 +4701,7 @@ class GameEngine:
             return f"Click... snap. You successfully disarmed the {trap_type}."
         trap_info = TRAP_DATA.get(trap_type, {})
         damage = trap_info.get("damage", 2)
-        self.player.update_hp(-damage)
+        p.update_hp(-damage)
         return f"Fumble! You triggered the {trap_type} while trying to disarm it and took {damage} damage!"
 
     def _find_obstacle_way(self, room, direction_word=None):
@@ -4692,7 +4712,8 @@ class GameEngine:
                 return d, ob
         return None, None
 
-    def interact_environment(self, action, stat=None, idea_bonus=None):
+    def interact_environment(self, action, stat=None, idea_bonus=None, player=None):
+        p = player if player is not None else self.player
         pos = self.player.data["position"]
         room = self.world.get_room(pos["x"], pos["y"], pos["z"])
         action_lower = str(action).lower()
@@ -4706,7 +4727,7 @@ class GameEngine:
         # The LLM picks the stat and judges the idea; the engine validates both
         # and rolls the die. (Keyword fallback keeps the check usable if the
         # LLM omits a stat.)
-        valid_stats = set(self.player.data["stats"].keys())
+        valid_stats = set(p.data["stats"].keys())
         if stat and str(stat).upper() in valid_stats:
             stat = str(stat).upper()
         elif any(w in action_lower for w in ("rubble", "force", "push", "pull", "break", "crowbar", "portcullis")):
@@ -4722,7 +4743,7 @@ class GameEngine:
         except (TypeError, ValueError):
             bonus = 0
         bonus = max(-5, min(5, bonus))
-        roll = self.roll_dice(20, self.get_stat_bonus(stat) + bonus)
+        roll = self.roll_dice(20, self.get_stat_bonus(stat, p) + bonus)
         dc = 12
         bonus_note = f"{bonus:+d}" if bonus else "\u00b10"
         if roll >= dc:
@@ -4730,7 +4751,8 @@ class GameEngine:
                     "The obstacle has not been cleared automatically; call clear_obstacle() if the solution should finish the puzzle.")
         return (f"Check: {action} using {stat} {bonus_note} against DC {dc} failed ({roll}). The obstacle still blocks the way.")
 
-    def clear_obstacle(self, obstacle_name=None):
+    def clear_obstacle(self, obstacle_name=None, player=None):
+        p = player if player is not None else self.player
         pos = self.player.data["position"]
         key = f"{pos['x']}_{pos['y']}_{pos['z']}"
         room = self.world.rooms.get(key)
@@ -4754,7 +4776,7 @@ class GameEngine:
         # Cleverness and tenacity are themselves virtues: solving an
         # environmental puzzle/obstacle earns a point of Virtue. (Only the
         # successful-clear path reaches here, so it can never double-count.)
-        self.player.update_virtue(1)
+        p.update_virtue(1)
         return f"The {obstacle} is cleared. (Virtue +1)"
 
     # --- doors & obstacles: the way is the thing (dungeon only) ---
@@ -4960,7 +4982,8 @@ class GameEngine:
             return {"text": text}
         return {"text": f"There is nothing to bash to the {direction}."}
 
-    def open_container(self, container_name=None):
+    def open_container(self, container_name=None, player=None):
+        p = player if player is not None else self.player
         pos = self.player.data["position"]
         key = f"{pos['x']}_{pos['y']}_{pos['z']}"
         room = self.world.get_room(pos["x"], pos["y"], pos["z"])
@@ -4999,9 +5022,9 @@ class GameEngine:
             elif isinstance(loot_data, str):
                 item = loot_data
             if item:
-                self.player.add_item(item)
+                p.add_item(item)
             if gold > 0:
-                self.player.update_gold(gold)
+                p.update_gold(gold)
             parts = []
             if item:
                 parts.append(f"a {item}")
@@ -5011,18 +5034,18 @@ class GameEngine:
 
         unlock_clause = ""
         if is_locked:
-            inventory = self.player.data["inventory"]
+            inventory = p.data["inventory"]
             found_key = next((k for k in KEY_DATA if inventory.get(k, 0) > 0), None)
             if found_key:
-                self.player.remove_item(found_key, 1)
+                p.remove_item(found_key, 1)
                 room["chest"]["locked"] = False
                 self.world.save()
                 unlock_clause = f"You turn the {found_key} (consumed) and open the"
             elif inventory.get("Lockpick", 0) > 0:
                 floor_level = abs(int(pos["z"]))
                 dc = 11 + floor_level
-                self.player.update_satiety(-1)
-                roll = self.roll_dice(20, self.get_stat_bonus("DEX"))
+                p.update_satiety(-1)
+                roll = self.roll_dice(20, self.get_stat_bonus("DEX", p))
                 if roll >= dc:
                     room["chest"]["locked"] = False
                     self.world.save()
@@ -5030,7 +5053,7 @@ class GameEngine:
                 else:
                     snap = ""
                     if random.random() < 0.5:
-                        self.player.remove_item("Lockpick", 1)
+                        p.remove_item("Lockpick", 1)
                         snap = " The lockpick snaps!"
                     return f"You fiddle with the lock (roll {roll} vs DC {dc}) but it won't give.{snap}"
             else:

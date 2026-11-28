@@ -107,12 +107,17 @@ separate server to run or configure beyond the normal web mode above: everyone
 opens the same page and picks a role.
 
 **The model, in one line:** the Caller drives the whole game (move, fight,
-shop, quests, improvise). Satellites are combatants co-located with the Caller
-— they **lock in** their next-turn combat action (Fight or Pass) and **chat**
-to the party. Loot and keys go to the Caller; a satellite at 0 HP is *down*
-for the session; if the Caller dies while a satellite is down, everyone
-respawns together, and the Caller revives a fallen satellite at the Temple of
-Radiance.
+shop, quests, improvise) and is the one who decides *where the party goes*.
+Satellites are **full players** co-located with the Caller: they have their
+**own inventory, stats and gold**, they **lock in** their next-turn combat
+action (Fight or Pass), they can post a freeform **action** to resolve on the
+next turn (search, open, interact, scan — acting with *their own* gear), and
+they **chat** to the party. A satellite cannot move the party — only the
+Caller steers where it goes. When both act, the **Caller's command resolves
+first, so conflicts resolve in the Caller's favor**. Loot and keys go to the
+Caller; a satellite at 0 HP is *down* for the session; if the Caller dies
+while a satellite is down, everyone respawns together, and the Caller revives
+a fallen satellite at the Temple of Radiance. NPCs know a party is present.
 
 ### Starting a session
 
@@ -135,11 +140,16 @@ panel *instead of* the command box:
 
 - **Lock in: Fight** / **Lock in: Pass** — set this satellite's next-turn
   combat action. (No input = Pass, so the game never waits on a satellite.)
+- **what do you want to DO? …** + **Act** — post a freeform action to resolve
+  on the next turn. The satellite is a full player: it acts with its *own*
+  inventory, stats and gold (search, open a chest, interact with an obstacle,
+  scan for magic, discard an item…). It cannot move the party.
 - **say something to the party…** — post a line to the shared feed (the big
   chat window).
 
 The **Caller (P1)** keeps the full command box and, on top of the normal
 commands, the satellite verbs: `sat` (roster), `lockin` (see who's ready),
+`sataction <slot> <what to do>` (queue a satellite's freeform action),
 `revive` (raise a down satellite at the Temple), and `transfer` / `give` /
 `hand` (move gear or gold between the Caller and a satellite).
 
@@ -216,7 +226,9 @@ data/*.json   the entire world
   blocking prompts (combat, menus, conversation), `POST /api/reset`. Multiplayer
   adds `POST /api/mode` (launch single/multi), `POST /api/lockin` (a satellite's
   next-turn action), `POST /api/chat` (the shared feed), `POST /api/transfer`
-  (gear/gold to or from a satellite), `GET /api/roster`, and `POST /api/claim`
+  (gear/gold to or from a satellite), `POST /api/action` (a satellite's freeform
+  action, resolved on the next turn with its own gear), `GET /api/roster`, and
+  `POST /api/claim`
   / `POST /api/release` (which browser holds a slot). The blocking
   conversation/combat loops survive HTTP: a command can pause on a prompt,
   stream new lines to the client, then finish when answered.

@@ -124,36 +124,44 @@ COMBAT_SCHEMAS = [
 ]
 
 
-def dispatch(engine):
-    """Return a callable(name, args) -> str bound to a live GameEngine."""
+def dispatch(engine, player=None):
+    """Return a callable(name, args) -> str bound to a live GameEngine.
+
+    player (optional) is the acting PlayerState: the Caller by default, or a
+    satellite when the party LLM resolves one of its actions. Room/position is
+    always the Caller's (the party is co-located); stats/inventory/gold/virtue
+    are the acting player's, so a satellite acts with its OWN gear and scores.
+    """
     def run(name, args):
         args = args or {}
         try:
+            p = player if player is not None else engine.player
             if name == "get_scene_context":
                 ctx = engine.get_scene_context()
                 return json.dumps({k: v for k, v in ctx.items() if k != "lore_grounding"})
             if name == "talk_to_npc":
                 return json.dumps(engine.talk_to_npc())
             if name == "search_traps":
-                return str(engine.search_traps())
+                return str(engine.search_traps(p))
             if name == "disarm_trap":
-                return str(engine.disarm_trap())
+                return str(engine.disarm_trap(p))
             if name == "interact_environment":
                 return str(engine.interact_environment(args.get("action", "examine"),
                                                        args.get("stat"),
-                                                       args.get("idea_bonus")))
+                                                       args.get("idea_bonus"),
+                                                       p))
             if name == "clear_obstacle":
-                return str(engine.clear_obstacle(args.get("obstacle_name")))
+                return str(engine.clear_obstacle(args.get("obstacle_name"), p))
             if name == "open_container":
-                return str(engine.open_container(args.get("container_name")))
+                return str(engine.open_container(args.get("container_name"), p))
             if name == "search_corpse":
-                return str(engine.search_corpse(args.get("name")))
+                return str(engine.search_corpse(args.get("name"), p))
             if name == "discard_item":
                 qty = args.get("quantity")
-                res = engine.player.discard_item(args.get("item"), qty)
+                res = p.discard_item(args.get("item"), qty)
                 return json.dumps({k: res.get(k) for k in ("success", "item", "discarded", "have", "message") if k in res})
             if name == "scan_magic":
-                res = engine.scan_magic()
+                res = engine.scan_magic(p)
                 return json.dumps({"room": res["room"], "in_town": res["in_town"],
                                    "auras": res["auras"], "reading": res["reading"]})
             if name == "roll_dice":

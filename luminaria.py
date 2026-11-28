@@ -77,6 +77,21 @@ SYSTEM_IMPROV = (
     "engine rolls the die."
 )
 
+SYSTEM_IMPROV_SAT = (
+    "You are the rules-lawyer game master of Luminaria, a dark-fantasy "
+    "dungeon-crawl. A SATELLITE in the party - a full player who is NOT the "
+    "Caller - is taking an action. The party is co-located at the Caller's "
+    "position, so the room is the one described. The satellite acts with its "
+    "OWN inventory, ability scores and gold (see ACTING PLAYER) - not the "
+    "Caller's. You may call engine tools to inspect or resolve it, but the "
+    "ENGINE is authoritative - never invent mechanical results. The satellite "
+    "cannot move the party or steer where the Caller goes; it acts in place. "
+    "When you resolve its idea with interact_environment, name the single most "
+    "relevant stat (STR/DEX/CON/INT/WIS/CHA) and assign an idea_bonus from -5 "
+    "to +5. You judge the idea; the engine rolls the die. When resolved, reply "
+    "in 1-3 sentences of second-person prose from the satellite's perspective."
+)
+
 SYSTEM_COMBAT_IMPROV = (
     "You are the rules-lawyer game master of COMBAT in Luminaria, a "
     "dark-fantasy dungeon-crawl. Mid-fight, the player is trying to ROLEPLAY "
@@ -197,6 +212,13 @@ class Game:
         # Caller sees who is ready (roster) and the combat loop drains this into
         # resolve_combat_turn. No input == pass, so the game never waits.
         self.sat_lockin = {}
+        # v0.3.13: satellite freeform actions (a satellite is a FULL player -
+        # it can act, not just lock in combat). Buffered and resolved on the
+        # next turn through the party LLM, bound to the satellite's OWN
+        # PlayerState (its own gear/scores/gold). The Caller's command resolves
+        # first, so conflicts resolve in the Caller's favor; a satellite cannot
+        # move the party (only the Caller drives where the party goes).
+        self.sat_actions = {}
 
     # ---------- narration ----------
     def narrate(self, event_text):
@@ -253,11 +275,12 @@ class Game:
         lock-in state, and down state."""
         rows = [{"slot": "P1", "name": "Caller", "hp": self.eng.player.data["hp"],
                  "max_hp": self.eng.player.data["max_hp"], "lockin": None,
-                 "down": False, "you": True}]
+                 "action": None, "down": False, "you": True}]
         for s in self.eng.satellites:
             rows.append({"slot": s.slot, "name": s.slot,
                          "hp": s.data["hp"], "max_hp": s.data["max_hp"],
                          "lockin": self.sat_lockin.get(s.slot),
+                         "action": self.sat_actions.get(s.slot),
                          "down": s.is_down(), "you": False})
         return rows
 
@@ -266,6 +289,80 @@ class Game:
         actions = dict(self.sat_lockin)
         self.sat_lockin = {}
         return actions
+
+    def sat_set_action(self, slot, text):
+        """A satellite posts a freeform action to resolve on the next turn.
+        Returns (ok, message)."""
+        sat = self.eng.satellite_by_slot(slot)
+        if not sat:
+            return False, f"{slot} is not in this party."
+        text = (text or "").strip()
+        if not text:
+            return False, f"{slot}: empty action."
+        self.sat_actions[slot] = text
+        return True, f"{slot}: action queued - {text}"
+
+    def sat_resolve_actions(self):
+        """Resolve the queued satellite freeform actions (v0.3.13). Called on
+        every non-combat turn AFTER the Caller's command, so the Caller's
+        action resolves first (conflicts resolve in the Caller's favor). Each
+        satellite acts with its OWN PlayerState - its own inventory, scores and
+        gold - through the party LLM. A down satellite cannot act."""
+        actions = dict(self.sat_actions)
+        self.sat_actions = {}
+        if not actions:
+            return
+        if not self.llm_ready:
+            for slot, text in actions.items():
+                ui.warn(f"[{slot}] noted: {text} (engine holds - no LLM to resolve it)")
+            return
+        for slot, text in actions.items():
+            sat = self.eng.satellite_by_slot(slot)
+            if not sat:
+                ui.warn(f"[{slot}] is not in this party - action dropped.")
+                continue
+            if sat.is_down():
+                ui.warn(f"[{slot}] is down - cannot act (revive at the Temple).")
+                continue
+            ui.warn(f"[{slot}] takes an action: {text}")
+            self._improvise_for(sat, text)
+
+    def _improvise_for(self, actor, focus):
+        """Run the improvise sub-loop for `actor` (a PlayerState). The Caller
+        spends the insight charge; the tools are bound to `actor`, so a
+        satellite acts with its OWN inventory/stats/gold. The party is
+        co-located, so the room is always the Caller's - a satellite cannot
+        move the party."""
+        if self.insight <= 0:
+            ui.warn("No insight charges left - the party holds (sleep to recover).")
+            return
+        self.insight -= 1
+        ui.warn(f"improvise - insight charges left: {self.insight}")
+        ctx = self.eng.get_scene_context()
+        p = actor.data
+        is_sat = actor is not self.eng.player
+        user = (f"LOCATION: {ctx['room_name']} ({ctx['description'][:250]})\n"
+                f"PRESENT: {ctx['npc_presence']}\n"
+                f"CONTENTS: {ctx.get('room_contents', 'nothing of note')}\n"
+                f"PARTY: {ctx.get('party', '')}\n"
+                f"ACTING PLAYER: {'a satellite (not the Caller)' if is_sat else 'the Caller'} "
+                f"HP {p['hp']}/{p['max_hp']}, AC {self.eng.calculate_ac(actor)}, "
+                f"STR {p['stats']['STR']} DEX {p['stats']['DEX']} CON {p['stats']['CON']} "
+                f"INT {p['stats']['INT']} WIS {p['stats']['WIS']} CHA {p['stats']['CHA']}\n"
+                f"SITUATION: {focus or 'The player has described what they want to try here.'}")
+        system = SYSTEM_IMPROV_SAT if is_sat else SYSTEM_IMPROV
+        msgs = [{"role": "system", "content": system},
+                {"role": "user", "content": user}]
+        dispatch = T.dispatch(self.eng, actor)
+        text, log = self.llm.improvise(msgs, T.SCHEMAS, dispatch,
+                                       max_steps=self.cfg.get("max_improvise_steps", 5))
+        for line in log:
+            ui.warn(f"  \u00b7 {line}")
+        if text:
+            ui.narration(text)
+            self.last_narration = text
+        else:
+            ui.warn("(the LLM could not resolve the moment - the engine holds.)")
 
     def _party_line(self):
         """A one-line party HUD (only in a multi session with satellites)."""
@@ -338,6 +435,21 @@ class Game:
         res = self.eng.transfer(slot, item, qty, direction)
         (ui.say if res.get("success") else ui.warn)(res.get("message", str(res)))
 
+    def _cmd_sat_action(self, arg):
+        """'sataction <slot> <text>' - queue a satellite's freeform action to
+        resolve on the next turn (v0.3.13). The satellite is a full player: it
+        acts with its OWN inventory/stats/gold. The Caller's command resolves
+        first, so conflicts resolve in the Caller's favor; a satellite cannot
+        move the party."""
+        parts = (arg or "").split(None, 1)
+        if len(parts) < 2:
+            ui.warn("Usage: sataction <P2|P3|P4> <what the satellite wants to do>")
+            return
+        slot = parts[0].upper()
+        text = parts[1].strip()
+        ok, msg = self.sat_set_action(slot, text)
+        (ui.say if ok else ui.warn)(msg)
+
     def _respawn(self):
         """Death penalty & recovery: the High Priestess drags your soul back to
         the Temple of Radiance, and the wipe of death leaves you fully restored
@@ -366,6 +478,8 @@ class Game:
         return ans in ("y", "yes")
 
     def improvise(self, focus=None, confirm=True):
+        """The Caller improvises (v0.3.13: the shared path, bound to the
+        Caller's own PlayerState)."""
         if not self.llm_ready:
             ui.warn("No LLM endpoint configured - improvise needs one "
                     "(point config.json api_url at an OpenAI-compatible server).")
@@ -377,28 +491,7 @@ class Game:
                 f"  Improvise? costs 1 insight ({self.insight} left) [Y/n] "):
             ui.warn("You hold your course - no insight spent.")
             return
-        self.insight -= 1
-        ui.warn(f"improvise - insight charges left: {self.insight}")
-        ctx = self.eng.get_scene_context()
-        p = self.eng.player.data
-        user = (f"LOCATION: {ctx['room_name']} ({ctx['description'][:250]})\n"
-                f"PRESENT: {ctx['npc_presence']}\n"
-                f"CONTENTS: {ctx.get('room_contents', 'nothing of note')}\n"
-                f"PLAYER: HP {p['hp']}/{p['max_hp']}, AC {self.eng.calculate_ac()}, "
-                f"STR {p['stats']['STR']} DEX {p['stats']['DEX']} CON {p['stats']['CON']} "
-                f"INT {p['stats']['INT']} WIS {p['stats']['WIS']} CHA {p['stats']['CHA']}\n"
-                f"SITUATION: {focus or 'The player has described what they want to try here.'}")
-        msgs = [{"role": "system", "content": SYSTEM_IMPROV},
-                {"role": "user", "content": user}]
-        text, log = self.llm.improvise(msgs, T.SCHEMAS, self.dispatch,
-                                       max_steps=self.cfg.get("max_improvise_steps", 5))
-        for line in log:
-            ui.warn(f"  · {line}")
-        if text:
-            ui.narration(text)
-            self.last_narration = text
-        else:
-            ui.warn("(the LLM could not resolve the moment - the engine holds.)")
+        self._improvise_for(self.eng.player, focus)
 
     def _improvise_prompt(self):
         """Bare 'improvise'/'i' (or the single-player I-choice): ask what the
@@ -935,7 +1028,8 @@ class Game:
         topics = ", ".join(res["knowledge_and_hints"].keys())
         sheet = (f"NPC: {res['npc_name']}. {res['description']} "
                  f"Traits: {', '.join(res['personality_traits'])}. "
-                 f"Knowledge: {json.dumps(res['knowledge_and_hints'])[:500]}")
+                 f"Knowledge: {json.dumps(res['knowledge_and_hints'])[:500]}. "
+                 f"Party: {res.get('party', 'You are speaking with a single adventurer.')}")
         sys_p = SYSTEM_CONV + "\n" + sheet
         msgs = [{"role": "system", "content": sys_p}]
         ui.warn(f"(conversation with {res['npc_name']} - type your words; 'farewell' to leave)")
@@ -1684,6 +1778,16 @@ class Game:
         "  use <item>         drink/eat one, costs your turn\n"
         "  cast (or mix)      combine reagents via the quantity menu - costs your turn\n"
         "  inv / status       free look at your kit mid-fight"
+        "\n"
+        "MULTIPLAYER (Caller + satellites; the Caller drives where the party goes):\n"
+        "  sat        the party roster (who's ready, HP, down)\n"
+        "  lockin     lockin <slot> <fight|pass> - a satellite's COMBAT action\n"
+        "  sataction  sataction <slot> <what to do> - a satellite's freeform action\n"
+        "             (a satellite is a FULL player: it acts with its OWN inventory,\n"
+        "             stats and gold; it cannot move the party; the Caller's command\n"
+        "             resolves first, so conflicts resolve in the Caller's favor)\n"
+        "  revive     revive <slot> - raise a down satellite (at the Temple, no cost)\n"
+        "  transfer   transfer <slot> <item|gold> [qty] [to|from]\n"
     )
 
     def process_command(self, raw):
@@ -1757,6 +1861,8 @@ class Game:
             self._cmd_revive(arg)
         elif verb in ("transfer", "give", "hand"):
             self._cmd_transfer(arg)
+        elif verb in ("sataction",):
+            self._cmd_sat_action(arg)
         elif verb in ("a", "pass"):
             ui.say("You hold fast and let the moment pass.")
         elif verb == "search":
@@ -1815,6 +1921,13 @@ class Game:
             # parser miss -> mode-aware: multi passes it as chat; single
             # offers the (I)mprovise / (H)elp menu (no improvise offer in multi).
             self._unrecognized(raw)
+
+        # v0.3.13: resolve the party's queued satellite actions AFTER the
+        # Caller's command (the Caller resolves first, so conflicts resolve in
+        # the Caller's favor). Combat drains lock-in in _combat instead, so
+        # this only runs on non-combat turns.
+        if verb not in ("attack", "fight"):
+            self.sat_resolve_actions()
 
         # --- redraw tail: room + HUD after every action, so state-changing
         # commands (equip, use, buy, sleep...) never leave a stale screen.

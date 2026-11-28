@@ -190,6 +190,11 @@ class LockinReq(BaseModel):
     action: str = "pass"          # "fight" | "pass" | "none"
 
 
+class ActionReq(BaseModel):
+    slot: str = ""
+    text: str = ""                # the satellite's freeform action
+
+
 class ChatReq(BaseModel):
     slot: str = ""
     text: str = ""
@@ -335,6 +340,23 @@ def lockin(lk: LockinReq):
         raise HTTPException(400, f"{slot} is not a valid slot")
     with _lock:
         ok, msg = _current_game().sat_set_lockin(slot, lk.action)
+    QIO.emit("say" if ok else "warn", f"[{slot}] {msg}")
+    return JSONResponse({"ok": ok, "message": msg})
+
+
+# ---- multiplayer: satellite freeform action (thread-safe buffer, NOT the worker) ----
+@app.post("/api/action")
+def action(a: ActionReq):
+    """A satellite (a FULL player) posts a freeform action to resolve on the
+    next turn. It is buffered and resolved through the party LLM bound to the
+    satellite's OWN PlayerState (its own inventory/stats/gold). The Caller's
+    command resolves first, so conflicts resolve in the Caller's favor; a
+    satellite cannot move the party."""
+    slot = (a.slot or "").upper()
+    if slot not in E.MP_SLOTS:
+        raise HTTPException(400, f"{slot} is not a valid slot")
+    with _lock:
+        ok, msg = _current_game().sat_set_action(slot, a.text)
     QIO.emit("say" if ok else "warn", f"[{slot}] {msg}")
     return JSONResponse({"ok": ok, "message": msg})
 

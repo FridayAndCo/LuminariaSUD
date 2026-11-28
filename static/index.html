@@ -117,6 +117,8 @@
   body.satellite #room,body.satellite #inv,body.satellite #hud{display:none}
   #satpanel .who{color:var(--accent);font-size:14px;font-weight:600}
   #satpanel input#satchat{flex:1;min-width:160px;background:#0f131c;border:1px solid var(--border);border-radius:8px;color:var(--ink);padding:9px 12px;font:inherit}
+  #satpanel input#sataction{flex:1;min-width:180px;background:#0f131c;border:1px solid var(--accent);border-radius:8px;color:var(--ink);padding:9px 12px;font:inherit}
+  #satpanel button.act{background:var(--accent);color:#0b0e14;font-weight:600}
   #satpanel button{padding:9px 16px;font-size:13.5px}
   #satpanel button.pass{background:#20283a;color:var(--ink);border:1px solid var(--border)}
   @media (max-width:820px){
@@ -146,6 +148,8 @@
     <button id="satpass" class="pass">Lock in: Pass</button>
     <input id="satchat" autocomplete="off" placeholder="say something to the party…">
     <button id="satsend">Send</button>
+    <input id="sataction" autocomplete="off" placeholder="what do you want to DO? (search, open, interact, scan…) — you act with your OWN gear">
+    <button id="satactionsend" class="act">Act</button>
   </div>
 </div>
 
@@ -370,6 +374,13 @@ async function satChat(){
   catch(err) { addLine({level:'warn',text:'(chat failed - try again)'}); }
   if(!polling) poll();
 }
+async function satAction(){
+  const t=$('#sataction').value; if(!t.trim()) return; $('#sataction').value='';
+  try { const r=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slot:ROLE,text:t})});
+    const j=await r.json(); addLine({level:j.ok?'say':'warn',text:'['+ROLE+'] '+j.message}); }
+  catch(err) { addLine({level:'warn',text:'(action failed - try again)'}); }
+  if(!polling) poll();
+}
 // ---- launch / role selection ----
 let lsel = {mode:'single', size:4, role:'P1'};
 function lset(key, val, btn){
@@ -442,6 +453,8 @@ $('#satfight').onclick=()=>satLockin('fight');
 $('#satpass').onclick=()=>satLockin('pass');
 $('#satsend').onclick=satChat;
 $('#satchat').addEventListener('keydown',e=>{if(e.key==='Enter')satChat();});
+$('#satactionsend').onclick=satAction;
+$('#sataction').addEventListener('keydown',e=>{if(e.key==='Enter')satAction();});
 (async()=>{
   try { const r=await fetch('/api/state'); const j=await r.json(); const mb=$('#modebadge'); if(mb) mb.textContent=(j.mode==='multi'?('multi \u00b7 party '+j.party_size):'single'); } catch(err) {}
   // Default the single-player selection so "Start" works immediately.
