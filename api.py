@@ -248,6 +248,8 @@ def events(cursor: int = 0):
         "busy": _busy,
         "awaiting_prompt": QIO.awaiting_prompt,
         "prompt": QIO._prompt_text if QIO.awaiting_prompt else None,
+        "mode": _GAME["mode"],
+        "party_size": _GAME["party_size"],
         # refresh panels once the command has finished
         "snapshot": None if _busy else _snapshot_safe(),
     })

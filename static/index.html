@@ -327,10 +327,14 @@ async function poll(){
   } catch(err) { polling = setTimeout(poll, 700); return; }
   (j.events||[]).forEach(addLine); cursor = j.cursor;
   if(j.snapshot) renderSnapshot(j.snapshot);
+  if(j.mode){ const mb=$('#modebadge'); if(mb) mb.textContent=(j.mode==='multi'?('multi \u00b7 party '+(j.party_size||'')):'single'); }
   if(j.awaiting_prompt && ROLE==='P1'){ $('#promptbar').style.display='flex'; $('#promptlabel').textContent=(j.prompt||'answer').trim(); $('#ans').focus(); }
-  else { $('#promptbar').style.display='none'; if(!busy && ROLE==='P1') $('#cmd').focus(); }
+  else { $('#promptbar').style.display='none'; if(!busy && ROLE==='P1' && $('#launch').classList.contains('hidden')) $('#cmd').focus(); }
+  // Continuous live feed for EVERY browser: the status window + chat keep
+  // scrolling for everyone, not just whoever last acted. Idle polls are cheap
+  // (cursor-based; the server returns a fresh snapshot only when not busy).
   if(j.busy){ setBusy(true); polling = setTimeout(poll, 350); }
-  else { setBusy(false); polling = null; refreshState(); }
+  else { setBusy(false); polling = setTimeout(poll, 700); }
 }
 async function refreshState(){
   try { const r = await fetch('/api/state'); const j = await r.json(); renderSnapshot(j.snapshot);
@@ -456,11 +460,14 @@ $('#satchat').addEventListener('keydown',e=>{if(e.key==='Enter')satChat();});
 $('#satactionsend').onclick=satAction;
 $('#sataction').addEventListener('keydown',e=>{if(e.key==='Enter')satAction();});
 (async()=>{
-  try { const r=await fetch('/api/state'); const j=await r.json(); const mb=$('#modebadge'); if(mb) mb.textContent=(j.mode==='multi'?('multi \u00b7 party '+j.party_size):'single'); } catch(err) {}
   // Default the single-player selection so "Start" works immediately.
   lsel.mode='single';
   document.querySelector('#lmode button[data-mode="single"]').classList.add('sel');
   $('#lgo').style.display='flex';
+  // Start the continuous live feed for THIS browser. Every browser polls, so
+  // the scrolling log stays live for everyone - the Caller's actions and the
+  // other players' chat no longer wait for a browser to act or regain focus.
+  poll();
 })();
 </script>
 </body>
