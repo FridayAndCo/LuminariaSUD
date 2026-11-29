@@ -1,0 +1,14 @@
+{
+  "default": "day",
+  "shops": {
+    "The Gilded Flagon Inn": "all",
+    "The Hearth & Harvest": "day",
+    "The Black Candle": "day",
+    "The Mortar & Pestle": "day",
+    "The Iron Anvil Blacksmith": "day",
+    "The Royal Stables": "day",
+    "The Wayfarer's Kit": "day",
+    "The Bowyer's Loft": "day",
+    "Slippery Pete's Stash": "day"
+  }
+}

@@ -1590,6 +1590,24 @@ class Game:
             ui.warn("Underground, you have no notion of the hour. Time is "
                     "a rumour the surface tells you.")
 
+    def cmd_doctor(self):
+        """Validate + repair the active save set and report what was wrong.
+        A clean save says ok; a corrupt/old save lists the issues and what
+        was repaired, so a bad save is readable, not a silent brick."""
+        res = self.eng.doctor()
+        if res["ok"]:
+            ui.say("Saves check out - no issues found.")
+            return
+        ui.warn(f"Saves need attention ({len(res['issues'])} issue(s)):")
+        for issue in res["issues"]:
+            ui.warn(f"  - {issue}")
+        if res["repaired"]:
+            ui.say("Repaired:")
+            for fix in res["repaired"]:
+                ui.say(f"  + {fix}")
+        else:
+            ui.bad("Nothing could be auto-repaired - inspect the save files.")
+
     def cmd_roll(self, arg):
         try:
             if arg.startswith("d"):
@@ -1712,7 +1730,7 @@ class Game:
     # browsing keep their transcripts visible instead of being pushed away
     # by a room/HUD repaint.
     QUIET_CMDS = ("save", "help", "?", "roll", "narrate",
-                  "talk", "shop", "browse", "bash", "jump")
+                  "talk", "shop", "browse", "bash", "jump", "doctor")
     HELP = (
         "FREE COMMANDS (no insight cost):\n"
         "  move      n / s / e / w / u / d   (north, south, east, west, up, down)\n"
@@ -1902,6 +1920,8 @@ class Game:
             self.cmd_cast()
         elif verb == "sleep":
             self.cmd_sleep()
+        elif verb == "doctor":
+            self.cmd_doctor()
         elif verb == "time":
             self.cmd_time()
         elif verb in ("shop", "browse"):

@@ -34,6 +34,14 @@ os.makedirs(STATE_DIR, exist_ok=True)
 PLAYER_FILE = os.path.join(STATE_DIR, "player_state.json")
 WORLD_FILE = os.path.join(STATE_DIR, "world_map.json")
 
+# ---- Save-file versioning (v0.3.18 save foundation) ----------------------
+# Every save carries a "save_version" so a load can detect an older format and
+# run the right migration instead of guessing. Bump this whenever the on-disk
+# shape changes; add a step to _migrate_player / _migrate_world for the old
+# value. Old saves (no field) are treated as SAVE_VERSION_BASE and migrated.
+SAVE_VERSION = 2
+SAVE_VERSION_BASE = 1
+
 # ---- play modes: "single" (one character, the classic run) and "multi"
 # (a fixed roster of up to 4 continuously-saved characters: P1 = the Caller,
 # P2..P4 = satellites, all co-located at the Caller's position). The mode
@@ -108,7 +116,22 @@ def _load_json(name, default):
 # NPC
 # --------------------------------------------------------------------------- #
 class NPC:
-    def __init__(self, name, description, traits, hints=None, location_id=None, shop=None):
+    # Shift names map to the game's four phases (Morning/Day/Evening/Night).
+    # "all" = on duty every phase (the 24h necessities: inn, temple, ...).
+    # A named shift lists the phases the NPC is present; "day" is the
+    # day-shift bundle, "night" the night-shift bundle.
+    DAY_PHASES = ("Morning", "Day", "Evening")
+    NIGHT_PHASES = ("Evening", "Night")
+    SHIFTS = {
+        "all": ("Morning", "Day", "Evening", "Night"),
+        "day": DAY_PHASES,
+        "night": NIGHT_PHASES,
+        "morning": ("Morning", "Day"),
+        "evening": ("Evening", "Night"),
+    }
+
+    def __init__(self, name, description, traits, hints=None, location_id=None,
+                 shop=None, shift="all"):
         self.name = name
         self.description = description
         self.traits = traits
@@ -118,6 +141,16 @@ class NPC:
         # street merchant like Slippery Pete, whose stall lives in a shared
         # street room rather than a dedicated shop room of his own.
         self.shop = shop
+        # The NPC's shift: which phases of the day they are on duty (present
+        # in their room). "all" = 24h. Day-shift staff take the night off.
+        self.shift = shift
+
+    def present_in_phase(self, phase_name):
+        """Is this NPC on duty (present) during the given phase name?"""
+        if not phase_name:
+            return True
+        phases = self.SHIFTS.get(self.shift, self.SHIFTS["all"])
+        return phase_name in phases
 
 
 # --------------------------------------------------------------------------- #
@@ -180,7 +213,7 @@ NPC_REGISTRY = {}
 for _rid, _d in _load_json("npcs.json", {}).items():
     NPC_REGISTRY[_rid] = NPC(
         _d["name"], _d["description"], _d["traits"], _d.get("hints"), _d.get("location_id"),
-        shop=_d.get("shop")
+        shop=_d.get("shop"), shift=_d.get("shift", "all")
     )
 
 # Reverse lookup for quest turn-in: NPC name -> room id.
@@ -756,11 +789,28 @@ class PlayerState:
                 pass
         self.data.setdefault("time", {"day": 1, "phase": 0, "tick": 0})
         self.data.setdefault("item_ages", {})
+        # Save foundation (v0.3.18): stamp the version and run any migration
+        # the on-disk format needs. Old saves have no field -> BASE.
+        self._migrate_player()
+
+    def _migrate_player(self):
+        """Bring an older player save up to SAVE_VERSION. Each step is keyed
+        to the version it was introduced in, so a v1 save runs the v1->v2 step
+        and a v2 save runs none. Extend this (and SAVE_VERSION) for the next
+        on-disk change."""
+        ver = self.data.get("save_version", SAVE_VERSION_BASE)
+        if ver < 2:
+            # v1 -> v2: no shape change yet (the version field itself is the
+            # first versioned addition); the hook exists so future steps have
+            # a home.
+            ver = 2
+        self.data["save_version"] = ver
 
     def save(self):
         d = os.path.dirname(self.file)
         if d:
             os.makedirs(d, exist_ok=True)
+        self.data["save_version"] = SAVE_VERSION
         with open(self.file, "w") as f:
             json.dump(self.data, f, indent=4)
 
@@ -1148,6 +1198,7 @@ class WorldMap:
         self.rooms = {}
         self.town_rooms = {}
         self.ledger = {}
+        self.save_version = SAVE_VERSION
         self.generator = DungeonGenerator(self.seed)
         self.load()
 
@@ -1155,13 +1206,35 @@ class WorldMap:
         if os.path.exists(WORLD_FILE):
             try:
                 with open(WORLD_FILE, "r") as f:
-                    self.rooms = json.load(f)
+                    raw = json.load(f)
             except json.JSONDecodeError:
-                pass
+                raw = None
+            self._migrate_world(raw)
             self._migrate_ways()
         self.town_rooms = _load_json("town_map.json", {})
         load_ledger()
         self.ledger = LEDGER
+
+    def _migrate_world(self, raw):
+        """Bring an older world save up to SAVE_VERSION. Old saves are a plain
+        rooms dict (room_id -> room); new saves are
+        {"save_version": N, "rooms": {...}}. Each step is keyed to the version
+        it was introduced in, so a v1 save runs the v1->v2 step and a v2 save
+        runs none. Extend this (and SAVE_VERSION) for the next on-disk change."""
+        if raw is None:
+            self.rooms = {}
+            self.save_version = SAVE_VERSION
+            return
+        if isinstance(raw, dict) and "save_version" in raw:
+            # New format.
+            self.save_version = int(raw.get("save_version", SAVE_VERSION_BASE))
+            self.rooms = raw.get("rooms", {})
+        else:
+            # Old format: a plain rooms dict (no version field).
+            self.rooms = raw if isinstance(raw, dict) else {}
+        # v1 -> v2: no room-shape change yet (the version wrapper is the first
+        # versioned addition); the hook exists so future steps have a home.
+        self.save_version = SAVE_VERSION
 
     def _migrate_ways(self):
         """Old saves carry a room-level 'obstacle' string and no doors/obstacles
@@ -1236,7 +1309,8 @@ class WorldMap:
 
     def save(self):
         with open(WORLD_FILE, "w") as f:
-            json.dump(self.rooms, f, indent=4)
+            json.dump({"save_version": SAVE_VERSION, "rooms": self.rooms},
+                      f, indent=4)
 
     def wipe_floors(self, z_threshold):
         keys_to_delete = [rid for rid in self.rooms if int(rid.split("_")[-1]) <= z_threshold]
@@ -1899,6 +1973,91 @@ class GameEngine:
     def get_town_map_context(self):
         return self.world.town_rooms
 
+    def current_phase_name(self):
+        """The current phase of day (Morning/Day/Evening/Night) from the clock."""
+        t = self.player.data.setdefault("time", {"day": 1, "phase": 0, "tick": 0})
+        return TIME_PHASES[t["phase"]]
+
+    def shop_is_open(self, shop_name):
+        """Is a shop open at the current phase? 24h necessities ("all") are
+        always open; "day" shops close at night (Evening/Night). Hours come
+        from data/shop_hours.json (default "day")."""
+        hours = _load_json("shop_hours.json", {})
+        entry = hours.get("shops", {}).get(shop_name, hours.get("default", "day"))
+        phases = NPC.SHIFTS.get(entry, NPC.SHIFTS["day"])
+        return self.current_phase_name() in phases
+
+    def doctor(self):
+        """Validate + repair the active save set (player + world) and report
+        what was wrong. Returns {"ok": bool, "issues": [str], "repaired":
+        [str]}. Idempotent: a clean save reports ok with no issues. Run this
+        on load (or the 'doctor' command) so a corrupt/old save is readable,
+        not a silent too-fast loop or a brick.
+
+        Checks:
+          * player save: version present, required keys, sane types.
+          * world save: version present, rooms is a dict of room dicts.
+        Repairs: stamps a missing version, re-sets a missing required key to
+        its default, and drops a non-dict room entry.
+        """
+        issues, repaired = [], []
+
+        # ---- player save ----
+        pfile = self.player.file
+        pver = self.player.data.get("save_version")
+        if pver is None:
+            issues.append(f"player save missing save_version ({pfile})")
+        # Required keys (re-set to defaults if missing/corrupt).
+        for key, default in (("position", {"x": 0, "y": 0, "z": 0}),
+                             ("time", {"day": 1, "phase": 0, "tick": 0}),
+                             ("stats", {"STR": 10, "DEX": 10, "CON": 10,
+                                        "INT": 10, "WIS": 10, "CHA": 10}),
+                             ("inventory", {}), ("equipped", {}),
+                             ("status_effects", [])):
+            val = self.player.data.get(key)
+            if val is None or (isinstance(default, dict) and not isinstance(val, dict)) \
+                    or (isinstance(default, list) and not isinstance(val, list)):
+                issues.append(f"player save key '{key}' missing/corrupt")
+                self.player.data[key] = json.loads(json.dumps(default))
+                repaired.append(f"player '{key}' reset to default")
+        if not isinstance(self.player.data.get("gold"), int):
+            issues.append("player save 'gold' not an int")
+            self.player.data["gold"] = 0
+            repaired.append("player 'gold' reset to 0")
+        if not isinstance(self.player.data.get("hp"), int) \
+                or not isinstance(self.player.data.get("max_hp"), int):
+            issues.append("player save hp/max_hp not ints")
+            self.refresh_derived_stats()
+            repaired.append("player hp/max_hp recomputed")
+
+        # ---- world save ----
+        wfile = WORLD_FILE
+        if os.path.exists(wfile):
+            try:
+                with open(wfile, "r") as f:
+                    raw = json.load(f)
+            except json.JSONDecodeError:
+                issues.append(f"world save is not valid JSON ({wfile})")
+                raw = None
+            if raw is not None:
+                rooms = raw.get("rooms", {}) if isinstance(raw, dict) and "save_version" in raw \
+                    else (raw if isinstance(raw, dict) else {})
+                if not isinstance(rooms, dict):
+                    issues.append("world save 'rooms' is not a dict")
+                    rooms = {}
+                for rid, room in list(rooms.items()):
+                    if not isinstance(room, dict):
+                        issues.append(f"world room '{rid}' is not a dict")
+                        del rooms[rid]
+                        repaired.append(f"world room '{rid}' dropped")
+        else:
+            # No world save yet is fine (a fresh run generates floors on demand).
+            pass
+
+        ok = not issues
+        return {"ok": ok, "issues": issues, "repaired": repaired,
+                "player_file": pfile, "world_file": wfile}
+
     def get_shop_inventory(self, shop_name):
         inventories = _load_json("shop_inventory.json", {})
         if not inventories:
@@ -1928,13 +2087,13 @@ class GameEngine:
         # A dedicated shop room is keyed by its own name...
         shop_name = room.get("name")
         shop_data = inventories.get(shop_name)
-        if shop_data:
+        if shop_data and self.shop_is_open(shop_name):
             return shop_name, shop_data
         # ...but a street merchant (Slippery Pete) shares a public room, so
         for npc in self._npcs_in_room(room_id):
-            if getattr(npc, "shop", None) and npc.shop in inventories:
+            if getattr(npc, "shop", None) and npc.shop in inventories \
+                    and self.shop_is_open(npc.shop):
                 return npc.shop, inventories[npc.shop]
-        return shop_name, None
         return shop_name, None
 
     def trade_item(self, item_name, action="sell", qty=1, player=None):
@@ -3711,7 +3870,12 @@ class GameEngine:
         room = self._authoritative_room(room_id)
         for k in (room or {}).get("npcs") or []:
             keys.add(k)
-        return [NPC_REGISTRY[k] for k in keys if k in NPC_REGISTRY]
+        # Shift gating (v0.3.18): an NPC is only present in their room during
+        # their shift. Day-shift staff take the night off; 24h necessities
+        # ("all") are always present.
+        phase = self.current_phase_name()
+        return [NPC_REGISTRY[k] for k in keys
+                if k in NPC_REGISTRY and NPC_REGISTRY[k].present_in_phase(phase)]
 
     def talk_to_npc(self, name=None):
         room_id = self._room_id()

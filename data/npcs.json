@@ -157,7 +157,8 @@
    "Life Advice": "Life is like a sourdough, dearie; you've got to let the troubles rise before you can bake them into something sweet!",
    "Hunger": "A hungry belly makes for a weak sword, dearie. Keep your satiety up, or you'll start wasting away!"
   },
-  "location_id": "2_0_0"
+  "location_id": "2_0_0",
+  "shift": "day"
  },
  "2_1_0": {
   "name": "Silas the Stablemaster",
@@ -229,11 +230,12 @@
    "Lost Things": "Coats, keys, one very frightened cat. If you lost something, it's on that shelf. If it's not, I'll find it by morning, and you'll pay for the night it stayed."
   },
   "location_id": "99_99_0",
-  "notes": "Second-shift innkeeper at Mistress Valerica's inn (all-night business). Intended use: night-shift staff, shopkeeper flavor, lost-guest/lost-item quest givers. Relationships: works under Mistress Valerica; keeps mugs for lamp-keeper Ivo, Sergeant Dool, and Preacher Hollis; runs the lost-thing shelf."
+  "notes": "Second-shift innkeeper at Mistress Valerica's inn (all-night business). Intended use: night-shift staff, shopkeeper flavor, lost-guest/lost-item quest givers. Relationships: works under Mistress Valerica; keeps mugs for lamp-keeper Ivo, Sergeant Dool, and Preacher Hollis; runs the lost-thing shelf.",
+  "shift": "night"
  },
  "99_99_1": {
   "name": "Oona Fitch",
-  "description": "A thin, quick girl with a flour-dusted cap and a stopwatch she checks more than the oven.",
+  "description": "A thin, quick girl with a flour-dusted cap and a stopwatch she checks more than the oven; the pre-dawn batch is hers, and the street is still cold when she pulls it.",
   "traits": [
    "Competitive",
    "Fast on her feet",
@@ -246,7 +248,8 @@
    "The Oven": "If the pre-dawn batch is late, it's the twins' fault. They race past the oven and I have to chase them. If it's early, it's my fault. I planned for it."
   },
   "location_id": "99_99_1",
-  "notes": "Night baker, apprentice of Ma Baker (all-night business, second shift). Intended use: shift staff, delivery-race quests, kid-adjacent flavor. Relationships: Ma Baker's apprentice; rivals with the twins Rook and Rilla; Wren's creditor."
+  "notes": "Night baker, apprentice of Ma Baker (all-night business, second shift). Intended use: shift staff, delivery-race quests, kid-adjacent flavor. Relationships: Ma Baker's apprentice; rivals with the twins Rook and Rilla; Wren's creditor.",
+  "shift": "day"
  },
  "99_99_2": {
   "name": "Sergeant Dool",
@@ -263,7 +266,8 @@
    "The Dungeon Door": "I stand at the dungeon entrance at blue hour. I don't go in. I count who goes in, and I count who comes out. The count doesn't always match. I don't talk about it."
   },
   "location_id": "99_99_2",
-  "notes": "Sergeant of the night watch, under Captain Halloway (guardhouse second shift). Intended use: security quests, dungeon-entrance watch, night-shift staff. Relationships: reports to Captain Halloway; quiet ally of lamp-keeper Ivo; stern look to the crier and Preacher Hollis; counts the dungeon door."
+  "notes": "Sergeant of the night watch, under Captain Halloway (guardhouse second shift). Intended use: security quests, dungeon-entrance watch, night-shift staff. Relationships: reports to Captain Halloway; quiet ally of lamp-keeper Ivo; stern look to the crier and Preacher Hollis; counts the dungeon door.",
+  "shift": "night"
  },
  "99_99_3": {
   "name": "Lamp-keeper Ivo",
@@ -280,7 +284,8 @@
    "The Oil": "The oil runs out faster now. I don't know if the light is dimming or if I'm using more. I've started keeping a tally of the tins. The tally is getting longer."
   },
   "location_id": "99_99_3",
-  "notes": "Lamp-keeper of the canal district (all-night duty). Intended use: worldbuilding tie-in (the dimming light), night-shift staff, melancholy quest givers. Relationships: sister is a temple acolyte (Fenna's aunt); quiet ally of Sergeant Dool; old classmate of Preacher Hollis; a regular at Bram's."
+  "notes": "Lamp-keeper of the canal district (all-night duty). Intended use: worldbuilding tie-in (the dimming light), night-shift staff, melancholy quest givers. Relationships: sister is a temple acolyte (Fenna's aunt); quiet ally of Sergeant Dool; old classmate of Preacher Hollis; a regular at Bram's.",
+  "shift": "night"
  },
  "99_99_4": {
   "name": "Old Maren",
@@ -335,7 +340,7 @@
  },
  "99_99_7": {
   "name": "Wren",
-  "description": "A small, quick kid with a flour-dusted cap and a guilty grin, hat in hand.",
+  "description": "A small, quick kid with a flour-dusted cap and a guilty grin, hat in hand; he runs errands for the inn and owes Oona a crust.",
   "traits": [
    "Mischievous",
    "Brave about it",
@@ -348,7 +353,8 @@
    "The Shiny Things": "I have a pouch of shiny things. Toby says they're just buttons. Mira says they're just glass. I say they're just shiny. I say I'll trade them for a crust. I say I'll trade them for a whole loaf."
   },
   "location_id": "99_99_7",
-  "notes": "Market kid, age 7 (kid NPC). Intended use: kid quest-givers (lost toy, find coin, retrieve item), flavor, errand quests. Relationships: Ma Baker's favorite; Oona's debtor; Petrus's student; Toby's friend; Mira's fan; the twins' bet subject."
+  "notes": "Market kid, age 7 (kid NPC). Intended use: kid quest-givers (lost toy, find coin, retrieve item), flavor, errand quests. Relationships: Ma Baker's favorite; Oona's debtor; Petrus's student; Toby's friend; Mira's fan; the twins' bet subject.",
+  "shift": "evening"
  },
  "99_99_8": {
   "name": "Toby 'Two-Toes'",
@@ -386,7 +392,7 @@
  },
  "99_99_10": {
   "name": "The Riddle-Grinder",
-  "description": "A wandering fortune-teller with a hood and a voice like a door on a hinge.",
+  "description": "A hooded fortune-teller with a voice like a door on a hinge; she sells riddles for coins and means most of them, which is the unsettling part.",
   "traits": [
    "Mysterious",
    "Actually a con artist",
@@ -399,7 +405,8 @@
    "The Truth": "The truth is a coin you don't get back. I sell it anyway. The ones who buy it are the ones who remember. The ones who don't are the ones I forget."
   },
   "location_id": "99_99_10",
-  "notes": "Wandering fortune-teller/riddle-seller (flavor NPC, con artist). Intended use: riddle quests, flavor, quest givers for riddle/truth quests. Relationships: no fixed relationships; a regular at Bram's; the crier's confidant."
+  "notes": "Wandering fortune-teller/riddle-seller (flavor NPC, con artist). Intended use: riddle quests, flavor, quest givers for riddle/truth quests. Relationships: no fixed relationships; a regular at Bram's; the crier's confidant.",
+  "shift": "evening"
  },
  "99_99_11": {
   "name": "Grist the Chime-Tuner",
@@ -454,7 +461,7 @@
  },
  "99_99_14": {
   "name": "Mira the Tumbler",
-  "description": "A quick, laughing woman with a juggling bag and a crowd that's always half-formed.",
+  "description": "A quick, laughing woman with a juggling bag and a crowd that's always half-formed; the kids call her their idol and Slippery Pete calls her a nuisance.",
   "traits": [
    "Joyful",
    "Competitive",
@@ -467,11 +474,12 @@
    "The Bag": "My juggling bag holds three balls and a secret. The three balls are for the crowd. The secret is for the kids. If a kid ever looks like they're going to stop believing, I pull the secret out. It's just a fourth ball. But it's a fourth ball that only they can see. It's enough."
   },
   "location_id": "99_99_14",
-  "notes": "Street performer/juggler (flavor NPC, the kids' idol). Intended use: kid flavor, market quests, quest givers for crowd/performance quests. Relationships: Wren's idol; Slippery Pete's rival; a regular at Bram's."
+  "notes": "Street performer/juggler (flavor NPC, the kids' idol). Intended use: kid flavor, market quests, quest givers for crowd/performance quests. Relationships: Wren's idol; Slippery Pete's rival; a regular at Bram's.",
+  "shift": "evening"
  },
  "99_99_15": {
   "name": "Cornelius 'Corn' Vane",
-  "description": "A retired soldier with a gruff voice and a pocket full of old poetry.",
+  "description": "A retired soldier with a gruff voice and a pocket full of old poetry; he sells military surplus and hisses a verse under his breath when no one's listening.",
   "traits": [
    "Gruff",
    "Secretly a poet",
@@ -484,7 +492,8 @@
    "The Poetry": "I've got a pocket full of old poetry. I wrote it in the war. I don't read it out loud. I read it to the captain, once, and he signed a form. I read it to the city, sometimes, in the margins of the surplus list. The city doesn't rhyme. I rhyme anyway. Rhyming is the only surplus the war left me that I can't sell."
   },
   "location_id": "99_99_15",
-  "notes": "Retired soldier, seller of military surplus (flavor NPC, gruff veteran). Intended use: military quests, flavor, quest givers for surplus/weapon quests. Relationships: old friend of Captain Halloway; a regular at Bram's."
+  "notes": "Retired soldier, seller of military surplus (flavor NPC, gruff veteran). Intended use: military quests, flavor, quest givers for surplus/weapon quests. Relationships: old friend of Captain Halloway; a regular at Bram's.",
+  "shift": "day"
  },
  "99_99_16": {
   "name": "Ysolde the Herbalist",
@@ -522,7 +531,7 @@
  },
  "99_99_18": {
   "name": "Preacher Hollis",
-  "description": "A traveling preacher with a voice that's always half a step too loud.",
+  "description": "A traveling preacher with a voice that's always half a step too loud; he preaches about the dimming and the villagers love him for it.",
   "traits": [
    "Earnest",
    "Slightly unhinged",
@@ -535,7 +544,8 @@
    "The Words": "I've got a voice. It's too loud. I know it's too loud. The crier's voice is too loud too, but he screams news. I scream truth. The villagers love me because I scream it in their direction. I've got words that don't stop. I'll keep them going. I'll keep them going till the light comes back. I'll keep them going even if it doesn't."
   },
   "location_id": "99_99_18",
-  "notes": "Traveling preacher (flavor NPC, earnest). Intended use: village quests, flavor, quest givers for sermon/light quests. Relationships: Ivo's old classmate; a regular at Bram's; Cato's unpaid customer."
+  "notes": "Traveling preacher (flavor NPC, earnest). Intended use: village quests, flavor, quest givers for sermon/light quests. Relationships: Ivo's old classmate; a regular at Bram's; Cato's unpaid customer.",
+  "shift": "evening"
  },
  "99_99_19": {
   "name": "Dagny the Dyer",

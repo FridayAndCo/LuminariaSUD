@@ -19,7 +19,10 @@
    "day": "The heart of the city, paved with soot-stained flagstones. The squat beacon tower stands in the middle, its lamp pale against the sky, and the square thunders with carts, haggling, and geese of no fixed allegiance.",
    "evening": "The heart of the city, paved with soot-stained flagstones. The beacon tower's lamp catches first light as the sun goes, and lantern-keepers on ladders string the square in small orange stars.",
    "night": "The heart of the city, paved with soot-stained flagstones. Dark now - but the beacon burns overhead and lanterns ring the square, so the stones are never fully lost to the night. The night-watchman's pipe is the loudest thing here."
-  }
+  },
+  "npcs": [
+   "99_99_3"
+  ]
  },
  "0_1_0": {
   "name": "The Keep Gate",
@@ -78,7 +81,10 @@
    "day": "The boundary between the safety of the walls and the wild unknown. To the south lies the yawning mouth of the Infinite Dungeon, exhaling cold air that smells of old stone and worse.",
    "evening": "The boundary between the safety of the walls and the wild unknown. The sun drops behind the wall, and the dungeon mouth goes black as a closed eye. The last delvers of the day hurry in from the fields.",
    "night": "The boundary between the safety of the walls and the wild unknown. At night the dungeon mouth is a darkness that lantern-light refuses to enter - a black square in a wall of amber glow."
-  }
+  },
+  "npcs": [
+   "99_99_2"
+  ]
  },
  "1_0_0": {
   "name": "The Market District",
@@ -100,7 +106,12 @@
    "day": "A bustling street smelling of woodsmoke, roasting garlic, and horse dung. Merchants haggle over everything from salt to stolen goods, and the crowd moves like a slow river.",
    "evening": "The market winding down: awnings folded, coins counted aloud, the smell of garlic replaced by frying onions from the cook-shops. Sweeper boys chase the day's leavings into little heaps.",
    "night": "The market in darkness, stalls hooded and roped. Lanterns at the street corners make islands of light; between them, the sleeping stalls loom like cattle in a pen."
-  }
+  },
+  "npcs": [
+   "99_99_10",
+   "99_99_14",
+   "99_99_18"
+  ]
  },
  "2_0_0": {
   "name": "The Hearth & Harvest",
@@ -120,7 +131,10 @@
   "time_descriptions": {
    "morning": "A warm, aromatic bakery and grocer, awake before the sun. Fresh bread comes out of the oven in clouds of steam, and the day's first customers are already leaning on the counter.",
    "evening": "A warm, aromatic bakery and grocer. The ovens are banked for the night, the shelves half-undressed; what bread is left goes cheap, and the regulars know it."
-  }
+  },
+  "npcs": [
+   "99_99_1"
+  ]
  },
  "1_-2_0": {
   "name": "The Mortar & Pestle",
@@ -255,7 +269,12 @@
     "to": "-1_-1_1",
     "state": "locked"
    }
-  }
+  },
+  "npcs": [
+   "99_99_0",
+   "99_99_7",
+   "99_99_15"
+  ]
  },
  "2_-1_0": {
   "name": "The Wayfarer's Kit",
