@@ -1946,6 +1946,27 @@ class Game:
             ui.show(self.eng, insight=self.insight, insight_max=self.insight_max)
         return {"quit": False}
 
+    def _pack_view(self, p):
+        """A full, JSON-serialisable view of ONE player's pack (HP, fullness,
+        scores, AC, gold, virtue, equipped, inventory). Used for the per-role
+        `packs` map so every browser renders ITS OWN pack - the Caller sees
+        the Caller's, a satellite sees its own - not a party-wide roster."""
+        d = p.data
+        inv = d["inventory"]
+        return {
+            "hp": d["hp"], "max_hp": d["max_hp"],
+            "satiety": d["satiety"], "max_satiety": d["max_satiety"],
+            "gold": d["gold"], "virtue": d["virtue"],
+            "ac": self.eng.calculate_ac(p),
+            "stats": dict(d["stats"]),
+            "status_effects": list(d["status_effects"]),
+            "equipped": dict(d["equipped"]),
+            "position": dict(d["position"]),
+            "floor": "Town" if d["position"]["z"] == 0 else f"Depth {abs(d['position']['z'])}",
+            "inventory": [{"name": n, "qty": q} for n, q in sorted(inv.items())],
+            "inv_usage": p.get_inventory_usage(inv), "inv_cap": p.get_inventory_capacity(inv),
+        }
+
     def snapshot(self):
         """Structured, JSON-serialisable view of the current state.
 
@@ -2025,9 +2046,6 @@ class Game:
                              "label": f"pick up {d['name']}" + (f" \u00d7{d['qty']}" if d["qty"] > 1 else ""),
                              "cmd": f"get {d['name']}"})
 
-        inv = p["inventory"]
-        usage = self.eng.player.get_inventory_usage(inv)
-        cap = self.eng.player.get_inventory_capacity(inv)
         return {
             "room": {
                 "id": room_id,
@@ -2044,19 +2062,12 @@ class Game:
                 "hotspots": hotspots,
                 "dropped_items": drop_list,
             },
-            "player": {
-                "hp": p["hp"], "max_hp": p["max_hp"],
-                "satiety": p["satiety"], "max_satiety": p["max_satiety"],
-                "gold": p["gold"], "virtue": p["virtue"],
-                "ac": self.eng.calculate_ac(),
-                "stats": dict(p["stats"]),
-                "status_effects": list(p["status_effects"]),
-                "equipped": dict(p["equipped"]),
-                "position": dict(pos),
-                "floor": "Town" if pos["z"] == 0 else f"Depth {abs(pos['z'])}",
-                "inventory": [{"name": n, "qty": q} for n, q in sorted(inv.items())],
-                "inv_usage": usage, "inv_cap": cap,
-            },
+            "player": self._pack_view(self.eng.player),
+            # per-role packs: every browser renders ITS OWN pack (the Caller's
+            # pack under "P1", each satellite's pack under its slot). A
+            # satellite never sees the Caller's inventory - just its own.
+            "packs": {"P1": self._pack_view(self.eng.player)} |
+                     {s.slot: self._pack_view(s) for s in self.eng.satellites},
             "insight": self.insight,
             "insight_max": self.insight_max,
             "quest": self.eng.quest_status(),

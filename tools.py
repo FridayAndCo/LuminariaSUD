@@ -76,6 +76,24 @@ SCHEMAS = [
         "description": "Read the room as if Detect Magic were cast: returns the list of magical auras (source, intensity, kind, optional hint). Free to call - no reagents consumed.",
         "parameters": {"type": "object", "properties": {}, "required": []}}},
     {"type": "function", "function": {
+        "name": "browse_shop",
+        "description": "List the merchant's wares in the current room (a dedicated shop room, or a street vendor you can 'talk' to) with prices, grouped by category. Use this to see what you can buy before buying.",
+        "parameters": {"type": "object", "properties": {}, "required": []}}},
+    {"type": "function", "function": {
+        "name": "buy_item",
+        "description": "Buy an item from the merchant in the current room. Spends the ACTING player's OWN gold and adds the item to the ACTING player's OWN pack (a satellite shops into its own inventory, never the Caller's). Omit quantity to buy one.",
+        "parameters": {"type": "object", "properties": {
+            "item": {"type": "string", "description": "The item to buy (use the exact name from browse_shop)."},
+            "quantity": {"type": "integer", "description": "Optional: how many to buy (default 1)."}},
+            "required": ["item"]}}},
+    {"type": "function", "function": {
+        "name": "sell_item",
+        "description": "Sell an item from the ACTING player's OWN pack to the merchant in the current room for gold (half price, CHA helps). The item must be in the acting player's inventory and not equipped. Omit quantity to sell one.",
+        "parameters": {"type": "object", "properties": {
+            "item": {"type": "string", "description": "The item to sell (exact name)."},
+            "quantity": {"type": "integer", "description": "Optional: how many to sell (default 1)."}},
+            "required": ["item"]}}},
+    {"type": "function", "function": {
         "name": "roll_dice",
         "description": "Roll arbitrary dice for flavour checks, e.g. sides=20 modifier=3.",
         "parameters": {"type": "object", "properties": {
@@ -164,6 +182,18 @@ def dispatch(engine, player=None):
                 res = engine.scan_magic(p)
                 return json.dumps({"room": res["room"], "in_town": res["in_town"],
                                    "auras": res["auras"], "reading": res["reading"]})
+            if name == "browse_shop":
+                shop_name, shop_data = engine._get_current_shop()
+                if not shop_data:
+                    return json.dumps({"success": False, "message": "There is no merchant here to browse."})
+                inv = engine.get_shop_inventory(shop_name)
+                return json.dumps({"success": True, "shop": shop_name, "wares": inv})
+            if name == "buy_item":
+                res = engine.trade_item(args.get("item"), "buy", args.get("quantity", 1), p)
+                return json.dumps(res)
+            if name == "sell_item":
+                res = engine.trade_item(args.get("item"), "sell", args.get("quantity", 1), p)
+                return json.dumps(res)
             if name == "roll_dice":
                 return str(engine.roll_dice(args.get("sides", 20), args.get("modifier", 0)))
             if name == "quest_status":

@@ -207,6 +207,13 @@ class TransferReq(BaseModel):
     direction: str = "to"         # "to" (Caller -> sat) | "from" (sat -> Caller)
 
 
+class TradeReq(BaseModel):
+    slot: str = "P1"
+    item: str = ""
+    action: str = "buy"           # "buy" | "sell"
+    qty: int = 1
+
+
 class ClaimReq(BaseModel):
     slot: str = ""
     client_id: str = ""
@@ -391,6 +398,34 @@ def transfer(t: TransferReq):
     with _lock:
         res = _current_game().eng.transfer(slot, t.item, t.qty, direction)
     QIO.emit("say" if res.get("success") else "warn", res.get("message", str(res)))
+    return JSONResponse(res)
+
+
+# ---- multiplayer: shop freely (IMMEDIATE, thread-safe - NOT buffered, NOT the worker) ----
+@app.post("/api/trade")
+def trade(t: TradeReq):
+    """A satellite (or the Caller) trades with the merchant in the current room,
+    on its OWN pack - its own gold in, its own inventory out. This is IMMEDIATE
+    (thread-safe, not buffered): it does not wait for the Caller's next turn, so
+    a satellite shops freely without blocking on the Caller. The acting player is
+    the slot (P1 = the Caller, P2..P4 = a satellite acting on its own pack)."""
+    slot = (t.slot or "P1").upper()
+    if slot not in E.MP_SLOTS:
+        raise HTTPException(400, f"{slot} is not a valid slot")
+    action = (t.action or "buy").lower()
+    if action not in ("buy", "sell"):
+        raise HTTPException(400, "action must be 'buy' or 'sell'")
+    item = (t.item or "").strip()
+    if not item:
+        raise HTTPException(400, "empty item")
+    with _lock:
+        game = _current_game()
+        # The acting PlayerState: the Caller for P1, the satellite otherwise.
+        actor = game.eng.player if slot == "P1" else game.eng.satellite_by_slot(slot)
+        if actor is None:
+            raise HTTPException(400, f"{slot} is not in this party")
+        res = game.eng.trade_item(item, action, t.qty, actor)
+    QIO.emit("say" if res.get("success") else "warn", f"[{slot}] {res.get('message', str(res))}")
     return JSONResponse(res)
 
 

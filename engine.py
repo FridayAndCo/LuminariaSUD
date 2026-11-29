@@ -1937,10 +1937,14 @@ class GameEngine:
         return shop_name, None
         return shop_name, None
 
-    def trade_item(self, item_name, action="sell", qty=1):
+    def trade_item(self, item_name, action="sell", qty=1, player=None):
         action = (action or "sell").strip().lower()
         if action not in ("buy", "sell"):
             return {"success": False, "message": f"Unknown action '{action}'. Use 'buy' or 'sell'."}
+        # The acting player (the Caller by default, or a satellite when it
+        # shops on its own): gold + inventory + CHA all belong to `p`, so a
+        # satellite buys/sells into its OWN pack without touching the Caller.
+        p = player if player is not None else self.player
         try:
             qty = max(1, int(qty))
         except (TypeError, ValueError):
@@ -1962,23 +1966,23 @@ class GameEngine:
             if isinstance(ledger_info, dict) and ledger_info.get("tradeable", True) is False:
                 return {"success": False, "message": f"{shop_name} doesn't stock {item_name}."}
             total = price * qty
-            if self.player.data["gold"] < total:
+            if p.data["gold"] < total:
                 return {"success": False, "message": f"You can't afford that. {total} gold needed."}
-            inv_before = dict(self.player.data["inventory"])
-            result = self.player.add_item(item_name, qty)
+            inv_before = dict(p.data["inventory"])
+            result = p.add_item(item_name, qty)
             if not result.get("success"):
                 return result
-            self.player.update_gold(-total)
+            p.update_gold(-total)
             if item_name == INN_KEY_ITEM:
                 # A key is only "fresh" for a 50-tick window (anti-stockpile).
-                self.player.data.setdefault("inn_key_ages", []).extend(
-                    [self.player.data["satiety"]] * qty)
-                self.player.save()
+                p.data.setdefault("inn_key_ages", []).extend(
+                    [p.data["satiety"]] * qty)
+                p.save()
             message = f"You bought {qty}x {item_name} for {total} gold."
             if item_name in ("Sack", "Reagent Pouch"):
                 # Warn if the shared max-2 sack slot pool displaced a container.
-                old_cap = self.player.get_inventory_capacity(inv_before)
-                new_cap = self.player.get_inventory_capacity(self.player.data["inventory"])
+                old_cap = p.get_inventory_capacity(inv_before)
+                new_cap = p.get_inventory_capacity(p.data["inventory"])
                 sacks_held = inv_before.get("Sack", 0)
                 pouches_held = inv_before.get("Reagent Pouch", 0)
                 if new_cap < old_cap:
@@ -1988,12 +1992,12 @@ class GameEngine:
                     message += " Careful - the sack slots are full, so this adds no capacity!"
             return {"success": True,
                     "message": message,
-                    "gold": self.player.data["gold"]}
-        owned = self.player.data["inventory"].get(item_name, 0)
+                    "gold": p.data["gold"]}
+        owned = p.data["inventory"].get(item_name, 0)
         if owned <= 0:
             return {"success": False, "message": f"You don't have any {item_name} to sell."}
         # Compare normalized: an equipped "Torch" came from a "Torches (6)" key.
-        worn = {normalize_item_name(v) for v in self.player.data["equipped"].values() if v}
+        worn = {normalize_item_name(v) for v in p.data["equipped"].values() if v}
         if normalize_item_name(item_name) in worn:
             return {"success": False, "message": f"You have {item_name} equipped. Unequip it first."}
         if price is None or shop_category is None:
@@ -2002,14 +2006,14 @@ class GameEngine:
         if isinstance(ledger_info, dict) and ledger_info.get("tradeable", True) is False:
             return {"success": False, "message": f"{shop_name} won't take {item_name} off your hands."}
         qty = min(qty, owned)
-        cha_mod = self.get_stat_bonus("CHA")
+        cha_mod = self.get_stat_bonus("CHA", p)
         value = max(0, (price // 2) * qty + cha_mod)
-        result = self.player.remove_item(item_name, qty)
+        result = p.remove_item(item_name, qty)
         if not result.get("success"):
             return result
-        self.player.update_gold(value)
+        p.update_gold(value)
         return {"success": True, "message": f"You sold {qty}x {item_name} for {value} gold.",
-                "gold": self.player.data["gold"]}
+                "gold": p.data["gold"]}
 
     def get_stat_bonus(self, stat_name, player=None):
         p = player if player is not None else self.player

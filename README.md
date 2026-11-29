@@ -111,7 +111,8 @@ shop, quests, improvise) and is the one who decides *where the party goes*.
 Satellites are **full players** co-located with the Caller: they have their
 **own inventory, stats and gold**, they **lock in** their next-turn combat
 action (Fight or Pass), they can post a freeform **action** to resolve on the
-next turn (search, open, interact, scan — acting with *their own* gear), and
+next turn (search, open, interact, scan — acting with *their own* gear), they
+**shop freely** on their own pack (immediate — no waiting for the Caller), and
 they **chat** to the party. A satellite cannot move the party — only the
 Caller steers where it goes. When both act, the **Caller's command resolves
 first, so conflicts resolve in the Caller's favor**. Loot and keys go to the
@@ -144,8 +145,17 @@ panel *instead of* the command box:
   on the next turn. The satellite is a full player: it acts with its *own*
   inventory, stats and gold (search, open a chest, interact with an obstacle,
   scan for magic, discard an item…). It cannot move the party.
+- **shop (your own gold)** + **Buy** / **Sell** — trade with a merchant in the
+  current room on the satellite's *own* pack. This is **immediate** (not
+  buffered): a satellite shops freely with its own gold into its own
+  inventory, without waiting for the Caller's next turn.
 - **say something to the party…** — post a line to the shared feed (the big
   chat window).
+
+Each satellite also sees its **own** Inventory and Character panels (HP,
+fullness, scores, AC, gold, virtue, equipped, pack) — just its own, not a
+party-wide roster. The Caller sees the Caller's; every browser renders its own
+pack.
 
 The **Caller (P1)** keeps the full command box and, on top of the normal
 commands, the satellite verbs: `sat` (roster), `lockin` (see who's ready),
