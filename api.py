@@ -48,6 +48,7 @@ Run:  python3 api.py            (http://127.0.0.1:8090)
 import argparse
 import json
 import os
+import sys
 import threading
 
 import engine as E
@@ -138,11 +139,21 @@ def _set_busy(v):
 
 
 def _snapshot_safe():
-    """Snapshot only when the worker isn't mid-command (avoids torn reads)."""
+    """Snapshot only when the worker isn't mid-command (avoids torn reads).
+
+    A snapshot() crash must NOT 500 the poll path (the browser would loop on a
+    dead endpoint). On an exception we return the LAST GOOD snapshot and log a
+    readable warning, so the UI keeps rendering and the crash is visible.
+    """
     global _last_snapshot
     if _lock.acquire(blocking=False):
         try:
             _last_snapshot = _current_game().snapshot()
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            QIO.emit("bad", f"(snapshot error: {e})")
+            # fall through: return the previous last-good _last_snapshot
         finally:
             _lock.release()
     return _last_snapshot
@@ -169,6 +180,21 @@ import queue  # noqa: E402
 _jobs = queue.Queue()
 _thread = threading.Thread(target=_worker, daemon=True)
 _thread.start()
+
+
+def _log_thread_crash(args):
+    """Background-thread crash hook: log the full traceback so a worker (or
+    any daemon) death is readable on the server, not a silent too-fast loop."""
+    import traceback
+    sys.stderr.write(f"[api] thread crashed: {args.exc_value}\n")
+    traceback.print_exception(args.exc_type, args.exc_value, args.exc_traceback)
+    sys.stderr.flush()
+
+
+# threading.excepthook covers threading.Thread; sys.excepthook covers the main
+# thread. Both funnel to the same readable logger.
+threading.excepthook = _log_thread_crash
+sys.excepthook = _log_thread_crash
 
 
 # ---- models ----
@@ -220,7 +246,20 @@ class ClaimReq(BaseModel):
 
 
 # ---- app ----
-app = FastAPI(title="LuminariaSUD API", version="0.3.10")
+app = FastAPI(title="LuminariaSUD API", version="0.3.17")
+
+
+@app.exception_handler(Exception)
+async def _unhandled_exception_handler(request, exc):
+    """Catch ALL unhandled endpoint errors (trade/lockin/action/transfer/etc)
+    and return a 500 with a READABLE detail line instead of a raw traceback.
+    The crash is logged with a full traceback so it is readable, not a too-fast
+    loop, and the browser degrades to a warning rather than a dead 500."""
+    import traceback
+    traceback.print_exc()
+    QIO.emit("bad", f"(api error: {exc})")
+    return JSONResponse(status_code=500,
+                        content={"detail": f"server error: {exc}"})
 
 
 @app.get("/", response_class=HTMLResponse)

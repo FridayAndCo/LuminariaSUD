@@ -339,7 +339,9 @@ function renderSnapshot(s){
 async function poll(){
   let j;
   try {
-    const r = await fetch('/api/events?cursor='+cursor); j = await r.json();
+    const r = await fetch('/api/events?cursor='+cursor);
+    if(!r.ok){ addLine({level:'warn',text:'[server] '+(r.status)+' - backing off'}); polling = setTimeout(poll, 2000); return; }
+    j = await r.json();
   } catch(err) { polling = setTimeout(poll, 700); return; }
   (j.events||[]).forEach(addLine); cursor = j.cursor;
   if(j.snapshot) renderSnapshot(j.snapshot);
