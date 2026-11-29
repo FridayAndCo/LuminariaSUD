@@ -255,6 +255,10 @@ class Game:
         p = self.eng.player.data["position"]
         return self.eng.world.get_room(p["x"], p["y"], p["z"])
 
+    def _room_id(self):
+        p = self.eng.player.data["position"]
+        return f"{p['x']}_{p['y']}_{p['z']}"
+
     # ---------- multiplayer: satellites ----------
     def sat_set_lockin(self, slot, action):
         """A satellite locks in its next-turn action. Returns (ok, message)."""
@@ -599,10 +603,9 @@ class Game:
             extras.append("obstacle: " + ", ".join(names))
         if room.get("container") or room.get("chest"):
             extras.append("a container")
-        corpse = room.get("corpse")
-        if corpse:
-            tag = "picked clean" if corpse.get("searched") else "unsearched"
-            extras.append(f"the corpse of the {corpse.get('monster', 'creature')} ({tag})")
+        for c in self.eng._clear_all_corpses(self._room_id()):
+            tag = "picked clean" if c.get("searched") else "unsearched"
+            extras.append(f"the corpse of the {c.get('monster', 'creature')} ({tag})")
         return exits + ("  |  " + "; ".join(extras) if extras else "")
 
     def _flush_food_msgs(self):
@@ -1154,11 +1157,14 @@ class Game:
 
     def cmd_search(self, arg=None):
         room = self._room()
-        corpse = room.get("corpse")
+        corpses = [c for c in self.eng._clear_all_corpses(self._room_id()) if c]
         # An explicit 'search corpse' always goes to the corpse (so it can
         # report 'already picked clean'); a bare 'search' loots it only while
-        # there is something left inside, otherwise it hunts for traps.
-        if corpse and self.eng._name_is_corpse(arg, corpse) and (arg or not corpse.get("searched")):
+        # there is something left inside, otherwise it hunts for traps. A room
+        # may hold several corpses (one per slain monster) - the engine's
+        # search_corpse handles the multi-target loot.
+        if corpses and any(self.eng._name_is_corpse(arg, c) for c in corpses) \
+                and (arg or any(not c.get("searched") for c in corpses)):
             ui.say(str(self.eng.search_corpse(arg)))
             return
         if room.get("type") == "Discovery" and room.get("discovery"):
@@ -2025,16 +2031,15 @@ class Game:
             else:
                 h["label"] = "something in the floor"
             hotspots.append(h)
-        corpse = room.get("corpse")
-        if corpse:
-            if corpse.get("searched"):
-                clabel = f"corpse of the {corpse.get('monster', 'creature')} (picked clean)"
+        for c in self.eng._clear_all_corpses(room_id):
+            if c.get("searched"):
+                clabel = f"corpse of the {c.get('monster', 'creature')} (picked clean)"
             else:
-                clabel = f"corpse of the {corpse.get('monster', 'creature')}"
-            hotspots.append({"type": "corpse", "monster": corpse.get("monster"),
-                             "searched": bool(corpse.get("searched")),
+                clabel = f"corpse of the {c.get('monster', 'creature')}"
+            hotspots.append({"type": "corpse", "monster": c.get("monster"),
+                             "searched": bool(c.get("searched")),
                              "label": clabel,
-                             "cmd": None if corpse.get("searched") else "search corpse"})
+                             "cmd": None if c.get("searched") else "search corpse"})
         if room.get("shrine") or room.get("type") == "Shrine":
             hotspots.append({"type": "shrine", "label": "shrine", "cmd": "pray"})
         drop_counts = {}
