@@ -69,7 +69,8 @@
   "description": "The boundary between the safety of the walls and the wild unknown. To the south lies the yawning mouth of the Infinite Dungeon.",
   "exits": {
    "North": "0_0_0",
-   "Down": "0_0_-1"
+   "Down": "0_0_-1",
+   "South": "0_-2_0"
   },
   "visual_tags": [
    "city wall",
@@ -141,7 +142,9 @@
   "type": "Town",
   "description": "A shop smelling of sulfur and drying herbs. Rows of brown glass bottles line the walls, and a small cauldron simmers in the corner.",
   "exits": {
-   "North": "1_-1_0"
+   "North": "1_-1_0",
+   "East": "2_-2_0",
+   "West": "0_-2_0"
   },
   "visual_tags": [
    "brown bottles",
@@ -214,7 +217,8 @@
   "exits": {
    "East": "0_0_0",
    "North": "-1_1_0",
-   "South": "-1_-1_0"
+   "South": "-1_-1_0",
+   "West": "-2_0_0"
   },
   "visual_tags": [
    "cobblestone",
@@ -281,7 +285,8 @@
   "type": "Town",
   "description": "A cluttered general store smelling of oiled leather and hemp rope. Every inch of wall space is occupied by tools, coils of rope, and camping gear.",
   "exits": {
-   "North": "2_0_0"
+   "North": "2_0_0",
+   "South": "2_-2_0"
   },
   "visual_tags": [
    "coils of rope",
@@ -327,5 +332,93 @@
    "morning": "The guest room at morning: the bed still holds the hollow of your sleep, and the candle has burned to a stub. Sunlight leans through the window.",
    "evening": "The guest room at evening: the candle gutters against the dark, the bed made and waiting, the window a square of blue-black night."
   }
+ },
+ "2_-2_0": {
+  "name": "The Hollow Lane",
+  "type": "Town",
+  "description": "A crooked lane of two houses at the far end of the row, their doors weathered to the color of old rope. The lane runs out against the city wall, where the grass has gone wild.",
+  "exits": {
+   "North": "2_-1_0",
+   "West": "1_-2_0",
+   "East": "3_-2_0"
+  },
+  "visual_tags": [
+   "crooked lane",
+   "weathered doors",
+   "city wall"
+  ],
+  "time_descriptions": {
+   "morning": "A crooked lane of two houses at the far end of the row, their doors weathered to the color of old rope. Mist lies in the lane and the wall is cold; a dog lifts its nose and moves on without interest.",
+   "day": "A crooked lane of two houses at the far end of the row, their doors weathered to the color of old rope. Sun comes down the lane in a long strip; the grass against the wall has gone wild and is going to seed.",
+   "evening": "A crooked lane of two houses at the far end of the row, their doors weathered to the color of old rope. The lane runs out against the city wall in the dusk, where the grass has gone wild and the shadow of the wall lies long.",
+   "night": "A crooked lane of two houses at the far end of the row, their doors weathered to the color of old rope. Dark now, the wall a black band overhead; the only light is a sliver from under the nearer door."
+  }
+ },
+ "0_-2_0": {
+  "name": "The Lantern Close",
+  "type": "Town",
+  "description": "A short close of two houses at the corner by the gates, named for the old copper lamp that still hangs over the gate. A bare garden runs to the back, staked for herbs that have not yet come in.",
+  "exits": {
+   "North": "0_-1_0",
+   "East": "1_-2_0"
+  },
+  "visual_tags": [
+   "copper lamp",
+   "two houses",
+   "bare garden"
+  ],
+  "time_descriptions": {
+   "morning": "A short close of two houses at the corner by the gates, named for the old copper lamp that still hangs over the gate. The lamp is lit early here; a bare garden runs to the back, staked for herbs that have not yet come in.",
+   "day": "A short close of two houses at the corner by the gates, named for the old copper lamp that still hangs over the gate. The lamp stands idle in the sun, green with age; the bare garden is staked and weeded, waiting for the season.",
+   "evening": "A short close of two houses at the corner by the gates, named for the old copper lamp that still hangs over the gate. The lamp goes up as the sun goes, and the bare garden is staked and weeded, waiting for the season.",
+   "night": "A short close of two houses at the corner by the gates, named for the old copper lamp that still hangs over the gate. The lamp burns low and steady, the only bright thing in the close; the bare garden is staked and weeded, waiting for the season."
+  },
+  "npcs": [
+   "99_99_16"
+  ]
+ },
+ "-2_0_0": {
+  "name": "The Ashen Walk",
+  "type": "Town",
+  "description": "A west-edge street of two houses, the last of the town before the ground drops off. The walk runs open to the west, where the beacon's light comes in low and steady over the rooftops.",
+  "exits": {
+   "East": "-1_0_0"
+  },
+  "visual_tags": [
+   "west-edge street",
+   "two houses",
+   "open ground"
+  ],
+  "time_descriptions": {
+   "morning": "A west-edge street of two houses, the last of the town before the ground drops off. The walk runs open to the west, where the beacon's light comes in low and steady over the rooftops, and the first birds are arguing in the wall.",
+   "day": "A west-edge street of two houses, the last of the town before the ground drops off. The walk runs open to the west, where the ground drops to the fields; the beacon's lamp is pale against the sky, and a cart rattles past on the outer road.",
+   "evening": "A west-edge street of two houses, the last of the town before the ground drops off. The walk runs open to the west, where the beacon's light comes in low and steady over the rooftops, and the evening calls the day's last light home.",
+   "night": "A west-edge street of two houses, the last of the town before the ground drops off. The walk runs open to the west, where the beacon burns over the dark fields; the houses are shut and the street is quiet as a held note."
+  },
+  "npcs": [
+   "99_99_12"
+  ]
+ },
+ "3_-2_0": {
+  "name": "The Tallow Row",
+  "type": "Town",
+  "description": "The last houses in the row, their chimneys leaning like tired men. One front is boarded up, the shutters down, a notice of sale still tacked to the door.",
+  "exits": {
+   "West": "2_-2_0"
+  },
+  "visual_tags": [
+   "row houses",
+   "leaning chimneys",
+   "boarded-up front"
+  ],
+  "time_descriptions": {
+   "morning": "The last houses in the row, their chimneys leaning like tired men. Dawn smoke curls up two at a time; a child kicks a tin lid down the lane toward the morning light.",
+   "day": "The last houses in the row, their chimneys leaning like tired men. Shuttered windows and a clothesline strung between two of them; one front is boarded up, the notice of sale still tacked to the door.",
+   "evening": "The last houses in the row, their chimneys leaning like tired men. Lamps go up in the windows one by one, and the smell of supper - pottage and frying fat - drifts out from under the doors.",
+   "night": "The last houses in the row, their chimneys leaning like tired men. Dark and still now, save for a single window still lit; the boarded-up front squats in the shadow of its own chimney, the sale-notice flapping."
+  },
+  "npcs": [
+   "99_99_4"
+  ]
  }
 }
