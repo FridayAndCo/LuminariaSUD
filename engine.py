@@ -3145,10 +3145,11 @@ class GameEngine:
         if room is None:
             return {"success": True, "spell": "Passwall",
                     "message": "You are in town - there is no wall here to pass through."}
-        direction, ob = self._find_obstacle_way(room)
-        if ob is None:
+        obstacles = room.get("obstacles") or {}
+        if not obstacles:
             return {"success": True, "spell": "Passwall",
                     "message": "The spell passes through the air - but there is no wall here to dissolve."}
+        direction, ob = next(iter(obstacles.items()))
         name = ob.get("name", "obstacle")
         pair = self._edge_rooms(rid, direction)
         if pair is None:
@@ -5012,12 +5013,11 @@ class GameEngine:
                               "kind": "consecrated, kept, and swept"})
 
         if not town:
-            _d, ob = self._find_obstacle_way(room)
-            ob = ob.get("name") if ob else None
-            if ob:
-                entry = MAGIC_DATA.get("magic_obstacles", {}).get(ob)
+            for _d, ob in (room.get("obstacles") or {}).items():
+                obname = ob.get("name")
+                entry = MAGIC_DATA.get("magic_obstacles", {}).get(obname)
                 if entry:
-                    auras.append({"source": f"the {ob}",
+                    auras.append({"source": f"the {obname}",
                                   "intensity": entry.get("intensity", "strong"),
                                   "kind": entry.get("kind", "a working, still active"),
                                   "hint": entry.get("hint")})
@@ -5139,21 +5139,47 @@ class GameEngine:
         p.update_hp(-damage)
         return f"Fumble! You triggered the {trap_type} while trying to disarm it and took {damage} damage!"
 
-    def _find_obstacle_way(self, room, direction_word=None):
-        """Locate an obstacle way in this room, optionally by direction."""
-        want = self._resolve_direction(direction_word)
-        for d, ob in room.get("obstacles", {}).items():
-            if want is None or d == want:
+    def _infer_direction(self, text):
+        """First direction word found in free text (used to target a specific
+        way when a room has more than one obstacle)."""
+        if not text:
+            return None
+        for m in re.finditer(r"\b(north|south|east|west|n|s|e|w)\b", str(text).lower()):
+            d = self._resolve_direction(m.group(1))
+            if d:
+                return d
+        return None
+
+    def _find_obstacle_way(self, room, direction_word=None, text=None):
+        """Locate an obstacle way in this room, optionally by direction.
+
+        When the room has more than one obstacle, a direction is required:
+        it is taken from `direction_word` (explicit) or inferred from `text`.
+        If no direction can be determined, returns (None, None) so the caller
+        can report the ambiguity instead of acting on the wrong way.
+        """
+        obstacles = room.get("obstacles", {})
+        if not obstacles:
+            return None, None
+        want = self._resolve_direction(direction_word) or self._infer_direction(text)
+        if want is None:
+            return next(iter(obstacles.items())) if len(obstacles) == 1 else (None, None)
+        for d, ob in obstacles.items():
+            if d == want:
                 return d, ob
         return None, None
 
-    def interact_environment(self, action, stat=None, idea_bonus=None, player=None):
+    def interact_environment(self, action, stat=None, idea_bonus=None, player=None, direction=None):
         p = player if player is not None else self.player
         pos = self.player.data["position"]
         room = self.world.get_room(pos["x"], pos["y"], pos["z"])
         action_lower = str(action).lower()
-        direction, ob = self._find_obstacle_way(room)
+        direction, ob = self._find_obstacle_way(room, direction, action)
         if ob is None:
+            if room.get("obstacles"):
+                ways = ", ".join(sorted(room["obstacles"].keys()))
+                return (f"There is more than one obstacle here ({ways}); say which "
+                        f"way (north/south/east/west) you mean.")
             return "There is nothing here that requires a special interaction."
         obstacle = ob.get("name", "obstacle")
         description = OBSTACLE_DATA.get(obstacle, "An obstacle blocks the way.")
@@ -5186,15 +5212,19 @@ class GameEngine:
                     "The obstacle has not been cleared automatically; call clear_obstacle() if the solution should finish the puzzle.")
         return (f"Check: {action} using {stat} {bonus_note} against DC {dc} failed ({roll}). The obstacle still blocks the way.")
 
-    def clear_obstacle(self, obstacle_name=None, player=None):
+    def clear_obstacle(self, obstacle_name=None, player=None, direction=None):
         p = player if player is not None else self.player
         pos = self.player.data["position"]
         key = f"{pos['x']}_{pos['y']}_{pos['z']}"
         room = self.world.rooms.get(key)
         if room is None:
             return "There is no obstacle here to clear."
-        direction, ob = self._find_obstacle_way(room)
+        direction, ob = self._find_obstacle_way(room, direction, obstacle_name)
         if ob is None:
+            if room.get("obstacles"):
+                ways = ", ".join(sorted(room["obstacles"].keys()))
+                return (f"There is more than one obstacle here ({ways}); say which "
+                        f"way (north/south/east/west) you mean.")
             return "There is no obstacle here to clear."
         obstacle = ob.get("name", "obstacle")
         if obstacle_name:

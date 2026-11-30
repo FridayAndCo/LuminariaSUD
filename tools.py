@@ -45,13 +45,15 @@ SCHEMAS = [
         "parameters": {"type": "object", "properties": {
             "action": {"type": "string", "description": "The physical or magical thing attempted."},
             "stat": {"type": "string", "description": "The single most relevant ability score for this attempt: STR, DEX, CON, INT, WIS, or CHA."},
-            "idea_bonus": {"type": "integer", "description": "Your qualitative judgment of the idea, from -5 (a terrible idea) to +5 (a great idea); 0 if average. The engine clamps it and rolls."}},
+            "idea_bonus": {"type": "integer", "description": "Your qualitative judgment of the idea, from -5 (a terrible idea) to +5 (a great idea); 0 if average. The engine clamps it and rolls."},
+            "direction": {"type": "string", "description": "Optional: which way (north/south/east/west) the obstacle is on - required when the room has more than one obstacle, otherwise the engine asks."}},
             "required": ["action", "stat", "idea_bonus"]}}},
     {"type": "function", "function": {
         "name": "clear_obstacle",
         "description": "Declare the puzzle obstacle solved and remove it (only after a successful interact_environment).",
         "parameters": {"type": "object", "properties": {
-            "obstacle_name": {"type": "string", "description": "Optional name to verify."}},
+            "obstacle_name": {"type": "string", "description": "Optional name to verify."},
+            "direction": {"type": "string", "description": "Optional: which way (north/south/east/west) the obstacle is on - required when the room has more than one obstacle, otherwise the engine asks."}},
             "required": []}}},
     {"type": "function", "function": {
         "name": "open_container",
@@ -195,9 +197,11 @@ def dispatch(engine, player=None):
                 return str(engine.interact_environment(args.get("action", "examine"),
                                                        args.get("stat"),
                                                        args.get("idea_bonus"),
-                                                       p))
+                                                       p,
+                                                       args.get("direction")))
             if name == "clear_obstacle":
-                return str(engine.clear_obstacle(args.get("obstacle_name"), p))
+                return str(engine.clear_obstacle(args.get("obstacle_name"), p,
+                                                 args.get("direction")))
             if name == "open_container":
                 return str(engine.open_container(args.get("container_name"), p))
             if name == "search_corpse":

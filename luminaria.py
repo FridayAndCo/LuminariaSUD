@@ -74,7 +74,13 @@ SYSTEM_IMPROV = (
     "an idea_bonus from -5 (a terrible idea) to +5 (a great idea) based on how "
     "sensible the attempt is - a torch on a wall of thorns is a great idea, "
     "lightning bolt underwater is a terrible one. You judge the idea; the "
-    "engine rolls the die."
+    "engine rolls the die. If the player's idea SPENDS an item from their "
+    "pack (rope lashed to a bridge, torch oil burned, a ration eaten), "
+    "consume it: call discard_item with the item and the amount used. Not "
+    "every use is a loss - you judge which uses are spent and which are not. "
+    "If the room has more than one obstacle, pass the 'direction' argument "
+    "(north/south/east/west) to interact_environment and clear_obstacle so "
+    "you act on the way the player named."
 )
 
 SYSTEM_IMPROV_SAT = (
@@ -88,8 +94,14 @@ SYSTEM_IMPROV_SAT = (
     "cannot move the party or steer where the Caller goes; it acts in place. "
     "When you resolve its idea with interact_environment, name the single most "
     "relevant stat (STR/DEX/CON/INT/WIS/CHA) and assign an idea_bonus from -5 "
-    "to +5. You judge the idea; the engine rolls the die. When resolved, reply "
-    "in 1-3 sentences of second-person prose from the satellite's perspective."
+    "to +5. You judge the idea; the engine rolls the die. If the satellite's "
+    "idea SPENDS an item from its own pack (rope lashed to a bridge, torch "
+    "oil burned, a ration eaten), consume it: call discard_item with the item "
+    "and the amount used - not every use is a loss, you judge. If the room "
+    "has more than one obstacle, pass the 'direction' argument (north/south/"
+    "east/west) to interact_environment and clear_obstacle so you act on the "
+    "way the satellite named. When resolved, reply in 1-3 sentences of "
+    "second-person prose from the satellite's perspective."
 )
 
 SYSTEM_COMBAT_IMPROV = (
