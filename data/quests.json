@@ -2,7 +2,9 @@
   "settings": {
     "virtue_reward": 5,
     "abandon_penalty": 5,
-    "recent_cooldown_days": 3
+    "recent_cooldown_days": 3,
+    "offer_chance": 0.5,
+    "offer_cooldown_days": 1
   },
   "quests": [
     {
@@ -225,6 +227,331 @@
       },
       "turn_in": "giver",
       "gold": 5
+    },
+    {
+      "id": "aelric_riddle",
+      "giver": "Aelric the Beggar",
+      "archetype": "social",
+      "title": "A Story for a Story",
+      "text": "The square's quietest man is the Riddle-Grinder in the market, Protector - go ask him what he'd trade for a story. His answer is the whole errand. Then walk me to the temple steps; my legs are done for the day.",
+      "objective": {
+        "subs": [
+          {
+            "npcs": [
+              "The Riddle-Grinder"
+            ]
+          },
+          {
+            "rooms": [
+              "The Temple of Radiance"
+            ]
+          }
+        ]
+      },
+      "turn_in": "giver",
+      "gold": 5
+    },
+    {
+      "id": "wren_crier",
+      "giver": "Wren",
+      "archetype": "social",
+      "title": "A Word with the Crier",
+      "text": "The evening cry needs steadying, Protector - have a word with the Town Crier in the square. That's all I ask; the inn keeps your coin warm.",
+      "objective": {
+        "npcs": [
+          "The Town Crier"
+        ]
+      },
+      "turn_in": "giver",
+      "gold": 4
+    },
+    {
+      "id": "corn_baker",
+      "giver": "Cornelius 'Corn' Vane",
+      "archetype": "social",
+      "title": "The Cellar Question",
+      "text": "Ma Baker won't tell me what's in her root cellar, Protector, and I'm curious. Go ask her about it - her answer is the point of the errand. Then walk to the temple; the sound carries better from the high ground.",
+      "objective": {
+        "subs": [
+          {
+            "npcs": [
+              "Ma Baker"
+            ]
+          },
+          {
+            "rooms": [
+              "The Temple of Radiance"
+            ]
+          }
+        ]
+      },
+      "turn_in": "giver",
+      "gold": 5
+    },
+    {
+      "id": "dool_pip",
+      "giver": "Sergeant Dool",
+      "archetype": "social",
+      "title": "A Word at the Gate",
+      "text": "Pip's been rattled since the ghoul, Protector - have a word with him at the gate. That's all I ask; the yard is quiet enough for it.",
+      "objective": {
+        "npcs": [
+          "Sentry Pip"
+        ]
+      },
+      "turn_in": "giver",
+      "gold": 4
+    },
+    {
+      "id": "ivo_rounds",
+      "giver": "Lamp-keeper Ivo",
+      "archetype": "explore",
+      "title": "The Square Rounds",
+      "text": "The lamplighters say the rounds are thin, Protector - walk the market and the inn door tonight. The town sleeps easier when both are seen to.",
+      "objective": {
+        "rooms": [
+          "The Market District",
+          "The Gilded Flagon Inn"
+        ]
+      },
+      "turn_in": "giver",
+      "gold": 6
+    },
+    {
+      "id": "any_candles",
+      "giver": "any",
+      "archetype": "explore",
+      "title": "The Evening Rounds",
+      "text": "The lamplighters say the rounds are thin. Walk the temple steps and the inn door tonight, Protector - the town sleeps easier when both are seen to.",
+      "objective": {
+        "rooms": [
+          "The Temple of Radiance",
+          "The Gilded Flagon Inn"
+        ]
+      },
+      "turn_in": "auto",
+      "gold": 4
+    },
+    {
+      "id": "riddle_bearings",
+      "giver": "The Riddle-Grinder",
+      "archetype": "explore",
+      "title": "Lines for the Map",
+      "text": "I'm redrawing the town map and I need the Protector's boots on the ground. Walk me to the Keep gate and the temple steps - I'll mark the bearings as you go.",
+      "objective": {
+        "rooms": [
+          "The Keep Gate",
+          "The Temple of Radiance"
+        ]
+      },
+      "turn_in": "giver",
+      "gold": 8
+    },
+    {
+      "id": "bram_ink",
+      "giver": "Bram 'Nightowl' Ketch",
+      "archetype": "gather",
+      "title": "Glowing Ink for the Inn",
+      "text": "My ledger by the fire needs glowing ink, Protector, and I'm out of phosphor-moss. Two bundles, and if you find it in the ruins it's purer anyway. Bring them to me, then walk to the market - I want the crier to see the new headings.",
+      "objective": {
+        "subs": [
+          {
+            "item": "Phosphor-Moss",
+            "qty": 2
+          },
+          {
+            "rooms": [
+              "The Market District"
+            ]
+          }
+        ]
+      },
+      "turn_in": "giver",
+      "gold": 6
+    },
+    {
+      "id": "hollis_sermon",
+      "giver": "Preacher Hollis",
+      "archetype": "social",
+      "title": "A Sermon in Two Parts",
+      "text": "The crier needs steadying before the evening cry - go have a word with him. Then walk to the temple; the sermon is not done until both are met.",
+      "objective": {
+        "subs": [
+          {
+            "npcs": [
+              "The Town Crier"
+            ]
+          },
+          {
+            "rooms": [
+              "The Temple of Radiance"
+            ]
+          }
+        ]
+      },
+      "turn_in": "giver",
+      "gold": 6
+    },
+    {
+      "id": "dool_vow",
+      "giver": "Sergeant Dool",
+      "archetype": "ritual",
+      "title": "A Vow of the Watch",
+      "text": "The Watch asks its new blood to walk the temple steps and lay a hand on the cold stone. Do that, Protector - then clear the two skeletons that walk the old yard. The vow is not done until the yard is quiet.",
+      "objective": {
+        "subs": [
+          {
+            "rooms": [
+              "The Temple of Radiance"
+            ]
+          },
+          {
+            "monster": "Skeleton",
+            "count": 2
+          }
+        ]
+      },
+      "turn_in": "giver",
+      "gold": 10
+    },
+    {
+      "id": "mira_pearl",
+      "giver": "Mira the Tumbler",
+      "archetype": "gather",
+      "title": "A Pearl for the Trick",
+      "text": "My close-up needs a new centerpiece, Protector. One void-pearl, caught in the act of rolling - that's the whole trick. Bring it to me, then ask the Riddle-Grinder what he'd trade for it.",
+      "objective": {
+        "subs": [
+          {
+            "item": "Void-Pearl",
+            "qty": 1
+          },
+          {
+            "npcs": [
+              "The Riddle-Grinder"
+            ]
+          }
+        ]
+      },
+      "turn_in": "giver",
+      "gold": 10
+    },
+    {
+      "id": "oona_sage",
+      "giver": "Oona Fitch",
+      "archetype": "gather",
+      "title": "The Tincture Commission",
+      "text": "A customer wants a calming tincture and I'm out of dried sage, Protector. Three bundles, and if you find it in the ruins it's purer anyway - I insist.",
+      "objective": {
+        "item": "Dried Sage",
+        "qty": 3
+      },
+      "turn_in": "giver",
+      "gold": 6
+    },
+    {
+      "id": "corn_stakes",
+      "giver": "Cornelius 'Corn' Vane",
+      "archetype": "gather",
+      "title": "Timber for the Trestle",
+      "text": "The bridge trestle is sagging, Protector, and I'm short of stakes to shore it up. Two cases of wooden stakes, and I'll owe you a proper meal.",
+      "objective": {
+        "item": "Stakes, Wooden (12)",
+        "qty": 2
+      },
+      "turn_in": "giver",
+      "gold": 5
+    },
+    {
+      "id": "wren_petals",
+      "giver": "Wren",
+      "archetype": "gather",
+      "title": "A Petal for the Cask",
+      "text": "The festival cask is plain as rain, Protector. One luminous petal steeped in it makes it divine. Only one - I'm not a greedy sort, but I am a festive one.",
+      "objective": {
+        "item": "Luminous Petal",
+        "qty": 1
+      },
+      "turn_in": "giver",
+      "gold": 12
+    },
+    {
+      "id": "ivo_oil",
+      "giver": "Lamp-keeper Ivo",
+      "archetype": "gather",
+      "title": "Lamps for the Square",
+      "text": "The square lamps are guttering, Protector, and I'm out of oil. Three pints of lantern oil and the night goes easier for everyone who walks it.",
+      "objective": {
+        "item": "Oil (Lantern, 1 pint)",
+        "qty": 3
+      },
+      "turn_in": "giver",
+      "gold": 5
+    },
+    {
+      "id": "bram_wolf",
+      "giver": "Bram 'Nightowl' Ketch",
+      "archetype": "kill",
+      "title": "The Beast on the Wall",
+      "text": "There's a werewolf on the north wall, Protector. It came at me last night and I was not ready for it. One of them, dead, and the inn keeps your coin warm.",
+      "objective": {
+        "monster": "Werewolf",
+        "count": 1
+      },
+      "turn_in": "giver",
+      "gold": 15
+    },
+    {
+      "id": "oona_spiders",
+      "giver": "Oona Fitch",
+      "archetype": "kill",
+      "title": "The Cellar Weavers",
+      "text": "Giant spiders in the bakery cellar, dearie - fat as fists and twice as smug. Two of them cleared and the dough rises in peace.",
+      "objective": {
+        "monster": "Spider, Giant",
+        "count": 2
+      },
+      "turn_in": "giver",
+      "gold": 8
+    },
+    {
+      "id": "dool_skeletons",
+      "giver": "Sergeant Dool",
+      "archetype": "kill",
+      "title": "The Restless Yard",
+      "text": "The old cemetery yard is restless again, Protector - bones walking, children throwing stones at them for sport. Two skeletons back to rest would settle everyone's nerves.",
+      "objective": {
+        "monster": "Skeleton",
+        "count": 2
+      },
+      "turn_in": "giver",
+      "gold": 6
+    },
+    {
+      "id": "any_zombies",
+      "giver": "any",
+      "archetype": "kill",
+      "title": "The Unquiet Field",
+      "text": "The field beyond the wall is unquiet, Protector - the dead are walking and the crows are nervous. Two of them back to the ground and the field sleeps.",
+      "objective": {
+        "monster": "Zombie",
+        "count": 2
+      },
+      "turn_in": "auto",
+      "gold": 6
+    },
+    {
+      "id": "any_wolves",
+      "giver": "any",
+      "archetype": "kill",
+      "title": "The Pack on the Road",
+      "text": "A werewolf is on the east road, Protector, and the travelers are paying to avoid it. One of them, dead, and the road opens up again.",
+      "objective": {
+        "monster": "Werewolf",
+        "count": 1
+      },
+      "turn_in": "auto",
+      "gold": 12
     }
   ]
 }

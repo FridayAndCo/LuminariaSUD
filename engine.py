@@ -229,6 +229,13 @@ QUEST_SETTINGS = {
     "virtue_reward": 5,
     "abandon_penalty": 5,
     "recent_cooldown_days": 3,
+    # Offer-frequency knobs (v0.3.19): keep the overall flow of quests SLOW
+    # even as the variety grows. offer_chance = a citizen's odds of actually
+    # making an offer on a given talk; offer_cooldown_days = a global gate so
+    # no NEW offer is made until this many days have passed since the last
+    # one (from anyone). The one-quest-at-a-time limit is unchanged.
+    "offer_chance": 0.5,
+    "offer_cooldown_days": 1,
 }
 QUEST_SETTINGS.update(_quests_doc.get("settings", {}))
 
@@ -3911,6 +3918,9 @@ class GameEngine:
             result["shop"] = npc.shop
         result["party"] = self._party_presence()
         result.update(self.talk_hook_quest(npc.name))
+        talked = self._quest_notify_talk(npc.name)
+        if talked:
+            result["quest_note"] = talked
         return result
 
     # --- Monster drops ------------------------------------------------------
@@ -4092,7 +4102,10 @@ class GameEngine:
     # --- Quests ------------------------------------------------------------ #
     # One active quest at a time. Offers are rolled deterministically from
     # (world seed, NPC, day) so they survive reload and never touch the
-    # global RNG stream that combat depends on.
+    # global RNG stream that combat depends on. A quest is a list of STEPS
+    # (the source of truth for per-step progress): gather/bring (items count
+    # the pack), slay (stored progress), speak with (met by talking), visit
+    # (met by standing there). Multi-step quests advance one step at a time.
     def _quest_book(self):
         """The quest ledger stored inside player.data (additive save key)."""
         qb = self.player.data.get("quest")
@@ -4114,18 +4127,48 @@ class GameEngine:
         return bool(tw) and bool(sw) and (tw <= sw or sw <= tw)
 
     @staticmethod
-    def _quest_objective_text(objective):
-        if objective.get("monster"):
-            return f"Slay {objective.get('count', 1)} x {objective['monster']}"
-        return f"Bring {objective.get('qty', 1)} x {objective.get('item', '?')}"
+    def _quest_objective_text(step):
+        """One-line objective for the HUD/readable (the current step)."""
+        if step.get("monster"):
+            return f"Slay {step.get('count', 1)} x {step['monster']}"
+        if step.get("item"):
+            return f"Bring {step.get('qty', 1)} x {step['item']}"
+        if step.get("rooms"):
+            return "Visit: " + ", ".join(step["rooms"])
+        if step.get("npcs"):
+            return "Speak with: " + ", ".join(step["npcs"])
+        return "Complete the task"
+
+    def _quest_sub_progress(self, q, step):
+        """Progress for one step. Items count the pack; visit steps count the
+        distinct rooms already stood in; everything else counts the step's
+        stored progress."""
+        if step.get("item"):
+            have = self.player.data["inventory"].get(step.get("item"), 0)
+            return min(int(have), int(step.get("qty", 1)))
+        if step.get("rooms"):
+            return len(step.get("visited", []))
+        return int(step.get("progress", 0))
+
+    @staticmethod
+    def _quest_sub_need(step):
+        """The required count for one step."""
+        if step.get("rooms"):
+            return len(step["rooms"])
+        return int(step.get("count") or step.get("qty") or 1)
+
+    def _quest_current_step(self, q):
+        """The first step not yet met (or the last step when all are done)."""
+        steps = q.get("steps") or []
+        for s in steps:
+            if self._quest_sub_progress(q, s) < self._quest_sub_need(s):
+                return s
+        return steps[-1] if steps else None
 
     def _quest_progress(self, q):
-        """Kill quests count stored progress; collect quests count the pack."""
-        obj = q.get("objective", {})
-        if obj.get("monster"):
-            return int(q.get("progress", 0))
-        have = self.player.data["inventory"].get(obj.get("item"), 0)
-        return min(int(have), int(obj.get("qty", 1)))
+        """Progress for the CURRENT step (multi-step advances one at a time)."""
+        s = self._quest_current_step(q)
+        return self._quest_sub_progress(q, s) if s else 0
 
     @staticmethod
     def _quest_turn_in_name(q):
@@ -4133,6 +4176,32 @@ class GameEngine:
         if t == "auto":
             return None
         return q.get("giver") if t == "giver" else t
+
+    def _room_name(self, room_id):
+        """Human name for a room id (dungeon first, then town map)."""
+        for store in (self.world.rooms, getattr(self.world, "town_rooms", {})):
+            room = store.get(room_id)
+            if room is not None:
+                return room.get("name", room_id)
+        return room_id
+
+    def _npc_present_room(self, npc_name):
+        """The room id where this NPC is actually PRESENT (placed or legacy).
+        Legacy NPCs (registry key IS a real room) resolve directly; placed
+        NPCs (registry key 99_99_X) are found by scanning room['npcs']. This
+        is what makes a giver-turn-in quest point at the room the giver stands
+        in, not their registry key."""
+        rid = NPC_ROOM_BY_NAME.get(npc_name)
+        if rid is None:
+            return None
+        for store in (self.world.rooms, getattr(self.world, "town_rooms", {})):
+            if rid in store:
+                return rid
+        for store in (getattr(self.world, "town_rooms", {}), self.world.rooms):
+            for room_id, room in store.items():
+                if rid in (room.get("npcs") or []):
+                    return room_id
+        return None
 
     def _quest_on_cooldown(self, qb, tid):
         days = int(QUEST_SETTINGS.get("recent_cooldown_days", 3))
@@ -4162,13 +4231,29 @@ class GameEngine:
             out.append(t)
         return out
 
+    def _quest_can_offer(self, qb, npc_name):
+        """Global rate gate: a citizen only makes a NEW offer if the last offer
+        (from anyone) was at least offer_cooldown_days ago. Keeps the overall
+        flow of quests slow even as the variety grows."""
+        days = int(QUEST_SETTINGS.get("offer_cooldown_days", 1))
+        today = self.player.data.get("time", {}).get("day", 1)
+        last = qb.get("last_offer")
+        if not isinstance(last, dict):
+            return True
+        return (today - int(last.get("day", 0))) >= days
+
     def roll_quest_offer(self, npc_name):
-        """Deterministic offer pick keyed to (seed, NPC, day)."""
+        """Deterministic offer pick + chance, keyed to (seed, NPC, day).
+        Returns the offer dict, or None when the citizen stays quiet (the
+        offer chance fails)."""
         cands = self.quest_candidates(npc_name)
         if not cands:
             return None
         day = self.player.data.get("time", {}).get("day", 1)
         rng = random.Random(f"{self.world.seed}|{npc_name}|{day}")
+        chance = float(QUEST_SETTINGS.get("offer_chance", 0.5))
+        if rng.random() > chance:
+            return None
         offer = dict(rng.choice(cands))
         offer["giver"] = npc_name
         return offer
@@ -4177,7 +4262,8 @@ class GameEngine:
         """Called from talk_to_npc: attach active-quest context, or roll a
         pending offer when the quest slot is free. A pending offer from a
         different citizen is replaced - an offer waits for the one who made
-        it."""
+        it. When the citizen actually attempts an offer, the hook records it
+        so the global offer cooldown can pace future offers."""
         qb = self._quest_book()
         result = {}
         if qb.get("active"):
@@ -4187,29 +4273,54 @@ class GameEngine:
             if pending and pending.get("giver") != npc_name:
                 qb["pending"] = None
             if qb.get("pending") is None:
-                qb["pending"] = self.roll_quest_offer(npc_name)
-                self.player.save()
+                if self.quest_candidates(npc_name) and self._quest_can_offer(qb, npc_name):
+                    offer = self.roll_quest_offer(npc_name)
+                    if offer:
+                        qb["pending"] = offer
+                        today = self.player.data.get("time", {}).get("day", 1)
+                        qb["last_offer"] = {"npc": npc_name, "day": today}
+                        self.player.save()
             if qb.get("pending"):
                 result["quest_offer"] = qb["pending"]
         return result
 
+    def _quest_steps_from_objective(self, objective):
+        """Normalize an objective into a list of step dicts (the source of
+        truth for per-step progress). Single monster/item/rooms/npcs = one
+        step; multi (subs) = one step per sub."""
+        if objective.get("subs"):
+            return [dict(s) for s in objective["subs"]]
+        if any(objective.get(k) for k in ("monster", "item", "rooms", "npcs")):
+            return [dict(objective)]
+        return []
+
     def quest_status(self):
-        """Structured view of the active quest (None when the slot is free)."""
+        """Structured view of the active quest (None when the slot is free).
+        Multi-step quests expose 'steps' (each with progress) plus the current
+        step in 'objective'."""
         qb = self._quest_book()
         q = qb.get("active")
         if not q:
             return None
-        obj = q.get("objective", {})
-        need = int(obj.get("count") or obj.get("qty") or 1)
-        prog = self._quest_progress(q)
+        steps = q.get("steps") or []
+        cur = self._quest_current_step(q)
         turn_name = self._quest_turn_in_name(q)
         return {
             "id": q.get("id"), "title": q.get("title"),
             "archetype": q.get("archetype", "task"),
             "text": q.get("text", ""),
-            "objective": self._quest_objective_text(obj),
-            "progress": prog, "needed": need,
-            "done": prog >= need,
+            "objective": self._quest_objective_text(cur) if cur else "Complete the task",
+            "steps": [
+                {"objective": self._quest_objective_text(s),
+                 "progress": self._quest_sub_progress(q, s),
+                 "needed": self._quest_sub_need(s),
+                 "done": self._quest_sub_progress(q, s) >= self._quest_sub_need(s)}
+                for s in steps
+            ],
+            "progress": self._quest_sub_progress(q, cur) if cur else 0,
+            "needed": self._quest_sub_need(cur) if cur else 1,
+            "done": all(self._quest_sub_progress(q, s) >= self._quest_sub_need(s) for s in steps)
+                    if steps else False,
             "turn_in": "completes on the spot" if turn_name is None
                        else f"return to {turn_name}",
             "turn_in_npc": turn_name,
@@ -4223,9 +4334,12 @@ class GameEngine:
         if not p:
             return None
         turn_name = self._quest_turn_in_name(p)
+        steps = self._quest_steps_from_objective(p.get("objective", {}))
         return {"id": p.get("id"), "title": p.get("title"), "giver": p.get("giver"),
                 "text": p.get("text", ""),
-                "objective": self._quest_objective_text(p.get("objective", {})),
+                "objective": self._quest_objective_text(steps[0]) if steps else "Complete the task",
+                "steps": [{"objective": self._quest_objective_text(s),
+                           "needed": self._quest_sub_need(s)} for s in steps],
                 "turn_in": "completes on the spot" if turn_name is None
                            else f"return to {turn_name}"}
 
@@ -4238,10 +4352,12 @@ class GameEngine:
         p = qb.get("pending")
         if not p:
             return {"success": False, "message": "No one has offered you a quest here."}
+        steps = self._quest_steps_from_objective(p.get("objective", {}))
         qb["active"] = {
             "id": p.get("id"), "title": p.get("title"),
             "archetype": p.get("archetype", "task"), "text": p.get("text", ""),
             "objective": p.get("objective", {}),
+            "steps": steps,
             "turn_in": p.get("turn_in", "giver"), "giver": p.get("giver"),
             "gold": int(p.get("gold", 0)),
             "progress": 0,
@@ -4249,9 +4365,9 @@ class GameEngine:
         }
         qb["pending"] = None
         self.player.save()
+        first = self._quest_objective_text(steps[0]) if steps else "the task"
         return {"success": True,
-                "message": f"Quest accepted: '{qb['active']['title']}' - "
-                           f"{self._quest_objective_text(qb['active']['objective'])}."}
+                "message": f"Quest accepted: '{qb['active']['title']}' - {first}."}
 
     def decline_quest(self):
         qb = self._quest_book()
@@ -4293,38 +4409,68 @@ class GameEngine:
                            + note + f" (now {self.player.data['virtue']:+d})"}
 
     def notify_kill(self, monster_name):
-        """Hook for the combat loop: count a slain monster toward a kill quest."""
-        qb = self._quest_book()
-        q = qb.get("active")
-        if not q or not q.get("objective", {}).get("monster"):
-            return None
-        if not self._quest_monster_match(q["objective"]["monster"], monster_name):
-            return None
-        q["progress"] = int(q.get("progress", 0)) + 1
-        self.player.save()
-        need = int(q["objective"].get("count", 1))
-        return (f"Quest: {q['objective']['monster']} slain "
-                f"{min(q['progress'], need)}/{need}.")
-
-    def check_quest_completion(self):
-        """Called after every command. Completes when the objective is met AND
-        the player stands at the turn-in point (or the quest needs no hand-in).
-        Completion is the best virtue award: automatic +5."""
+        """Hook for the combat loop: count a slain monster toward the CURRENT
+        kill step (multi-step quests advance one step at a time)."""
         qb = self._quest_book()
         q = qb.get("active")
         if not q:
             return None
-        obj = q.get("objective", {})
-        need = int(obj.get("count") or obj.get("qty") or 1)
-        if self._quest_progress(q) < need:
+        cur = self._quest_current_step(q)
+        if not cur or not cur.get("monster"):
+            return None
+        target = cur["monster"]
+        need = self._quest_sub_need(cur)
+        if not self._quest_monster_match(target, monster_name):
+            return None
+        cur["progress"] = int(cur.get("progress", 0)) + 1
+        self.player.save()
+        return (f"Quest: {target} slain "
+                f"{min(cur['progress'], need)}/{need}.")
+
+    def _quest_notify_talk(self, npc_name):
+        """Hook for the talk loop: mark a 'speak with' step met when the
+        player actually talks to the required citizen."""
+        qb = self._quest_book()
+        q = qb.get("active")
+        if not q:
+            return None
+        cur = self._quest_current_step(q)
+        if not cur or not cur.get("npcs"):
+            return None
+        if npc_name not in cur["npcs"]:
+            return None
+        cur["progress"] = self._quest_sub_need(cur)
+        self.player.save()
+        return (f"Quest: {cur['npcs'][0]} has heard you out. "
+                f"({self._quest_objective_text(cur)} - done.)")
+
+    def check_quest_completion(self):
+        """Called after every command. Completes when EVERY step is met AND
+        the player stands at the turn-in point (or the quest needs no
+        hand-in). Completion is the best virtue award: automatic +5."""
+        qb = self._quest_book()
+        q = qb.get("active")
+        if not q:
+            return None
+        steps = q.get("steps") or []
+        # Visit (explore) steps: mark a room met the moment the player stands
+        # in it (checked after every command, so it's the current position).
+        pos = self.player.data["position"]
+        here = self._room_name(f"{pos['x']}_{pos['y']}_{pos['z']}")
+        for s in steps:
+            if s.get("rooms") and here in s["rooms"] and here not in s.get("visited", []):
+                s.setdefault("visited", []).append(here)
+                self.player.save()
+        if any(self._quest_sub_progress(q, s) < self._quest_sub_need(s) for s in steps):
             return None
         turn_name = self._quest_turn_in_name(q)
         if turn_name is not None:
             pos = self.player.data["position"]
-            if NPC_ROOM_BY_NAME.get(turn_name) != f"{pos['x']}_{pos['y']}_{pos['z']}":
+            if self._npc_present_room(turn_name) != f"{pos['x']}_{pos['y']}_{pos['z']}":
                 return None
-        if obj.get("item"):
-            self.player.remove_item(obj["item"], int(obj.get("qty", 1)))
+        for s in steps:
+            if s.get("item"):
+                self.player.remove_item(s["item"], int(s.get("qty", 1)))
         reward = int(QUEST_SETTINGS.get("virtue_reward", 5))
         gold = int(q.get("gold", 0))
         qb["active"] = None

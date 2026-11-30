@@ -1052,6 +1052,9 @@ class Game:
             ui.warn(f"  (you are on a quest: '{active.get('title')}' - "
                     f"{active.get('progress')}/{active.get('needed')}; "
                     f"{active.get('turn_in')})")
+        if res.get("quest_note"):
+            # A 'speak with' quest step just got met by talking to this citizen.
+            ui.say("  " + res["quest_note"])
         # In-context greeting: the 'talk' action itself prompts the NPC to open.
         msgs.append({"role": "user", "content":
                      "(The player approaches you. Greet them in character in 1-3 "
