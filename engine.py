@@ -181,9 +181,15 @@ EMERGENCE_FLAVOR = _narrative.get("emergence_flavor", {})
 # --- Dungeon ways: an obstruction belongs to the doorway (the edge), never
 # to the room, so a blocked door is only found from the side it stands on.
 # Chances used when the generator classifies each adjacency edge.
-CLOSED_DOOR_CHANCE = 0.20
-LOCKED_DOOR_CHANCE = 0.10
-OBSTACLE_EDGE_CHANCE = 0.30
+CLOSED_DOOR_CHANCE = 0.15
+LOCKED_DOOR_CHANCE = 0.08
+OBSTACLE_EDGE_CHANCE = 0.22
+
+# --- Maze-ification: how many EXTRA (loop) edges to add on top of the spanning
+# tree. A spanning tree already guarantees every room is reachable; the few
+# added loops give a handful of rooms a second way out. A low fraction keeps
+# most rooms at 1-2 exits, some at 3, and makes a 4-way intersection rare.
+LOOP_EDGE_FRACTION = 0.18
 
 # --- The inn's upper guest room: a locked stairway keyed to a consumable Inn
 # Key (3 gp). The key is the whole transaction - sleeping in the room is free.
@@ -669,25 +675,19 @@ class DungeonGenerator:
                 if _link(a_id, b_id, direction):
                     spanning_tree_edges.append((a_id, b_id, direction))
 
+        # Maze-ification: add only a small number of loop edges on top of the
+        # spanning tree. The tree guarantees every room is reachable; the few
+        # added loops give a handful of rooms a second way out. Most rooms end
+        # up with 1-2 exits, some with 3, and a 4-way intersection is rare.
         loop_candidates = [e for e in adjacency if e not in spanning_tree_edges]
         random.shuffle(loop_candidates)
-        extra_loop_target = max(5, len(processed_rooms) // 3)
+        extra_loop_target = max(1, int(round(len(processed_rooms) * LOOP_EDGE_FRACTION)))
         added_loops = 0
         for a_id, b_id, direction in loop_candidates:
             if added_loops >= extra_loop_target:
                 break
             if _link(a_id, b_id, direction):
                 added_loops += 1
-
-        for room_id in processed_rooms:
-            non_vertical_exits = [d for d in processed_rooms[room_id]["exits"] if d in OPPOSITE]
-            if len(non_vertical_exits) >= 2:
-                continue
-            for a_id, b_id, direction in adjacency:
-                if room_id not in (a_id, b_id):
-                    continue
-                if _link(a_id, b_id, direction):
-                    break
 
         for r_id, r_data in processed_rooms.items():
             if not r_data.get("trap"):
