@@ -11,6 +11,70 @@ quests, and report your deeds.
 
 ---
 
+## Gameplay features (what you can do)
+
+A quick tour of what's built in, by area. Everything below is playable today.
+
+**Exploration & town**
+
+- A town hub (temple, shops, tavern, housing districts, eccentric citizens)
+  beside a dungeon of procedural floors.
+- `look` / `search` to re-read a room and hunt for traps and hidden things.
+- Containers, floor drops, and obstacles to clear; the Great Beacon and the
+  city's dimming lamp set the mood.
+
+**Combat**
+
+- Combat auto-starts when something blocks your way: `attack`, `flee`, or
+  `parley` your way out.
+- Traps (poison and curse glyphs), cursed items, and negative shrines to
+  mind.
+- Corpses to loot after a fight.
+
+**Magic & improvise**
+
+- Mix reagents into spells from what you carry (`cast`) — damage, control,
+  utility, and LLM-tool spells (Polymorph, Commune with the Dead,
+  Telekinesis, Speak with Plants/Animals, Wish).
+- `improvise` to try *anything else* — the GM resolves it (costs 1 insight).
+
+**Quests & social**
+
+- Citizens offer tasks in conversation — step-based: gather/bring, slay,
+  speak-with, visit, and multi-step quests that advance one step at a time.
+- Choice/decision quests with engine-validated consequences
+  (`quest decide <option>`).
+- Turn-in sometimes goes to a *different* NPC than the one who gave the task.
+- `lore` for grounded world Q&A; `confer` to report deeds to Lord Raika.
+
+**Time & virtue**
+
+- Day phases, sleep, and inn stays — the town changes with the clock.
+- Two virtue channels: the soft one (discrete events, may drag negative) and
+  the hard quest-complete award; deeds are tallied for `confer`.
+
+**Multiplayer (the "Caller" model)**
+
+- Up to three satellites as *full players* (own pack, stats, and gold)
+  co-located with the Caller.
+- Satellites lock in their next-turn combat action, post freeform actions,
+  shop freely on their own pack, and chat to the party.
+- The Caller drives where the party goes and resolves first; revive a fallen
+  satellite at the Temple.
+
+**Web & terminal**
+
+- Terminal mode (no third-party packages) and a web shell with clickable
+  hotspots, a HUD, a paper-doll inventory, and per-role pack panels.
+- A live shared feed for every browser in the party.
+
+**Engine & LLM design**
+
+- ~95% deterministic — same seed, same world; you can audit, mod, or diff it.
+- The LLM is a bounded storyteller: it only calls existing engine tools, and
+  each escalation costs an insight charge.
+- Content without code — the whole world lives in `data/*.json`.
+
 ## Just here to play it? Start here.
 
 **You need:** Python 3.10+, and any OpenAI-compatible LLM endpoint running
@@ -76,13 +140,15 @@ your character on first run.
 | `n` `s` `e` `w` `u` `d` | move (north, south, …, up, down) |
 | `look` / `search` | see the room again / hunt for traps and hidden things |
 | `talk` | free-flowing conversation with an NPC present (the LLM voices them) |
-| `quest` | your current task — `quest accept` / `quest decline` / `quest abandon` |
+| `quest` | your current task — `quest accept` / `quest decline` / `quest abandon` / `quest decide <option>` (a decision quest) |
 | `inv` / `equip` / `use` | inventory is forgiving: *"equip torch"* finds *"Torches (6)"* |
 | `shop` / `buy` / `sell` | merchants are in the town (and some talk to you while selling) |
 | `cast` | mix reagents into spells from what you carry |
 | `sleep` | bedroll in the dungeon, or the inn — restores HP and insight |
 | `improvise` (or `i`) | try *anything else* — the GM resolves it (costs 1 insight). Bare `improvise`/`i` asks **"What do you want to do?"**; `improvise <what you try>` uses it directly |
 | `status` / `time` / `roll` | character panel / day & hour / ad-hoc die roll |
+| `lore` | ask the world grounded questions (the LLM voices the answer) |
+| `doctor` | validate + repair your save (reports issues and repairs) |
 | `narrate` | toggle LLM prose on/off (**on by default**) |
 | `save` / `help` / `quit` / `reset` | exactly what they say |
 
@@ -179,11 +245,12 @@ commands, the satellite verbs: `sat` (roster), `lockin` (see who's ready),
   into a small tool-calling loop — but it can only call existing engine
   tools, and each escalation costs an **insight charge** (restored by sleep).
   The engine stays authoritative.
-- **Quests.** Citizens offer tasks in conversation — fetch, gather, kill-X,
-  or hunt one tough thing. Completing one is **+5 Virtue** and coin; one
-  active quest at a time; abandoning costs −5 (but never drags negative
-  virtue lower — Anti-Shrine runs are safe). Some quests turn in to a
-  *different* NPC than the one who gave them.
+- **Quests.** Citizens offer tasks in conversation — step-based: gather/bring,
+  slay, speak-with, visit, and multi-step quests that advance one step at a
+  time, plus choice/decision quests with engine-validated consequences. Some
+  turn in to a *different* NPC than the one who gave them. Completing one is
+  **+5 Virtue** and coin; one active quest at a time; abandoning costs −5
+  (but never drags negative virtue lower — Anti-Shrine runs are safe).
 - **Virtue & confer.** Deeds are tallied; report to Lord Raika at the castle
   (`confer`) for a capped virtue boost, once per sleep.
 - **Time matters.** Day phases, sleep, inn stays, and quest offers keyed to
