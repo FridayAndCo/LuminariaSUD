@@ -4137,6 +4137,9 @@ class GameEngine:
             return "Visit: " + ", ".join(step["rooms"])
         if step.get("npcs"):
             return "Speak with: " + ", ".join(step["npcs"])
+        if step.get("choices"):
+            return "Make a decision: " + " | ".join(
+                str(o.get("option")) for o in step["choices"])
         return "Complete the task"
 
     def _quest_sub_progress(self, q, step):
@@ -4148,6 +4151,8 @@ class GameEngine:
             return min(int(have), int(step.get("qty", 1)))
         if step.get("rooms"):
             return len(step.get("visited", []))
+        if step.get("choices"):
+            return self._quest_sub_need(step) if step.get("chosen") else 0
         return int(step.get("progress", 0))
 
     @staticmethod
@@ -4155,6 +4160,8 @@ class GameEngine:
         """The required count for one step."""
         if step.get("rooms"):
             return len(step["rooms"])
+        if step.get("choices"):
+            return 1
         return int(step.get("count") or step.get("qty") or 1)
 
     def _quest_current_step(self, q):
@@ -4290,7 +4297,7 @@ class GameEngine:
         step; multi (subs) = one step per sub."""
         if objective.get("subs"):
             return [dict(s) for s in objective["subs"]]
-        if any(objective.get(k) for k in ("monster", "item", "rooms", "npcs")):
+        if any(objective.get(k) for k in ("monster", "item", "rooms", "npcs", "choices")):
             return [dict(objective)]
         return []
 
@@ -4487,6 +4494,120 @@ class GameEngine:
                f"accepts your service. (Virtue +{reward}"
                + (f", +{gold} gold" if gold else "") + ")")
         return {"success": True, "message": msg, "virtue": reward, "gold": gold}
+
+    # --- Conversation + social quest tools (v0.3.21) ---------------------
+    # The "soft" virtue channel: discrete events with a small, bounded
+    # consequence, distinct from the quest-complete award (the "hard" channel).
+    # Also: choice steps (a decision with consequences) and grounded lore.
+    # The engine stays authoritative in every case; the LLM only voices it.
+
+    def apply_virtue_event(self, event, amount=0, note=""):
+        """The soft virtue channel: a discrete event with a small, bounded
+        consequence. Distinct from the quest-complete award (the hard channel)
+        so virtue has two visible sources. amount is clamped to +/-10 and may
+        drag virtue negative (this is a free channel, unlike the select
+        floor-protected mechanics). Returns a readable result."""
+        amt = int(amount)
+        if amt > 10:
+            amt = 10
+        elif amt < -10:
+            amt = -10
+        self.player.update_virtue(amt)
+        res = {"success": True, "event": event, "amount": amt,
+               "virtue": int(self.player.data.get("virtue", 0))}
+        if note:
+            res["note"] = note
+        return res
+
+    def _quest_choice_met(self, q, step):
+        """A choice step is met the moment the player makes a decision
+        (any option). Before that it is unmet."""
+        return bool(step.get("chosen"))
+
+    def resolve_choice(self, option):
+        """Resolve the CURRENT choice step of the active quest: record the
+        decision and apply its engine-validated consequences (virtue via the
+        soft channel, item or gold). The LLM only voices the reaction - the
+        engine owns the outcome. Returns a readable result the loop can narrate."""
+        qb = self._quest_book()
+        q = qb.get("active")
+        if not q:
+            return {"success": False,
+                    "message": "There is no active quest to decide for."}
+        cur = self._quest_current_step(q)
+        if not cur or not cur.get("choices"):
+            return {"success": False,
+                    "message": "There is no decision to make right now."}
+        opts = cur.get("choices") or []
+        low = str(option).strip().lower()
+        match = None
+        for o in opts:
+            if str(o.get("option", "")).lower() == low:
+                match = o
+                break
+        if match is None:
+            for o in opts:
+                if low and low in str(o.get("option", "")).lower():
+                    match = o
+                    break
+        if match is None:
+            return {"success": False,
+                    "message": "That is not one of the choices. The options are: "
+                               + " | ".join(str(o.get("option")) for o in opts)}
+        cur["chosen"] = match.get("option")
+        cur["progress"] = self._quest_sub_need(cur)
+        effects = []
+        if match.get("virtue"):
+            ev = self.apply_virtue_event(match.get("event") or "choice",
+                                         int(match.get("virtue")),
+                                         match.get("note", ""))
+            effects.append(f"Virtue {ev['amount']:+d} (now {ev['virtue']:+d}).")
+        if match.get("item"):
+            self.player.add_item(match["item"], int(match.get("qty", 1)))
+            effects.append(f"Received {match.get('qty', 1)} x {match['item']}.")
+        if match.get("gold"):
+            self.player.update_gold(int(match["gold"]))
+            effects.append(f"Received {match.get('gold')} gold.")
+        self.player.save()
+        res = {"success": True, "option": match.get("option"),
+               "reaction": match.get("reaction", ""), "effects": effects}
+        if match.get("note"):
+            res["note"] = match["note"]
+        return res
+
+    LORE_TOPICS = (
+        "the city of Luminaria and its districts",
+        "the Great Beacon and why its light has grown dim",
+        "the Protector and the Protector's duties",
+        "the dungeon beneath the City Gates",
+        "the Temple of Radiance and its rites",
+        "the guilds, shops, and merchants of the market",
+        "the history of the city's founding",
+        "the monsters that haunt the dark",
+        "the virtue of the Protector - what it is and why it matters",
+    )
+
+    def lore_answer(self, question=""):
+        """Grounded world lore (engine authority, LLM voices it). Returns a
+        readable answer built from the narrative grounding + a sample of the
+        readable ledger, plus the available topics. Free - never costs an
+        insight charge (like 'talk')."""
+        grounding = NARRATIVE_CONTEXT if isinstance(NARRATIVE_CONTEXT, str) \
+            else " ".join(str(x) for x in (NARRATIVE_CONTEXT or {}).values())
+        ledger = getattr(self, "ledger", None) or LEDGER
+        sample = {}
+        for k in ("reagents", "potions", "weapons", "armor", "keys", "provisions"):
+            v = ledger.get(k) if isinstance(ledger, dict) else None
+            if isinstance(v, dict) and v:
+                sample[k] = list(v.keys())[:6]
+        return {
+            "success": True,
+            "question": question,
+            "topics": self.LORE_TOPICS,
+            "grounding": grounding,
+            "ledger_sample": sample,
+        }
+
 
     # --- Discovery rooms --------------------------------------------------
     FOUNTAIN_OUTCOMES = [

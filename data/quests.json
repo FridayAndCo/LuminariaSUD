@@ -1,557 +1,649 @@
 {
-  "settings": {
-    "virtue_reward": 5,
-    "abandon_penalty": 5,
-    "recent_cooldown_days": 3,
-    "offer_chance": 0.5,
-    "offer_cooldown_days": 1
+ "settings": {
+  "virtue_reward": 5,
+  "abandon_penalty": 5,
+  "recent_cooldown_days": 3,
+  "offer_chance": 0.5,
+  "offer_cooldown_days": 1
+ },
+ "quests": [
+  {
+   "id": "barnaby_spikes",
+   "giver": "Barnaby the Tinker",
+   "archetype": "gather",
+   "title": "Pins for the Pitons",
+   "text": "I'm rebuilding the winch on the old well and I'm clean out of iron spikes. Three cases, and mind - the forged ones, not that bent market rubbish!",
+   "objective": {
+    "item": "Spikes, Iron (12)",
+    "qty": 3
+   },
+   "turn_in": "giver",
+   "gold": 5
   },
-  "quests": [
-    {
-      "id": "barnaby_spikes",
-      "giver": "Barnaby the Tinker",
-      "archetype": "gather",
-      "title": "Pins for the Pitons",
-      "text": "I'm rebuilding the winch on the old well and I'm clean out of iron spikes. Three cases, and mind - the forged ones, not that bent market rubbish!",
-      "objective": {
-        "item": "Spikes, Iron (12)",
-        "qty": 3
-      },
-      "turn_in": "giver",
-      "gold": 5
-    },
-    {
-      "id": "baker_gremlins",
-      "giver": "Ma Baker",
-      "archetype": "kill",
-      "title": "Thieves Below",
-      "text": "Gremlins in the root cellar, dearie! Little things that reach right through your skin and eat the dinner out of your belly. Put two of 'em down and my rising dough'll thank ye.",
-      "objective": {
-        "monster": "Gremlin",
-        "count": 2
-      },
-      "turn_in": "giver",
-      "gold": 8
-    },
-    {
-      "id": "halloway_rats",
-      "giver": "Captain Halloway",
-      "archetype": "kill",
-      "title": "Barracks Discipline",
-      "text": "The recruits are more afraid of the cellar rats than of me, Protector, and that is a bureaucratic embarrassment. Three giant rats, dead, filed with my office. Form 9-C.",
-      "objective": {
-        "monster": "Rat, Giant",
-        "count": 3
-      },
-      "turn_in": "giver",
-      "gold": 6
-    },
-    {
-      "id": "crier_goblins",
-      "giver": "The Town Crier",
-      "archetype": "kill",
-      "title": "News of the Road",
-      "text": "Hear ye! Goblins on the east road! I would announce them myself, but every time I cry 'goblin' they think I'm making an enemy. Two of them, Protector! Then report it to Captain Halloway - he keeps the list!",
-      "objective": {
-        "monster": "Goblin",
-        "count": 2
-      },
-      "turn_in": "Captain Halloway",
-      "gold": 8
-    },
-    {
-      "id": "pip_ghoul",
-      "giver": "Sentry Pip",
-      "archetype": "hunt",
-      "title": "The Corpse-Walker",
-      "text": "Th-there's a ghoul by the old north gate. It looked at me. It RECOGNISED me, Protector, and I wish it hadn't. One ghoul. That's all I ask. That's plenty, actually.",
-      "objective": {
-        "monster": "Ghoul",
-        "count": 1
-      },
-      "turn_in": "giver",
-      "gold": 15
-    },
-    {
-      "id": "pete_meat",
-      "giver": "Slippery Pete",
-      "archetype": "fetch",
-      "title": "The Jerky Venture",
-      "text": "Fresh monster jerky, Protector - you can't buy this in town, because I'm the one selling it and I'm out of stock. Two cuts of raw monster meat from the ruins and I'll pay well. Don't ask what it is. Nobody asks.",
-      "objective": {
-        "item": "Monster Meat",
-        "qty": 2
-      },
-      "turn_in": "giver",
-      "gold": 6
-    },
-    {
-      "id": "zale_moss",
-      "giver": "Alchemist Zale",
-      "archetype": "gather",
-      "title": "The Phosphor Commission",
-      "text": "A customer wants glowing ink and I am OUT of phosphor-moss - the candle-sellers have cornered the market, scheming little lamp-trimmers! Two bundles, and if you find it in the ruins it's purer anyway, I insist.",
-      "objective": {
-        "item": "Phosphor-Moss",
-        "qty": 2
-      },
-      "turn_in": "giver",
-      "gold": 10
-    },
-    {
-      "id": "thorne_quartz",
-      "giver": "Master Thorne",
-      "archetype": "gather",
-      "title": "Flux for a Masterwork",
-      "text": "I'm folding a masterwork blade and my quartz is gone. Two measures of crushed quartz - and don't bring me river gravel and call it quartz. I'll know. I always know.",
-      "objective": {
-        "item": "Crushed Quartz",
-        "qty": 2
-      },
-      "turn_in": "giver",
-      "gold": 10
-    },
-    {
-      "id": "fletcher_harpies",
-      "giver": "Elias the Fletcher",
-      "archetype": "kill",
-      "title": "Wings of the East",
-      "text": "Harpy feathers, Protector. No feather holds the air like it - a millimeter of deviation and your arrow is a very expensive stick. Three harpies. Mind the faces; they remember your name.",
-      "objective": {
-        "monster": "Harpy",
-        "count": 3
-      },
-      "turn_in": "giver",
-      "gold": 12
-    },
-    {
-      "id": "valerica_oil",
-      "giver": "Mistress Valerica",
-      "archetype": "fetch",
-      "title": "Lamps for the East Wing",
-      "text": "My east wing guests complain the corridor is 'atmospheric' at midnight, and I know what that means: it's dark and they can't find the door. Three pints of lamp oil and I'll keep their coin warm for you.",
-      "objective": {
-        "item": "Oil (Lantern, 1 pint)",
-        "qty": 3
-      },
-      "turn_in": "giver",
-      "gold": 5
-    },
-    {
-      "id": "xylos_charcoal",
-      "giver": "Xylos the Archivist",
-      "archetype": "gather",
-      "title": "Rubbings of the Stele",
-      "text": "I am attempting a rubbing of the Foundation Stele, and charcoal - true charcoal, not that compressed dust the chandlers sell - charcoal, I say, is the only honest medium. Five sticks. Academic rigour demands it.",
-      "objective": {
-        "item": "Charcoal",
-        "qty": 5
-      },
-      "turn_in": "giver",
-      "gold": 5
-    },
-    {
-      "id": "priestess_silver",
-      "giver": "High Priestess",
-      "archetype": "fetch",
-      "title": "Reconsecration",
-      "text": "The temple censer has gone cold and the rites are slipping into - well, into whatever it does when nobody pays attention. Two measures of silver dust to rekindle it. Try not to make it a miracle; I'm busy.",
-      "objective": {
-        "item": "Silver Dust",
-        "qty": 2
-      },
-      "turn_in": "giver",
-      "gold": 8
-    },
-    {
-      "id": "raika_petals",
-      "giver": "Lord Raika",
-      "archetype": "fetch",
-      "title": "A Petal for the Wine",
-      "text": "The festival wine is... adequate. A luminous petal steeped in the cask would make it DIVINE, and I am surrounded by people who say 'adequate' to my face. Bring me one. Only one. I'm not a greedy man.",
-      "objective": {
-        "item": "Luminous Petal",
-        "qty": 1
-      },
-      "turn_in": "giver",
-      "gold": 20
-    },
-    {
-      "id": "silas_stakes",
-      "giver": "Silas the Stablemaster",
-      "archetype": "gather",
-      "title": "Paddock Repairs",
-      "text": "Some fool left the paddock gate on a hinge and the draft horses let themselves out like it was a tavern night. Two cases of stakes to fence it proper. And if you see my grey mare, mind she doesn't bite you.",
-      "objective": {
-        "item": "Stakes, Wooden (12)",
-        "qty": 2
-      },
-      "turn_in": "giver",
-      "gold": 5
-    },
-    {
-      "id": "any_skeletons",
-      "giver": "any",
-      "archetype": "kill",
-      "title": "The Restless Yard",
-      "text": "The old cemetery yard is restless again - bones walking, children throwing stones at them for sport. Two skeletons back to rest would settle everyone's nerves. No ceremony needed; just don't let them reassemble.",
-      "objective": {
-        "monster": "Skeleton",
-        "count": 2
-      },
-      "turn_in": "auto",
-      "gold": 6
-    },
-    {
-      "id": "any_beetles",
-      "giver": "any",
-      "archetype": "kill",
-      "title": "The Cellar Invasion",
-      "text": "Giant beetles in the undercellars, fat as dogs and twice as smug. Two of them cleared out and half the town's stores are saved. The other half can hire their own sword.",
-      "objective": {
-        "monster": "Giant Beetle",
-        "count": 2
-      },
-      "turn_in": "auto",
-      "gold": 5
-    },
-    {
-      "id": "any_meat",
-      "giver": "any",
-      "archetype": "gather",
-      "title": "The Common Pot",
-      "text": "The commons' pot is thin this week, Protector. Two cuts of monster meat from the ruins and I'll see you fed at the evening table - and remembered at it, which is rarer.",
-      "objective": {
-        "item": "Monster Meat",
-        "qty": 2
-      },
-      "turn_in": "giver",
-      "gold": 5
-    },
-    {
-      "id": "aelric_riddle",
-      "giver": "Aelric the Beggar",
-      "archetype": "social",
-      "title": "A Story for a Story",
-      "text": "The square's quietest man is the Riddle-Grinder in the market, Protector - go ask him what he'd trade for a story. His answer is the whole errand. Then walk me to the temple steps; my legs are done for the day.",
-      "objective": {
-        "subs": [
-          {
-            "npcs": [
-              "The Riddle-Grinder"
-            ]
-          },
-          {
-            "rooms": [
-              "The Temple of Radiance"
-            ]
-          }
-        ]
-      },
-      "turn_in": "giver",
-      "gold": 5
-    },
-    {
-      "id": "wren_crier",
-      "giver": "Wren",
-      "archetype": "social",
-      "title": "A Word with the Crier",
-      "text": "The evening cry needs steadying, Protector - have a word with the Town Crier in the square. That's all I ask; the inn keeps your coin warm.",
-      "objective": {
-        "npcs": [
-          "The Town Crier"
-        ]
-      },
-      "turn_in": "giver",
-      "gold": 4
-    },
-    {
-      "id": "corn_baker",
-      "giver": "Cornelius 'Corn' Vane",
-      "archetype": "social",
-      "title": "The Cellar Question",
-      "text": "Ma Baker won't tell me what's in her root cellar, Protector, and I'm curious. Go ask her about it - her answer is the point of the errand. Then walk to the temple; the sound carries better from the high ground.",
-      "objective": {
-        "subs": [
-          {
-            "npcs": [
-              "Ma Baker"
-            ]
-          },
-          {
-            "rooms": [
-              "The Temple of Radiance"
-            ]
-          }
-        ]
-      },
-      "turn_in": "giver",
-      "gold": 5
-    },
-    {
-      "id": "dool_pip",
-      "giver": "Sergeant Dool",
-      "archetype": "social",
-      "title": "A Word at the Gate",
-      "text": "Pip's been rattled since the ghoul, Protector - have a word with him at the gate. That's all I ask; the yard is quiet enough for it.",
-      "objective": {
-        "npcs": [
-          "Sentry Pip"
-        ]
-      },
-      "turn_in": "giver",
-      "gold": 4
-    },
-    {
-      "id": "ivo_rounds",
-      "giver": "Lamp-keeper Ivo",
-      "archetype": "explore",
-      "title": "The Square Rounds",
-      "text": "The lamplighters say the rounds are thin, Protector - walk the market and the inn door tonight. The town sleeps easier when both are seen to.",
-      "objective": {
-        "rooms": [
-          "The Market District",
-          "The Gilded Flagon Inn"
-        ]
-      },
-      "turn_in": "giver",
-      "gold": 6
-    },
-    {
-      "id": "any_candles",
-      "giver": "any",
-      "archetype": "explore",
-      "title": "The Evening Rounds",
-      "text": "The lamplighters say the rounds are thin. Walk the temple steps and the inn door tonight, Protector - the town sleeps easier when both are seen to.",
-      "objective": {
-        "rooms": [
-          "The Temple of Radiance",
-          "The Gilded Flagon Inn"
-        ]
-      },
-      "turn_in": "auto",
-      "gold": 4
-    },
-    {
-      "id": "riddle_bearings",
-      "giver": "The Riddle-Grinder",
-      "archetype": "explore",
-      "title": "Lines for the Map",
-      "text": "I'm redrawing the town map and I need the Protector's boots on the ground. Walk me to the Keep gate and the temple steps - I'll mark the bearings as you go.",
-      "objective": {
-        "rooms": [
-          "The Keep Gate",
-          "The Temple of Radiance"
-        ]
-      },
-      "turn_in": "giver",
-      "gold": 8
-    },
-    {
-      "id": "bram_ink",
-      "giver": "Bram 'Nightowl' Ketch",
-      "archetype": "gather",
-      "title": "Glowing Ink for the Inn",
-      "text": "My ledger by the fire needs glowing ink, Protector, and I'm out of phosphor-moss. Two bundles, and if you find it in the ruins it's purer anyway. Bring them to me, then walk to the market - I want the crier to see the new headings.",
-      "objective": {
-        "subs": [
-          {
-            "item": "Phosphor-Moss",
-            "qty": 2
-          },
-          {
-            "rooms": [
-              "The Market District"
-            ]
-          }
-        ]
-      },
-      "turn_in": "giver",
-      "gold": 6
-    },
-    {
-      "id": "hollis_sermon",
-      "giver": "Preacher Hollis",
-      "archetype": "social",
-      "title": "A Sermon in Two Parts",
-      "text": "The crier needs steadying before the evening cry - go have a word with him. Then walk to the temple; the sermon is not done until both are met.",
-      "objective": {
-        "subs": [
-          {
-            "npcs": [
-              "The Town Crier"
-            ]
-          },
-          {
-            "rooms": [
-              "The Temple of Radiance"
-            ]
-          }
-        ]
-      },
-      "turn_in": "giver",
-      "gold": 6
-    },
-    {
-      "id": "dool_vow",
-      "giver": "Sergeant Dool",
-      "archetype": "ritual",
-      "title": "A Vow of the Watch",
-      "text": "The Watch asks its new blood to walk the temple steps and lay a hand on the cold stone. Do that, Protector - then clear the two skeletons that walk the old yard. The vow is not done until the yard is quiet.",
-      "objective": {
-        "subs": [
-          {
-            "rooms": [
-              "The Temple of Radiance"
-            ]
-          },
-          {
-            "monster": "Skeleton",
-            "count": 2
-          }
-        ]
-      },
-      "turn_in": "giver",
-      "gold": 10
-    },
-    {
-      "id": "mira_pearl",
-      "giver": "Mira the Tumbler",
-      "archetype": "gather",
-      "title": "A Pearl for the Trick",
-      "text": "My close-up needs a new centerpiece, Protector. One void-pearl, caught in the act of rolling - that's the whole trick. Bring it to me, then ask the Riddle-Grinder what he'd trade for it.",
-      "objective": {
-        "subs": [
-          {
-            "item": "Void-Pearl",
-            "qty": 1
-          },
-          {
-            "npcs": [
-              "The Riddle-Grinder"
-            ]
-          }
-        ]
-      },
-      "turn_in": "giver",
-      "gold": 10
-    },
-    {
-      "id": "oona_sage",
-      "giver": "Oona Fitch",
-      "archetype": "gather",
-      "title": "The Tincture Commission",
-      "text": "A customer wants a calming tincture and I'm out of dried sage, Protector. Three bundles, and if you find it in the ruins it's purer anyway - I insist.",
-      "objective": {
-        "item": "Dried Sage",
-        "qty": 3
-      },
-      "turn_in": "giver",
-      "gold": 6
-    },
-    {
-      "id": "corn_stakes",
-      "giver": "Cornelius 'Corn' Vane",
-      "archetype": "gather",
-      "title": "Timber for the Trestle",
-      "text": "The bridge trestle is sagging, Protector, and I'm short of stakes to shore it up. Two cases of wooden stakes, and I'll owe you a proper meal.",
-      "objective": {
-        "item": "Stakes, Wooden (12)",
-        "qty": 2
-      },
-      "turn_in": "giver",
-      "gold": 5
-    },
-    {
-      "id": "wren_petals",
-      "giver": "Wren",
-      "archetype": "gather",
-      "title": "A Petal for the Cask",
-      "text": "The festival cask is plain as rain, Protector. One luminous petal steeped in it makes it divine. Only one - I'm not a greedy sort, but I am a festive one.",
-      "objective": {
-        "item": "Luminous Petal",
-        "qty": 1
-      },
-      "turn_in": "giver",
-      "gold": 12
-    },
-    {
-      "id": "ivo_oil",
-      "giver": "Lamp-keeper Ivo",
-      "archetype": "gather",
-      "title": "Lamps for the Square",
-      "text": "The square lamps are guttering, Protector, and I'm out of oil. Three pints of lantern oil and the night goes easier for everyone who walks it.",
-      "objective": {
-        "item": "Oil (Lantern, 1 pint)",
-        "qty": 3
-      },
-      "turn_in": "giver",
-      "gold": 5
-    },
-    {
-      "id": "bram_wolf",
-      "giver": "Bram 'Nightowl' Ketch",
-      "archetype": "kill",
-      "title": "The Beast on the Wall",
-      "text": "There's a werewolf on the north wall, Protector. It came at me last night and I was not ready for it. One of them, dead, and the inn keeps your coin warm.",
-      "objective": {
-        "monster": "Werewolf",
-        "count": 1
-      },
-      "turn_in": "giver",
-      "gold": 15
-    },
-    {
-      "id": "oona_spiders",
-      "giver": "Oona Fitch",
-      "archetype": "kill",
-      "title": "The Cellar Weavers",
-      "text": "Giant spiders in the bakery cellar, dearie - fat as fists and twice as smug. Two of them cleared and the dough rises in peace.",
-      "objective": {
-        "monster": "Spider, Giant",
-        "count": 2
-      },
-      "turn_in": "giver",
-      "gold": 8
-    },
-    {
-      "id": "dool_skeletons",
-      "giver": "Sergeant Dool",
-      "archetype": "kill",
-      "title": "The Restless Yard",
-      "text": "The old cemetery yard is restless again, Protector - bones walking, children throwing stones at them for sport. Two skeletons back to rest would settle everyone's nerves.",
-      "objective": {
-        "monster": "Skeleton",
-        "count": 2
-      },
-      "turn_in": "giver",
-      "gold": 6
-    },
-    {
-      "id": "any_zombies",
-      "giver": "any",
-      "archetype": "kill",
-      "title": "The Unquiet Field",
-      "text": "The field beyond the wall is unquiet, Protector - the dead are walking and the crows are nervous. Two of them back to the ground and the field sleeps.",
-      "objective": {
-        "monster": "Zombie",
-        "count": 2
-      },
-      "turn_in": "auto",
-      "gold": 6
-    },
-    {
-      "id": "any_wolves",
-      "giver": "any",
-      "archetype": "kill",
-      "title": "The Pack on the Road",
-      "text": "A werewolf is on the east road, Protector, and the travelers are paying to avoid it. One of them, dead, and the road opens up again.",
-      "objective": {
-        "monster": "Werewolf",
-        "count": 1
-      },
-      "turn_in": "auto",
-      "gold": 12
-    }
-  ]
+  {
+   "id": "baker_gremlins",
+   "giver": "Ma Baker",
+   "archetype": "kill",
+   "title": "Thieves Below",
+   "text": "Gremlins in the root cellar, dearie! Little things that reach right through your skin and eat the dinner out of your belly. Put two of 'em down and my rising dough'll thank ye.",
+   "objective": {
+    "monster": "Gremlin",
+    "count": 2
+   },
+   "turn_in": "giver",
+   "gold": 8
+  },
+  {
+   "id": "halloway_rats",
+   "giver": "Captain Halloway",
+   "archetype": "kill",
+   "title": "Barracks Discipline",
+   "text": "The recruits are more afraid of the cellar rats than of me, Protector, and that is a bureaucratic embarrassment. Three giant rats, dead, filed with my office. Form 9-C.",
+   "objective": {
+    "monster": "Rat, Giant",
+    "count": 3
+   },
+   "turn_in": "giver",
+   "gold": 6
+  },
+  {
+   "id": "crier_goblins",
+   "giver": "The Town Crier",
+   "archetype": "kill",
+   "title": "News of the Road",
+   "text": "Hear ye! Goblins on the east road! I would announce them myself, but every time I cry 'goblin' they think I'm making an enemy. Two of them, Protector! Then report it to Captain Halloway - he keeps the list!",
+   "objective": {
+    "monster": "Goblin",
+    "count": 2
+   },
+   "turn_in": "Captain Halloway",
+   "gold": 8
+  },
+  {
+   "id": "pip_ghoul",
+   "giver": "Sentry Pip",
+   "archetype": "hunt",
+   "title": "The Corpse-Walker",
+   "text": "Th-there's a ghoul by the old north gate. It looked at me. It RECOGNISED me, Protector, and I wish it hadn't. One ghoul. That's all I ask. That's plenty, actually.",
+   "objective": {
+    "monster": "Ghoul",
+    "count": 1
+   },
+   "turn_in": "giver",
+   "gold": 15
+  },
+  {
+   "id": "pete_meat",
+   "giver": "Slippery Pete",
+   "archetype": "fetch",
+   "title": "The Jerky Venture",
+   "text": "Fresh monster jerky, Protector - you can't buy this in town, because I'm the one selling it and I'm out of stock. Two cuts of raw monster meat from the ruins and I'll pay well. Don't ask what it is. Nobody asks.",
+   "objective": {
+    "item": "Monster Meat",
+    "qty": 2
+   },
+   "turn_in": "giver",
+   "gold": 6
+  },
+  {
+   "id": "zale_moss",
+   "giver": "Alchemist Zale",
+   "archetype": "gather",
+   "title": "The Phosphor Commission",
+   "text": "A customer wants glowing ink and I am OUT of phosphor-moss - the candle-sellers have cornered the market, scheming little lamp-trimmers! Two bundles, and if you find it in the ruins it's purer anyway, I insist.",
+   "objective": {
+    "item": "Phosphor-Moss",
+    "qty": 2
+   },
+   "turn_in": "giver",
+   "gold": 10
+  },
+  {
+   "id": "thorne_quartz",
+   "giver": "Master Thorne",
+   "archetype": "gather",
+   "title": "Flux for a Masterwork",
+   "text": "I'm folding a masterwork blade and my quartz is gone. Two measures of crushed quartz - and don't bring me river gravel and call it quartz. I'll know. I always know.",
+   "objective": {
+    "item": "Crushed Quartz",
+    "qty": 2
+   },
+   "turn_in": "giver",
+   "gold": 10
+  },
+  {
+   "id": "fletcher_harpies",
+   "giver": "Elias the Fletcher",
+   "archetype": "kill",
+   "title": "Wings of the East",
+   "text": "Harpy feathers, Protector. No feather holds the air like it - a millimeter of deviation and your arrow is a very expensive stick. Three harpies. Mind the faces; they remember your name.",
+   "objective": {
+    "monster": "Harpy",
+    "count": 3
+   },
+   "turn_in": "giver",
+   "gold": 12
+  },
+  {
+   "id": "valerica_oil",
+   "giver": "Mistress Valerica",
+   "archetype": "fetch",
+   "title": "Lamps for the East Wing",
+   "text": "My east wing guests complain the corridor is 'atmospheric' at midnight, and I know what that means: it's dark and they can't find the door. Three pints of lamp oil and I'll keep their coin warm for you.",
+   "objective": {
+    "item": "Oil (Lantern, 1 pint)",
+    "qty": 3
+   },
+   "turn_in": "giver",
+   "gold": 5
+  },
+  {
+   "id": "xylos_charcoal",
+   "giver": "Xylos the Archivist",
+   "archetype": "gather",
+   "title": "Rubbings of the Stele",
+   "text": "I am attempting a rubbing of the Foundation Stele, and charcoal - true charcoal, not that compressed dust the chandlers sell - charcoal, I say, is the only honest medium. Five sticks. Academic rigour demands it.",
+   "objective": {
+    "item": "Charcoal",
+    "qty": 5
+   },
+   "turn_in": "giver",
+   "gold": 5
+  },
+  {
+   "id": "priestess_silver",
+   "giver": "High Priestess",
+   "archetype": "fetch",
+   "title": "Reconsecration",
+   "text": "The temple censer has gone cold and the rites are slipping into - well, into whatever it does when nobody pays attention. Two measures of silver dust to rekindle it. Try not to make it a miracle; I'm busy.",
+   "objective": {
+    "item": "Silver Dust",
+    "qty": 2
+   },
+   "turn_in": "giver",
+   "gold": 8
+  },
+  {
+   "id": "raika_petals",
+   "giver": "Lord Raika",
+   "archetype": "fetch",
+   "title": "A Petal for the Wine",
+   "text": "The festival wine is... adequate. A luminous petal steeped in the cask would make it DIVINE, and I am surrounded by people who say 'adequate' to my face. Bring me one. Only one. I'm not a greedy man.",
+   "objective": {
+    "item": "Luminous Petal",
+    "qty": 1
+   },
+   "turn_in": "giver",
+   "gold": 20
+  },
+  {
+   "id": "silas_stakes",
+   "giver": "Silas the Stablemaster",
+   "archetype": "gather",
+   "title": "Paddock Repairs",
+   "text": "Some fool left the paddock gate on a hinge and the draft horses let themselves out like it was a tavern night. Two cases of stakes to fence it proper. And if you see my grey mare, mind she doesn't bite you.",
+   "objective": {
+    "item": "Stakes, Wooden (12)",
+    "qty": 2
+   },
+   "turn_in": "giver",
+   "gold": 5
+  },
+  {
+   "id": "any_skeletons",
+   "giver": "any",
+   "archetype": "kill",
+   "title": "The Restless Yard",
+   "text": "The old cemetery yard is restless again - bones walking, children throwing stones at them for sport. Two skeletons back to rest would settle everyone's nerves. No ceremony needed; just don't let them reassemble.",
+   "objective": {
+    "monster": "Skeleton",
+    "count": 2
+   },
+   "turn_in": "auto",
+   "gold": 6
+  },
+  {
+   "id": "any_beetles",
+   "giver": "any",
+   "archetype": "kill",
+   "title": "The Cellar Invasion",
+   "text": "Giant beetles in the undercellars, fat as dogs and twice as smug. Two of them cleared out and half the town's stores are saved. The other half can hire their own sword.",
+   "objective": {
+    "monster": "Giant Beetle",
+    "count": 2
+   },
+   "turn_in": "auto",
+   "gold": 5
+  },
+  {
+   "id": "any_meat",
+   "giver": "any",
+   "archetype": "gather",
+   "title": "The Common Pot",
+   "text": "The commons' pot is thin this week, Protector. Two cuts of monster meat from the ruins and I'll see you fed at the evening table - and remembered at it, which is rarer.",
+   "objective": {
+    "item": "Monster Meat",
+    "qty": 2
+   },
+   "turn_in": "giver",
+   "gold": 5
+  },
+  {
+   "id": "aelric_riddle",
+   "giver": "Aelric the Beggar",
+   "archetype": "social",
+   "title": "A Story for a Story",
+   "text": "The square's quietest man is the Riddle-Grinder in the market, Protector - go ask him what he'd trade for a story. His answer is the whole errand. Then walk me to the temple steps; my legs are done for the day.",
+   "objective": {
+    "subs": [
+     {
+      "npcs": [
+       "The Riddle-Grinder"
+      ]
+     },
+     {
+      "rooms": [
+       "The Temple of Radiance"
+      ]
+     }
+    ]
+   },
+   "turn_in": "giver",
+   "gold": 5
+  },
+  {
+   "id": "wren_crier",
+   "giver": "Wren",
+   "archetype": "social",
+   "title": "A Word with the Crier",
+   "text": "The evening cry needs steadying, Protector - have a word with the Town Crier in the square. That's all I ask; the inn keeps your coin warm.",
+   "objective": {
+    "npcs": [
+     "The Town Crier"
+    ]
+   },
+   "turn_in": "giver",
+   "gold": 4
+  },
+  {
+   "id": "corn_baker",
+   "giver": "Cornelius 'Corn' Vane",
+   "archetype": "social",
+   "title": "The Cellar Question",
+   "text": "Ma Baker won't tell me what's in her root cellar, Protector, and I'm curious. Go ask her about it - her answer is the point of the errand. Then walk to the temple; the sound carries better from the high ground.",
+   "objective": {
+    "subs": [
+     {
+      "npcs": [
+       "Ma Baker"
+      ]
+     },
+     {
+      "rooms": [
+       "The Temple of Radiance"
+      ]
+     }
+    ]
+   },
+   "turn_in": "giver",
+   "gold": 5
+  },
+  {
+   "id": "dool_pip",
+   "giver": "Sergeant Dool",
+   "archetype": "social",
+   "title": "A Word at the Gate",
+   "text": "Pip's been rattled since the ghoul, Protector - have a word with him at the gate. That's all I ask; the yard is quiet enough for it.",
+   "objective": {
+    "npcs": [
+     "Sentry Pip"
+    ]
+   },
+   "turn_in": "giver",
+   "gold": 4
+  },
+  {
+   "id": "ivo_rounds",
+   "giver": "Lamp-keeper Ivo",
+   "archetype": "explore",
+   "title": "The Square Rounds",
+   "text": "The lamplighters say the rounds are thin, Protector - walk the market and the inn door tonight. The town sleeps easier when both are seen to.",
+   "objective": {
+    "rooms": [
+     "The Market District",
+     "The Gilded Flagon Inn"
+    ]
+   },
+   "turn_in": "giver",
+   "gold": 6
+  },
+  {
+   "id": "any_candles",
+   "giver": "any",
+   "archetype": "explore",
+   "title": "The Evening Rounds",
+   "text": "The lamplighters say the rounds are thin. Walk the temple steps and the inn door tonight, Protector - the town sleeps easier when both are seen to.",
+   "objective": {
+    "rooms": [
+     "The Temple of Radiance",
+     "The Gilded Flagon Inn"
+    ]
+   },
+   "turn_in": "auto",
+   "gold": 4
+  },
+  {
+   "id": "riddle_bearings",
+   "giver": "The Riddle-Grinder",
+   "archetype": "explore",
+   "title": "Lines for the Map",
+   "text": "I'm redrawing the town map and I need the Protector's boots on the ground. Walk me to the Keep gate and the temple steps - I'll mark the bearings as you go.",
+   "objective": {
+    "rooms": [
+     "The Keep Gate",
+     "The Temple of Radiance"
+    ]
+   },
+   "turn_in": "giver",
+   "gold": 8
+  },
+  {
+   "id": "bram_ink",
+   "giver": "Bram 'Nightowl' Ketch",
+   "archetype": "gather",
+   "title": "Glowing Ink for the Inn",
+   "text": "My ledger by the fire needs glowing ink, Protector, and I'm out of phosphor-moss. Two bundles, and if you find it in the ruins it's purer anyway. Bring them to me, then walk to the market - I want the crier to see the new headings.",
+   "objective": {
+    "subs": [
+     {
+      "item": "Phosphor-Moss",
+      "qty": 2
+     },
+     {
+      "rooms": [
+       "The Market District"
+      ]
+     }
+    ]
+   },
+   "turn_in": "giver",
+   "gold": 6
+  },
+  {
+   "id": "hollis_sermon",
+   "giver": "Preacher Hollis",
+   "archetype": "social",
+   "title": "A Sermon in Two Parts",
+   "text": "The crier needs steadying before the evening cry - go have a word with him. Then walk to the temple; the sermon is not done until both are met.",
+   "objective": {
+    "subs": [
+     {
+      "npcs": [
+       "The Town Crier"
+      ]
+     },
+     {
+      "rooms": [
+       "The Temple of Radiance"
+      ]
+     }
+    ]
+   },
+   "turn_in": "giver",
+   "gold": 6
+  },
+  {
+   "id": "dool_vow",
+   "giver": "Sergeant Dool",
+   "archetype": "ritual",
+   "title": "A Vow of the Watch",
+   "text": "The Watch asks its new blood to walk the temple steps and lay a hand on the cold stone. Do that, Protector - then clear the two skeletons that walk the old yard. The vow is not done until the yard is quiet.",
+   "objective": {
+    "subs": [
+     {
+      "rooms": [
+       "The Temple of Radiance"
+      ]
+     },
+     {
+      "monster": "Skeleton",
+      "count": 2
+     }
+    ]
+   },
+   "turn_in": "giver",
+   "gold": 10
+  },
+  {
+   "id": "mira_pearl",
+   "giver": "Mira the Tumbler",
+   "archetype": "gather",
+   "title": "A Pearl for the Trick",
+   "text": "My close-up needs a new centerpiece, Protector. One void-pearl, caught in the act of rolling - that's the whole trick. Bring it to me, then ask the Riddle-Grinder what he'd trade for it.",
+   "objective": {
+    "subs": [
+     {
+      "item": "Void-Pearl",
+      "qty": 1
+     },
+     {
+      "npcs": [
+       "The Riddle-Grinder"
+      ]
+     }
+    ]
+   },
+   "turn_in": "giver",
+   "gold": 10
+  },
+  {
+   "id": "oona_sage",
+   "giver": "Oona Fitch",
+   "archetype": "gather",
+   "title": "The Tincture Commission",
+   "text": "A customer wants a calming tincture and I'm out of dried sage, Protector. Three bundles, and if you find it in the ruins it's purer anyway - I insist.",
+   "objective": {
+    "item": "Dried Sage",
+    "qty": 3
+   },
+   "turn_in": "giver",
+   "gold": 6
+  },
+  {
+   "id": "corn_stakes",
+   "giver": "Cornelius 'Corn' Vane",
+   "archetype": "gather",
+   "title": "Timber for the Trestle",
+   "text": "The bridge trestle is sagging, Protector, and I'm short of stakes to shore it up. Two cases of wooden stakes, and I'll owe you a proper meal.",
+   "objective": {
+    "item": "Stakes, Wooden (12)",
+    "qty": 2
+   },
+   "turn_in": "giver",
+   "gold": 5
+  },
+  {
+   "id": "wren_petals",
+   "giver": "Wren",
+   "archetype": "gather",
+   "title": "A Petal for the Cask",
+   "text": "The festival cask is plain as rain, Protector. One luminous petal steeped in it makes it divine. Only one - I'm not a greedy sort, but I am a festive one.",
+   "objective": {
+    "item": "Luminous Petal",
+    "qty": 1
+   },
+   "turn_in": "giver",
+   "gold": 12
+  },
+  {
+   "id": "ivo_oil",
+   "giver": "Lamp-keeper Ivo",
+   "archetype": "gather",
+   "title": "Lamps for the Square",
+   "text": "The square lamps are guttering, Protector, and I'm out of oil. Three pints of lantern oil and the night goes easier for everyone who walks it.",
+   "objective": {
+    "item": "Oil (Lantern, 1 pint)",
+    "qty": 3
+   },
+   "turn_in": "giver",
+   "gold": 5
+  },
+  {
+   "id": "bram_wolf",
+   "giver": "Bram 'Nightowl' Ketch",
+   "archetype": "kill",
+   "title": "The Beast on the Wall",
+   "text": "There's a werewolf on the north wall, Protector. It came at me last night and I was not ready for it. One of them, dead, and the inn keeps your coin warm.",
+   "objective": {
+    "monster": "Werewolf",
+    "count": 1
+   },
+   "turn_in": "giver",
+   "gold": 15
+  },
+  {
+   "id": "oona_spiders",
+   "giver": "Oona Fitch",
+   "archetype": "kill",
+   "title": "The Cellar Weavers",
+   "text": "Giant spiders in the bakery cellar, dearie - fat as fists and twice as smug. Two of them cleared and the dough rises in peace.",
+   "objective": {
+    "monster": "Spider, Giant",
+    "count": 2
+   },
+   "turn_in": "giver",
+   "gold": 8
+  },
+  {
+   "id": "dool_skeletons",
+   "giver": "Sergeant Dool",
+   "archetype": "kill",
+   "title": "The Restless Yard",
+   "text": "The old cemetery yard is restless again, Protector - bones walking, children throwing stones at them for sport. Two skeletons back to rest would settle everyone's nerves.",
+   "objective": {
+    "monster": "Skeleton",
+    "count": 2
+   },
+   "turn_in": "giver",
+   "gold": 6
+  },
+  {
+   "id": "any_zombies",
+   "giver": "any",
+   "archetype": "kill",
+   "title": "The Unquiet Field",
+   "text": "The field beyond the wall is unquiet, Protector - the dead are walking and the crows are nervous. Two of them back to the ground and the field sleeps.",
+   "objective": {
+    "monster": "Zombie",
+    "count": 2
+   },
+   "turn_in": "auto",
+   "gold": 6
+  },
+  {
+   "id": "any_wolves",
+   "giver": "any",
+   "archetype": "kill",
+   "title": "The Pack on the Road",
+   "text": "A werewolf is on the east road, Protector, and the travelers are paying to avoid it. One of them, dead, and the road opens up again.",
+   "objective": {
+    "monster": "Werewolf",
+    "count": 1
+   },
+   "turn_in": "auto",
+   "gold": 12
+  },
+  {
+   "id": "ysolde_tincture",
+   "giver": "Ysolde the Herbalist",
+   "archetype": "social",
+   "title": "The Last Dose",
+   "text": "A patient at the Hollow Lane is fading, and the only tincture that will hold him is the last vial in Ysolde's case. She looks to you - the Protector - to make the call.",
+   "objective": {
+    "choices": [
+     {
+      "option": "give the last dose",
+      "virtue": 3,
+      "event": "spared a life",
+      "note": "Ysolde sets the vial in your hand without a word.",
+      "reaction": "She uncorks the vial and it goes down in one steadying draught. The color comes back to the man's face."
+     },
+     {
+      "option": "keep it for the apothecary",
+      "virtue": -2,
+      "event": "hoarded a remedy",
+      "gold": 5,
+      "note": "The apothecary buys the vial back at a fine price.",
+      "reaction": "Ysolde nods slowly, the way one nods at a verdict she will carry for a long time. The vial is wrapped and sold."
+     }
+    ]
+   },
+   "turn_in": "auto",
+   "gold": 0
+  },
+  {
+   "id": "maren_burden",
+   "giver": "Old Maren",
+   "archetype": "social",
+   "title": "The Midwife's Burden",
+   "text": "Old Maren has a woman in labor who will not yet be ready, and the night is long. She asks the Protector for counsel - and then, when you have given it, for a decision of your own.",
+   "objective": {
+    "subs": [
+     {
+      "npcs": [
+       "Old Maren"
+      ]
+     },
+     {
+      "choices": [
+       {
+        "option": "ease her with a word",
+        "virtue": 2,
+        "event": "soothed a mother",
+        "note": "Maren takes your hand and holds it a moment.",
+        "reaction": "You say the words, and the room goes quiet in the good way. Maren lets out a breath she has been keeping since dusk."
+       },
+       {
+        "option": "tell her the truth is harsh",
+        "virtue": 0,
+        "event": "spoke plainly",
+        "note": "Maren winces, then straightens.",
+        "reaction": "You give it to her plain. She winces, then straightens, and the labor goes on its own slow way."
+       }
+      ]
+     }
+    ]
+   },
+   "turn_in": "giver",
+   "gold": 4
+  },
+  {
+   "id": "ada_page",
+   "giver": "Ada the Cartographer",
+   "archetype": "social",
+   "title": "The Missing Page",
+   "text": "Ada's map is half-finished and one page is gone - the one that holds the west road. She asks the Protector whether to lend it to her or keep it for the archive.",
+   "objective": {
+    "choices": [
+     {
+      "option": "lend her the page",
+      "virtue": 2,
+      "event": "helped a cartographer",
+      "note": "Ada tucks the page into her satchel with a small bow.",
+      "reaction": "She studies it for a long moment, then smiles the way a person smiles when a map finally makes sense."
+     },
+     {
+      "option": "keep it for the archive",
+      "virtue": -1,
+      "event": "hoarded a record",
+      "gold": 3,
+      "note": "The archive pays a modest fee for the page.",
+      "reaction": "Ada does not argue. She simply starts her map again from the top, which is the loneliest thing you have watched her do."
+     }
+    ]
+   },
+   "turn_in": "auto",
+   "gold": 0
+  }
+ ]
 }

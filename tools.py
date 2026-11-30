@@ -115,6 +115,34 @@ SCHEMAS = [
         "name": "abandon_quest",
         "description": "Give up the active quest: progress is lost and Virtue -5 (never below 0).",
         "parameters": {"type": "object", "properties": {}, "required": []}}},
+    {"type": "function", "function": {
+        "name": "apply_virtue_event",
+        "description": "Record a discrete virtue event (the soft virtue channel). "
+                       "Use for a small, bounded consequence of an action or choice. "
+                       "amount is clamped to +/-10 and never drags virtue below 0.",
+        "parameters": {"type": "object", "properties": {
+            "event": {"type": "string", "description": "Short name of the event."},
+            "amount": {"type": "integer", "description": "Virtue delta (clamped to +/-10)."},
+            "note": {"type": "string", "description": "Optional one-line consequence."}},
+            "required": ["event"]}}},
+    {"type": "function", "function": {
+        "name": "resolve_choice",
+        "description": "Resolve the CURRENT decision (choice step) of the active quest. "
+                       "Pass the player's chosen option; the engine applies its "
+                       "engine-validated consequences (virtue/item/gold) and returns "
+                       "the reaction to voice.",
+        "parameters": {"type": "object", "properties": {
+            "option": {"type": "string", "description": "The option the player chose."}},
+            "required": ["option"]}}},
+    {"type": "function", "function": {
+        "name": "lore_answer",
+        "description": "Grounded world lore (engine authority, you voice it). Returns "
+                       "the narrative grounding + a sample of the readable ledger + "
+                       "the available topics. Answer the player's question in-world "
+                       "from this material only; never invent new canon.",
+        "parameters": {"type": "object", "properties": {
+            "question": {"type": "string", "description": "The player's question (optional)."}},
+            "required": []}}},
 ]
 
 SCHEMA_NAMES = {s["function"]["name"] for s in SCHEMAS}
@@ -201,6 +229,13 @@ def dispatch(engine, player=None):
                 return json.dumps(st or {"message": "No active quest, no pending offer."})
             if name in ("accept_quest", "decline_quest", "abandon_quest"):
                 return json.dumps(getattr(engine, name)())
+            if name == "apply_virtue_event":
+                return json.dumps(engine.apply_virtue_event(
+                    args.get("event"), args.get("amount", 0), args.get("note", "")))
+            if name == "resolve_choice":
+                return json.dumps(engine.resolve_choice(args.get("option")))
+            if name == "lore_answer":
+                return json.dumps(engine.lore_answer(args.get("question")))
             if name == "resolve_parley":
                 res = engine.resolve_parley(args.get("monster"),
                                             args.get("approach", "negotiate"),

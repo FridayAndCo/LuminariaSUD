@@ -172,6 +172,20 @@ SYSTEM_WISH = (
     "describing what happened. Do not call more than a few tools."
 )
 
+SYSTEM_LORE = (
+    "You are the living memory of Luminaria, a dark-fantasy city-dungeon "
+    "where memories drift like fog. The player asks the world a question and "
+    "you answer it in-world - as the city's own recollection, not as a "
+    "narrator. Ground EVERY answer strictly in the material provided (the "
+    "narrative grounding + the readable-ledger sample + the topics list): "
+    "when you know something, say it plainly in 1-3 short lines; when the "
+    "material does not cover the question, say honestly that the memory is "
+    "thin or the fog has swallowed it - do NOT invent new canon, names, or "
+    "facts. Keep the tone wry and quiet. When the player asks to leave, put "
+    "the single word FAREWELL at the end of your reply. Use second person "
+    "for the player."
+)
+
 
 def load_cfg():
     cfg = dict(DEFAULT_CFG)
@@ -1123,6 +1137,36 @@ class Game:
                 ui.say(f"  You part ways with {res['npc_name']}.")
                 break
 
+    def cmd_lore(self, arg=None):
+        """Ask the world a question (grounded lore, engine authority). Free -
+        never costs an insight charge, like 'talk'. The engine supplies the
+        narrative grounding + a sample of the readable ledger; the LLM only
+        voices the city's memory from that material and never invents canon."""
+        q = (arg or "").strip()
+        mat = self.eng.lore_answer(q)
+        topics = ", ".join(mat["topics"])
+        ledger = ", ".join(
+            f"{k}: {', '.join(v)}" for k, v in mat["ledger_sample"].items() if v)
+        sheet = ("You are the living memory of Luminaria. Answer the player's "
+                 "question in-world, strictly from this material.\n"
+                 f"Topics you can speak to: {topics}.\n"
+                 f"Readable-ledger sample (what the city's records hold): "
+                 f"{ledger or '(none to hand)'}."
+                 + (f"\nNarrative grounding: {mat['grounding'][:600]}"
+                    if mat.get("grounding") else ""))
+        if not self.llm_ready:
+            ui.warn("  (The fog is thick - there is no voice to answer. "
+                    "The LLM is not configured.)")
+            ui.warn("  Topics the world can speak to: " + topics + ".")
+            return
+        qtext = q if q else "..."
+        greeting = ("(The player asks the world: " + qtext + ". Answer in "
+                    "character in 1-3 lines, grounded only in the material. "
+                    "If the material does not cover it, say the memory is thin "
+                    "or the fog has swallowed it - do not invent.)")
+        self._roleplay_loop(SYSTEM_LORE, sheet, greeting,
+                            "ask the world; 'farewell' to leave", max_turns=6)
+
     def cmd_quest(self, arg=None):
         """The quest desk. Bare 'quest' reports; accept/decline act on the
         pending offer; abandon gives up the active quest (progress lost,
@@ -1136,6 +1180,12 @@ class Game:
                        f"({st['progress']}/{st['needed']}) - {st['turn_in']}.")
                 if st["done"]:
                     ui.warn("  The deed is done - make the hand-in.")
+                # A decision (choice step): show the options + how to decide.
+                cur = self.eng._quest_current_step(self.eng._quest_book().get("active") or {})
+                if cur and cur.get("choices") and not cur.get("chosen"):
+                    opts = " | ".join(str(o.get("option")) for o in cur["choices"])
+                    ui.warn(f"  A decision is called for. Your options: {opts}.")
+                    ui.warn("  'quest decide <option>' to choose.")
                 return
             p = self.eng.quest_pending()
             if p:
@@ -1153,8 +1203,24 @@ class Game:
             res = self.eng.decline_quest()
         elif sub == "abandon":
             res = self.eng.abandon_quest()
+        elif sub.startswith("decide") or sub.startswith("choose"):
+            # Resolve the current decision (choice step): 'quest decide <option>'.
+            opt = arg.split(None, 1)[1].strip() if len(arg.split(None, 1)) > 1 else ""
+            if not opt:
+                ui.warn("Usage: quest decide <option>")
+                return
+            res = self.eng.resolve_choice(opt)
+            if res.get("success"):
+                ui.say(f"You choose: {res.get('option')}.")
+                if res.get("reaction"):
+                    ui.say(f"  {res['reaction']}")
+                for eff in res.get("effects", []):
+                    ui.say(f"  {eff}")
+            else:
+                ui.warn(res.get("message", str(res)))
+            return
         else:
-            ui.warn("Usage: quest | quest accept | quest decline | quest abandon")
+            ui.warn("Usage: quest | quest accept | quest decline | quest abandon | quest decide <option>")
             return
         (ui.say if res.get("success") else ui.warn)(res.get("message", str(res)))
 
@@ -1733,7 +1799,7 @@ class Game:
     # browsing keep their transcripts visible instead of being pushed away
     # by a room/HUD repaint.
     QUIET_CMDS = ("save", "help", "?", "roll", "narrate",
-                  "talk", "shop", "browse", "bash", "jump", "doctor")
+                  "talk", "shop", "browse", "bash", "jump", "doctor", "lore")
     HELP = (
         "FREE COMMANDS (no insight cost):\n"
         "  move      n / s / e / w / u / d   (north, south, east, west, up, down)\n"
@@ -1879,6 +1945,8 @@ class Game:
             (ui.say if res.get("success") else ui.warn)(res.get("message", str(res)))
         elif verb == "quest":
             self.cmd_quest(arg)
+        elif verb == "lore":
+            self.cmd_lore(arg)
         # ---- multiplayer: satellites (Caller-only verbs) ----
         elif verb in ("sat", "satellites", "party"):
             self._cmd_sat(arg)
