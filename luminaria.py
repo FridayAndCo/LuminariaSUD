@@ -1317,6 +1317,13 @@ class Game:
         else:
             ui.say(self.narrate(str(self.eng.open_container(name))))
 
+    def cmd_lock(self, arg=None):
+        """'lock <direction>' - lock a closed door with a key (v0.3.25)."""
+        if arg and self.eng._resolve_direction(arg):
+            ui.say(self.narrate(str(self.eng.lock_door(arg))))
+        else:
+            ui.say(self.narrate("Which door? ('lock north/south/east/west')"))
+
     def cmd_bash(self, arg=None):
         res = self.eng.bash(arg)
         ui.say(self.narrate(res["text"]))
@@ -1995,6 +2002,8 @@ class Game:
             self.cmd_discovery("discovery_enter", "enter")
         elif verb == "open":
             self.cmd_open(arg)
+        elif verb == "lock":
+            self.cmd_lock(arg)
         elif verb in ("use", "eat", "consume"):
             self.cmd_use(arg or "")
         elif verb in ("read", "study", "peruse"):

@@ -1931,13 +1931,37 @@ class GameEngine:
                 msg += " The floor twists and you are hurled to another part of this level."
         return {"triggered": True, "damage": damage, "msg": msg}
 
+    def _room_is_sealed(self, room):
+        """v0.3.25: the room is sealed iff NO entrance stands open - every
+        passage is a locked door or obstacle, every door is locked, no usable
+        stairs (up or down), and no live monster. Obstacles always block, so
+        they contribute to sealing without a check."""
+        if not room:
+            return False
+        if room.get("exits"):
+            return False
+        for d in room.get("doors", {}).values():
+            if d.get("state") != "locked":
+                return False
+        if room.get("stairs_up") and not room.get("stairs_up_sealed"):
+            return False
+        if room.get("stairs_down") and not room.get("stairs_down_sealed"):
+            return False
+        if self._normalize_encounter(room.get("encounter")):
+            return False
+        return True
+
     def _bedroll_sleep(self):
         """The bedroll sleep itself (no preconditions): torch out, satiety -15,
         half the lost HP back, 2 phases pass - and the ambush check. Shared by
         sleep() and the Sleeping Gas Jet trap (v0.3.24)."""
-        z = self.player.data["position"]["z"]
+        pos = self.player.data["position"]
+        z = pos["z"]
+        rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
+        room = self.world.rooms.get(rid)
+        sealed = self._room_is_sealed(room)
         satiety_cost = 15
-        if z < 0 and not self._buff_active("Invisibility"):
+        if z < 0 and not self._buff_active("Invisibility") and not sealed:
             ambush_chance = 0.1 * abs(z)
             if random.random() < ambush_chance:
                 monster = self.world.generator._stock_monster(z)
@@ -3206,16 +3230,18 @@ class GameEngine:
                 "Up": "Down", "Down": "Up"}
 
     def _spell_lock(self):
-        """Lock: sets the room's door(s) to locked state, persists."""
+        """Lock (v0.3.25): seals the WHOLE room - every door locks, every open
+        passage is warded shut (becomes a locked door), and both stairways are
+        sealed. Persists. The room is then sealed for sleep (no ambush)."""
         pos = self.player.data["position"]
         rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
         room = self.world.rooms.get(rid)
         if room is None:
             return {"success": True, "spell": "Lock",
                     "message": "You are in town - there is no door here to lock."}
-        doors = room.get("doors", {})
-        locked = []
-        for d, door in doors.items():
+        sealed_dirs = []
+        # 1. Lock every door (closed -> locked); mirror the far side.
+        for d, door in room.get("doors", {}).items():
             if door.get("state") != "locked":
                 door["state"] = "locked"
                 pair = self._edge_rooms(rid, d)
@@ -3223,26 +3249,52 @@ class GameEngine:
                     far, back = pair[1], pair[2]
                     if back in far.get("doors", {}):
                         far["doors"][back]["state"] = "locked"
-                locked.append(d)
-        if not locked:
+                sealed_dirs.append(d)
+        # 2. Seal every open passage (exit -> locked door); mirror the far side.
+        for d in list(room.get("exits", {}).keys()):
+            far_id = room["exits"].pop(d)
+            room.setdefault("doors", {})[d] = {"to": far_id, "state": "locked"}
+            pair = self._edge_rooms(rid, d)
+            if pair:
+                far, back = pair[1], pair[2]
+                if back in far.get("exits", {}):
+                    far["exits"].pop(back)
+                    far.setdefault("doors", {})[back] = {"to": rid, "state": "locked"}
+            sealed_dirs.append(d)
+        # 3. Seal both stairways (reversible *_sealed flags).
+        stairs = []
+        if room.get("stairs_up") and not room.get("stairs_up_sealed"):
+            room["stairs_up_sealed"] = True
+            stairs.append("up")
+        if room.get("stairs_down") and not room.get("stairs_down_sealed"):
+            room["stairs_down_sealed"] = True
+            stairs.append("down")
+        if not sealed_dirs and not stairs:
             return {"success": True, "spell": "Lock",
-                    "message": "The doors here are already locked."}
+                    "message": "The room is already sealed tight."}
         self.world.save()
-        dirs = ", ".join(sorted(locked))
-        return {"success": True, "spell": "Lock",
-                "message": f"Runes of binding flash and the door(s) to the {dirs} click shut, locked tight."}
+        parts = []
+        if sealed_dirs:
+            parts.append("the way(s) to the " + ", ".join(sorted(sealed_dirs)) + " click shut, locked tight")
+        if stairs:
+            parts.append("the stairway " + " and ".join(stairs) + " is warded shut")
+        msg = "Runes of binding flash and " + "; ".join(parts) + "."
+        msg += " The room is sealed tight - you can sleep here unambushed."
+        return {"success": True, "spell": "Lock", "message": msg}
 
     def _spell_knock(self):
-        """Knock: UNLOCKS every locked door in the room (state -> closed/openable)."""
+        """Knock (v0.3.25): UNSEALS the room - every locked door unlocks
+        (-> closed), and both sealed stairways open. Persists. (A warded
+        passage reopens as a closed door; 'open <dir>' swings it free.)"""
         pos = self.player.data["position"]
         rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
         room = self.world.rooms.get(rid)
         if room is None:
             return {"success": True, "spell": "Knock",
                     "message": "You are in town - there is no door here to knock."}
-        doors = room.get("doors", {})
         unlocked = []
-        for d, door in doors.items():
+        # 1. Unlock every locked door (locked -> closed); mirror the far side.
+        for d, door in room.get("doors", {}).items():
             if door.get("state") == "locked":
                 door["state"] = "closed"
                 pair = self._edge_rooms(rid, d)
@@ -3251,13 +3303,25 @@ class GameEngine:
                     if back in far.get("doors", {}):
                         far["doors"][back]["state"] = "closed"
                 unlocked.append(d)
-        if not unlocked:
+        # 2. Open both sealed stairways (clear the *_sealed flags).
+        stairs = []
+        if room.get("stairs_up_sealed"):
+            room["stairs_up_sealed"] = False
+            stairs.append("up")
+        if room.get("stairs_down_sealed"):
+            room["stairs_down_sealed"] = False
+            stairs.append("down")
+        if not unlocked and not stairs:
             return {"success": True, "spell": "Knock",
                     "message": "A resonant knock echoes out - but no lock here answers."}
         self.world.save()
-        dirs = ", ".join(sorted(unlocked))
+        parts = []
+        if unlocked:
+            parts.append("the lock(s) to the " + ", ".join(sorted(unlocked)) + " open with a click")
+        if stairs:
+            parts.append("the stairway " + " and ".join(stairs) + " unseals")
         return {"success": True, "spell": "Knock",
-                "message": f"A deep, resonant knock ripples through the stone - the lock(s) to the {dirs} open with a click."}
+                "message": "A deep, resonant knock ripples through the stone - " + "; ".join(parts) + "."}
 
     def _spell_levitate(self):
         """Levitate: 5-turn buff; pits and water don't hurt you (forward: gap bypass)."""
@@ -5496,6 +5560,110 @@ class GameEngine:
                 snap = " The lockpick snaps!"
             return f"You fiddle with the lock (roll {roll} vs DC {dc}) but it won't give.{snap}"
         return f"The door to the {direction} is locked. You'll need a key or a lockpick."
+
+    def lock_door(self, direction_word):
+        """'lock <dir>' - a key that fits a closed door can lock it (the key
+        stays in your hand). v0.3.25."""
+        pos = self.player.data["position"]
+        rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
+        room = self.world.rooms.get(rid)
+        if room is None:
+            return "No door here - you are in town."
+        direction = self._resolve_direction(direction_word)
+        if not direction:
+            return "Which way? (north, south, east, west)"
+        doors = room.get("doors", {})
+        door = doors.get(direction)
+        if door is None:
+            return f"No door to the {direction}."
+        if door.get("state") == "locked":
+            return f"The door to the {direction} is already locked."
+        inventory = self.player.data["inventory"]
+        found_key = next((k for k in KEY_DATA if inventory.get(k, 0) > 0), None)
+        if not found_key:
+            return f"The door to the {direction} is closed, but you have no key to lock it."
+        door["state"] = "locked"
+        pair = self._edge_rooms(rid, direction)
+        if pair:
+            far, back = pair[1], pair[2]
+            if back in far.get("doors", {}):
+                far["doors"][back]["state"] = "locked"
+        self.world.save()
+        return (f"You turn the {found_key} - the door to the {direction} locks tight "
+                f"(the key stays in your hand).")
+
+    def seal_entrance(self, direction_word, stat="STR", idea_bonus=0):
+        """v0.3.25: the improvise seal - barricade / wedge / block ONE entrance
+        (an open passage, a closed door, or a stairway). The ENGINE rolls the
+        check (DC 12) and is authoritative. On success the entrance is sealed."""
+        pos = self.player.data["position"]
+        rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
+        room = self.world.rooms.get(rid)
+        if room is None:
+            return {"success": False, "message": "You are in town - nothing to seal."}
+        word = str(direction_word or "").strip().lower()
+        bonus = max(-5, min(5, int(idea_bonus or 0)))
+        stat = stat if stat in ("STR", "DEX", "CON", "INT", "WIS", "CHA") else "STR"
+        roll = self.roll_dice(20, self.get_stat_bonus(stat)) + bonus
+        dc = 12
+
+        def _seal_outcome(ok, what):
+            if ok:
+                return {"success": True,
+                        "message": f"You {what} (roll {roll} vs DC {dc}) - the way is sealed."}
+            return {"success": False,
+                    "message": f"You try to {what} (roll {roll} vs DC {dc}) but it stays open."}
+
+        # Stairways (up / down)
+        if word in ("up", "down"):
+            flag = "stairs_up" if word == "up" else "stairs_down"
+            sealed_flag = f"{flag}_sealed"
+            if not room.get(flag):
+                return {"success": False, "message": f"There is no stairway {word} here."}
+            if room.get(sealed_flag):
+                return {"success": True, "message": f"The stairway {word} is already sealed."}
+            if roll >= dc:
+                room[sealed_flag] = True
+                self.world.save()
+            return _seal_outcome(roll >= dc, f"barricade the stairway {word}")
+        # Four ways
+        direction = self._resolve_direction(direction_word)
+        if not direction:
+            return {"success": False, "message": "Which way? (north, south, east, west, up, down)"}
+        doors = room.get("doors", {})
+        if direction in room.get("exits", {}):
+            # open passage -> warded locked door
+            far_id = room["exits"].pop(direction)
+            if roll >= dc:
+                room.setdefault("doors", {})[direction] = {"to": far_id, "state": "locked"}
+                pair = self._edge_rooms(rid, direction)
+                if pair:
+                    far, back = pair[1], pair[2]
+                    if back in far.get("exits", {}):
+                        far["exits"].pop(back)
+                        far.setdefault("doors", {})[back] = {"to": rid, "state": "locked"}
+                self.world.save()
+            else:
+                # it was open; leave it open (the barricade failed)
+                room["exits"][direction] = far_id
+            return _seal_outcome(roll >= dc, f"barricade the passage to the {direction}")
+        if direction in doors:
+            if doors[direction].get("state") == "locked":
+                return {"success": True, "message": f"The door to the {direction} is already locked."}
+            # closed door -> wedge it locked
+            if roll >= dc:
+                doors[direction]["state"] = "locked"
+                pair = self._edge_rooms(rid, direction)
+                if pair:
+                    far, back = pair[1], pair[2]
+                    if back in far.get("doors", {}):
+                        far["doors"][back]["state"] = "locked"
+                self.world.save()
+            return _seal_outcome(roll >= dc, f"wedge the door to the {direction} shut")
+        if direction in room.get("obstacles", {}):
+            return {"success": True,
+                    "message": f"The {room['obstacles'][direction].get('name', 'obstacle')} already bars the way to the {direction} - nothing to seal."}
+        return {"success": False, "message": f"There is no entrance that way to the {direction} to seal."}
 
     def _ambush(self, z, rid):
         """Spawn the floor's stock monster in the room - noise draws a

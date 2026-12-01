@@ -56,6 +56,14 @@ SCHEMAS = [
             "direction": {"type": "string", "description": "Optional: which way (north/south/east/west) the obstacle is on - required when the room has more than one obstacle, otherwise the engine asks."}},
             "required": []}}},
     {"type": "function", "function": {
+        "name": "seal_entrance",
+        "description": "Barricade / wedge / block ONE entrance in the current room so it cannot be ambushed through - an open passage, a closed door, or a stairway (up/down). v0.3.25. You pick the stat and judge the idea; the ENGINE rolls (DC 12) and is authoritative. A sealed room (every entrance locked/blocked, no stairs, no monster) lets the player sleep with no ambush.",
+        "parameters": {"type": "object", "properties": {
+            "direction": {"type": "string", "description": "Which way to seal: north/south/east/west, or up/down for a stairway."},
+            "stat": {"type": "string", "description": "The single most relevant ability score: STR, DEX, CON, INT, WIS, or CHA."},
+            "idea_bonus": {"type": "integer", "description": "Your qualitative judgment of the idea, -5 (terrible) to +5 (great); 0 if average."}},
+            "required": ["direction", "stat", "idea_bonus"]}}},
+    {"type": "function", "function": {
         "name": "open_container",
         "description": "Open the chest/container in the current room and roll its loot. A slain monster's corpse can be opened this way too.",
         "parameters": {"type": "object", "properties": {
@@ -202,6 +210,11 @@ def dispatch(engine, player=None):
             if name == "clear_obstacle":
                 return str(engine.clear_obstacle(args.get("obstacle_name"), p,
                                                  args.get("direction")))
+            if name == "seal_entrance":
+                res = engine.seal_entrance(args.get("direction"),
+                                           args.get("stat", "STR"),
+                                           args.get("idea_bonus", 0))
+                return json.dumps(res)
             if name == "open_container":
                 return str(engine.open_container(args.get("container_name"), p))
             if name == "search_corpse":

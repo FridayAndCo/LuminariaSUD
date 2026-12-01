@@ -173,7 +173,8 @@ class ToolDispatchTest(LuminariaTestCase):
         self.assertIn("apply_virtue_event", names)
         self.assertIn("resolve_choice", names)
         self.assertIn("lore_answer", names)
-        self.assertEqual(len(T.SCHEMAS), 21)
+        self.assertIn("seal_entrance", names)  # v0.3.25
+        self.assertEqual(len(T.SCHEMAS), 22)
 
     def test_dispatch_apply_virtue(self):
         game = self.fresh_game()
