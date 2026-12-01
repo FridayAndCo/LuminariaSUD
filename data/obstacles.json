@@ -5,5 +5,11 @@
   "Heavy Portcullis": "A rusted iron grate blocks the path; it looks like it needs a lever or brute force.",
   "Rope Bridge": "A rotted rope bridge spans a lightless chasm. It looks willing to bear your weight - barely.",
   "Glyph-Locked Door": "A sealed stone door covered in faintly glowing glyphs. No handle, no keyhole, no hinge.",
-  "Wall of Thorns": "A dense wall of black thorns blocks the passage; the thorns seem to flinch away from light."
+  "Wall of Thorns": "A dense wall of black thorns blocks the passage; the thorns seem to flinch away from light.",
+  "Flooded Passage": "Black water, deep to the chest, fills the passage the length of a hall. There is no dry footing anywhere - you wade, swim, or turn back.",
+  "Narrow Beam": "A slim stone beam, no wider than a foot, spans a drop into the dark. The level below is visible in patches - a long way down.",
+  "Caved-In Arch": "The archway is caved in, a wedge of fallen masonry jammed across it. The gap at the top is just wide enough to squeeze through.",
+  "Spider-Web Curtain": "A vast curtain of sticky webbing, thick as rope in places, spans the passage wall to wall. Something large has been weaving here.",
+  "Fragile Passage": "The floor is thin, cracked sheeting over a hollow. It groans underfoot, and the level below is a long way down.",
+  "Scalding Steam": "Scalding steam hisses through the passage, white and thick. Crossing means wading straight through it."
 }

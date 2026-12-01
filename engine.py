@@ -209,6 +209,26 @@ DEATH_MESSAGE = ("You have perished. The High Priestess sighs audibly, looking p
                  "mutters. 'Honestly, the Eternal part of your title is starting to feel like "
                  "a personal attack on my schedule.'")
 OBSTACLE_DATA = _load_json("obstacles.json", {})
+
+# --- v0.3.24: obstacle & trap effect hooks (data-driven names) ---
+# Traps that trigger with no save to avoid them.
+ALWAYS_TRIGGER_TRAPS = ("Alarm Bell", "Displacement Trap", "Sleeping Gas Jet")
+# Obstacles: failing the crossing check sends you falling to the level below.
+OBSTACLE_FALL = ("Narrow Beam", "Fragile Passage")
+# Obstacles: forcing your way through risks a set encounter (name -> chance).
+OBSTACLE_FORCE_ENCOUNTER = {"Spider-Web Curtain": ("Spider, Giant", 6)}
+# Obstacles: crossing always takes this damage (name -> damage).
+OBSTACLE_DAMAGE = {"Scalding Steam": 2}
+# Obstacles: depth bands (1-based depth = abs(z)). Existing obstacles have no
+# band and appear at any depth.
+OBSTACLE_DEPTH_BANDS = {
+    "Flooded Passage": (1, 3),
+    "Narrow Beam": (2, 8),
+    "Caved-In Arch": (1, 4),
+    "Spider-Web Curtain": (1, 6),
+    "Fragile Passage": (3, 8),
+    "Scalding Steam": (4, 8),
+}
 FLOOR_THEMES = _load_json("floor_themes.json", {})
 DISCOVERY_DATA = _load_json("discoveries.json", {})
 VIRTUE_DATA = _load_json("virtue.json", {})
@@ -643,7 +663,11 @@ class DungeonGenerator:
                 processed_rooms[a_id]["doors"][direction] = {"to": b_id, "state": "locked"}
                 processed_rooms[b_id]["doors"][back] = {"to": a_id, "state": "locked"}
             elif kind == "obstacle":
-                oname = random.choice(list(OBSTACLE_DATA.keys()))
+                depth = abs(int(a_id.split("_")[-1]))
+                pool = [k for k, band in OBSTACLE_DEPTH_BANDS.items()
+                        if band[0] <= depth <= band[1]] + \
+                        [k for k in OBSTACLE_DATA if k not in OBSTACLE_DEPTH_BANDS]
+                oname = random.choice(pool)
                 processed_rooms[a_id]["obstacles"][direction] = {"to": b_id, "name": oname}
                 processed_rooms[b_id]["obstacles"][back] = {"to": a_id, "name": oname}
             else:
@@ -1843,27 +1867,149 @@ class GameEngine:
 
     def _resolve_trap(self, trap_type):
         trap_info = TRAP_DATA.get(trap_type, TRAP_DATA["Pressure Plate (Darts)"])
-        save_roll = self.roll_dice(20, self.get_stat_bonus("DEX"))
-        if save_roll < trap_info["dc"]:
-            damage = trap_info["damage"] + (abs(self.player.data["position"]["z"]) // 2)
+        effect = trap_info.get("effect")
+        pos = self.player.data["position"]
+        z = abs(pos["z"])
+        # v0.3.24: some traps trigger with no save to avoid them.
+        if trap_type in ALWAYS_TRIGGER_TRAPS:
+            save_roll = None
+            hit = True
+        else:
+            save_roll = self.roll_dice(20, self.get_stat_bonus("DEX"))
+            hit = save_roll < trap_info["dc"]
+        # Exploding Chest: always explodes; its DEX save only halves the blast.
+        if effect == "explosive":
+            save_roll = self.roll_dice(20, self.get_stat_bonus("DEX"))
+            damage = trap_info["damage"] + z // 2
+            halved = save_roll >= trap_info["dc"]
+            if halved:
+                damage = damage // 2
+            msg = (f"The {trap_type} explodes! "
+                   + (f"Your dive for cover saves you - you take {damage} damage."
+                      if halved else f"You take {damage} damage."))
             self.player.update_hp(-damage)
-            msg = f"The {trap_type} triggered! You take {damage} damage."
-            effect = trap_info.get("effect")
-            if effect == "poison":
-                poison = self._roll_poison_save(trap_info.get("dc", 10))
-                if poison.get("applied"):
-                    msg += f" The venom burns (CON save failed, roll {poison['roll']} vs DC {poison['dc']})."
-                elif poison.get("refreshed"):
-                    msg += " The venom burns again (CON save failed)."
-                elif poison.get("success"):
-                    msg += " You shake off the venom (CON save succeeded)."
-            elif effect == "curse":
-                if "Cursed" not in self.player.data.get("status_effects", []):
-                    self.player.data.setdefault("status_effects", []).append("Cursed")
-                    self.player.save()
-                msg += " A cold glyph sears your brow - you are CURSED (-1 to hit)."
             return {"triggered": True, "damage": damage, "msg": msg}
-        return {"triggered": False, "msg": f"You narrowly avoid the {trap_type}!"}
+        if not hit:
+            return {"triggered": False, "msg": f"You narrowly avoid the {trap_type}!"}
+        # Depth scaling applies only to traps that actually deal damage.
+        base = trap_info["damage"]
+        damage = base + (z // 2 if base else 0)
+        if damage:
+            self.player.update_hp(-damage)
+        if effect == "sleep":
+            res = self._bedroll_sleep()
+            msg = (f"The {trap_type} fires! Thick gas rolls over you and you sink "
+                   f"into an unbroken sleep.")
+            msg += f" {res['message']}" if res.get("ambush") else " You wake somewhat rested."
+            return {"triggered": True, "damage": 0, "msg": msg,
+                    "ambush": res.get("ambush", False)}
+        msg = f"The {trap_type} triggered! You take {damage} damage."
+        if effect == "poison":
+            poison = self._roll_poison_save(trap_info.get("dc", 10))
+            if poison.get("applied"):
+                msg += f" The venom burns (CON save failed, roll {poison['roll']} vs DC {poison['dc']})."
+            elif poison.get("refreshed"):
+                msg += " The venom burns again (CON save failed)."
+            elif poison.get("success"):
+                msg += " You shake off the venom (CON save succeeded)."
+        elif effect == "curse":
+            if "Cursed" not in self.player.data.get("status_effects", []):
+                self.player.data.setdefault("status_effects", []).append("Cursed")
+                self.player.save()
+            msg += " A cold glyph sears your brow - you are CURSED (-1 to hit)."
+        elif effect == "disease":
+            msg += " " + self._apply_disease()
+        elif effect == "acid":
+            msg += " " + self._acid_splash_destroy()
+        elif effect == "alarm":
+            rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
+            monster = self._ambush(z, rid)
+            msg += f" The bell clangs through the dark - a {monster} comes running!"
+        elif effect == "displace":
+            landed = self._displace_player()
+            if landed:
+                msg += " The floor twists and you are hurled to another part of this level."
+        return {"triggered": True, "damage": damage, "msg": msg}
+
+    def _bedroll_sleep(self):
+        """The bedroll sleep itself (no preconditions): torch out, satiety -15,
+        half the lost HP back, 2 phases pass - and the ambush check. Shared by
+        sleep() and the Sleeping Gas Jet trap (v0.3.24)."""
+        z = self.player.data["position"]["z"]
+        satiety_cost = 15
+        if z < 0 and not self._buff_active("Invisibility"):
+            ambush_chance = 0.1 * abs(z)
+            if random.random() < ambush_chance:
+                monster = self.world.generator._stock_monster(z)
+                attack = self.resolve_monster_attack(monster)
+                self.player.update_hp(-attack["damage"])
+                self.player.data["light_fuel"]["torch"] = 0
+                self.advance_phases(1)
+                return {"success": False,
+                        "message": f"You were ambushed in your sleep! A {monster} strikes you for {attack['damage']} damage before you can even react!",
+                        "ambush": True, "monster": monster}
+        self.player.data["light_fuel"]["torch"] = 0
+        self.player.data["satiety"] = max(0, self.player.data["satiety"] - satiety_cost)
+        lost_hp = self.player.data["max_hp"] - self.player.data["hp"]
+        self.player.update_hp(lost_hp // 2)
+        self._bump_virtue_day()
+        self.advance_phases(2)
+        return {"success": True, "message": "You curl up in your bedroll for a few hours of uneasy sleep. You feel somewhat rested."}
+
+    def _displace_player(self):
+        """Displacement Trap: hurl the player to a random room on the SAME
+        floor. Returns the new room id (or None if there was nowhere to go)."""
+        pos = self.player.data["position"]
+        here = f"{pos['x']}_{pos['y']}_{pos['z']}"
+        same_floor = [rid for rid in self.world.rooms
+                      if int(rid.split("_")[-1]) == pos["z"] and rid != here]
+        if not same_floor:
+            return None
+        target = random.choice(same_floor)
+        tx, ty, tz = map(int, target.split("_"))
+        self.player.data["position"] = {"x": tx, "y": ty, "z": tz}
+        self.player.data["last_direction"] = None
+        self.player.save()
+        return target
+
+    def _land_below(self):
+        """Falling obstacle: drop the player into the room on the level below
+        (one floor deeper, z-1) that is nearest to where they fell. The floor
+        is generated lazily if not yet visited. Returns the new room id."""
+        pos = self.player.data["position"]
+        z = pos["z"] - 1
+        if not any(int(rid.split("_")[-1]) == z for rid in self.world.rooms):
+            floor_rooms = self.world.generator.generate_floor(z)
+            self.world.rooms.update(floor_rooms)
+            self.world.save()
+        candidates = [rid for rid in self.world.rooms
+                      if int(rid.split("_")[-1]) == z]
+        if not candidates:
+            return None
+        target = min(candidates, key=lambda rid: (
+            (int(rid.split("_")[0]) - pos["x"]) ** 2 +
+            (int(rid.split("_")[1]) - pos["y"]) ** 2))
+        tx, ty, tz = map(int, target.split("_"))
+        self.player.data["position"] = {"x": tx, "y": ty, "z": tz}
+        self.player.data["last_direction"] = None
+        self.player.save()
+        return target
+
+    def _acid_splash_destroy(self):
+        """Acid Splash: a 1-in-6 chance to destroy a randomly chosen EQUIPPED
+        item (weapon / armor / shield slot). Returns the narration."""
+        if self.roll_dice(6) != 1:
+            return "Your gear hisses, but holds."
+        eq = self.player.data["equipped"]
+        slots = [s for s, worn in eq.items() if worn]
+        if not slots:
+            return "The acid finds nothing to eat."
+        slot = random.choice(slots)
+        worn = eq[slot]
+        eq[slot] = None
+        self.player.remove_item(worn, 1)
+        self.player.save()
+        return f"Your {worn} dissolves in a hiss of acid! (the {slot} slot is empty)"
 
     def _execute_move(self, direction):
         current_pos = self.player.data["position"]
@@ -3631,24 +3777,11 @@ class GameEngine:
                 return {"success": False, "message": "You don't have a bedroll. Sleeping on the cold dungeon floor is a recipe for disaster"}
             if self.player.data["satiety"] < satiety_cost:
                 return {"success": False, "message": "You are too hungry to sleep properly; you need more food."}
-            if z < 0 and not self._buff_active("Invisibility"):
-                ambush_chance = 0.1 * abs(z)
-                if random.random() < ambush_chance:
-                    monster = self.world.generator._stock_monster(z)
-                    attack = self.resolve_monster_attack(monster)
-                    self.player.update_hp(-attack["damage"])
-                    self.player.data["light_fuel"]["torch"] = 0
-                    self.advance_phases(1)
-                    return {"success": False,
-                            "message": f"You were ambushed in your sleep! A {monster} strikes you for {attack['damage']} damage before you can even react!",
-                            "ambush": True, "monster": monster}
-            self.player.data["light_fuel"]["torch"] = 0
-            self.player.data["satiety"] = max(0, self.player.data["satiety"] - satiety_cost)
-            lost_hp = self.player.data["max_hp"] - self.player.data["hp"]
-            self.player.update_hp(lost_hp // 2)
-            self._bump_virtue_day()
-            self.advance_phases(2)
-            return {"success": True, "message": "You curl up in your bedroll for a few hours of uneasy sleep. You feel somewhat rested."}
+            res = self._bedroll_sleep()
+            if res.get("ambush"):
+                return {"success": False, "message": res["message"],
+                        "ambush": True, "monster": res["monster"]}
+            return res
 
     def _pick_monster_target(self):
         """C2: a monster action hits ONE party member - the one with the lowest
@@ -5210,6 +5343,16 @@ class GameEngine:
         if roll >= dc:
             return (f"Check: {action} using {stat} {bonus_note} against DC {dc} succeeded ({roll}). "
                     "The obstacle has not been cleared automatically; call clear_obstacle() if the solution should finish the puzzle.")
+        # v0.3.24: a failed crossing on a fall obstacle sends you to the level below.
+        if obstacle in OBSTACLE_FALL:
+            fall = sum(self.roll_dice(6) for _ in range(3))
+            landed = self._land_below()
+            self.player.update_hp(-fall)
+            self.world.save()
+            where = ("town" if landed is not None and int(landed.split("_")[-1]) >= 0
+                     else f"the level below ({landed})" if landed else "the dark")
+            return (f"Check: {action} using {stat} {bonus_note} against DC {dc} failed ({roll}). "
+                    f"The {obstacle} gives way! You fall {fall} damage and land in {where}.")
         return (f"Check: {action} using {stat} {bonus_note} against DC {dc} failed ({roll}). The obstacle still blocks the way.")
 
     def clear_obstacle(self, obstacle_name=None, player=None, direction=None):
@@ -5242,7 +5385,23 @@ class GameEngine:
         # environmental puzzle/obstacle earns a point of Virtue. (Only the
         # successful-clear path reaches here, so it can never double-count.)
         p.update_virtue(1)
-        return f"The {obstacle} is cleared. (Virtue +1)"
+        msg = f"The {obstacle} is cleared. (Virtue +1)"
+        # v0.3.24: forcing through a web curtain risks the weaver.
+        if obstacle in OBSTACLE_FORCE_ENCOUNTER:
+            monster, sides = OBSTACLE_FORCE_ENCOUNTER[obstacle]
+            if self.roll_dice(sides) == 1:
+                pos = self.player.data["position"]
+                rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
+                if rid in self.world.rooms:
+                    self.world.rooms[rid]["encounter"] = monster
+                    self.world.save()
+                msg += f" Something massive drops through the webbing - a {monster}!"
+        # v0.3.24: crossing a scalding passage always burns.
+        if obstacle in OBSTACLE_DAMAGE:
+            dmg = OBSTACLE_DAMAGE[obstacle]
+            self.player.update_hp(-dmg)
+            msg += f" You wade through, taking {dmg} damage."
+        return msg
 
     # --- doors & obstacles: the way is the thing (dungeon only) ---
     DIR_ALIASES = {"n": "North", "north": "North", "s": "South", "south": "South",

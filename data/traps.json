@@ -48,5 +48,71 @@
     "dc": 13,
     "lethality": "low",
     "location": "Floor"
+  },
+  "Spike Pit": {
+    "damage": 3,
+    "dc": 10,
+    "lethality": "low",
+    "location": "Floor"
+  },
+  "Alarm Bell": {
+    "damage": 0,
+    "effect": "alarm",
+    "dc": 10,
+    "lethality": "low",
+    "location": "Floor"
+  },
+  "Displacement Trap": {
+    "damage": 0,
+    "effect": "displace",
+    "dc": 10,
+    "lethality": "low",
+    "location": "Floor"
+  },
+  "Sleeping Gas Jet": {
+    "damage": 0,
+    "effect": "sleep",
+    "dc": 10,
+    "lethality": "medium",
+    "location": "Floor"
+  },
+  "Diseased": {
+    "damage": 1,
+    "effect": "disease",
+    "dc": 13,
+    "lethality": "medium",
+    "location": "Floor"
+  },
+  "Acid Splash": {
+    "damage": 2,
+    "effect": "acid",
+    "dc": 13,
+    "lethality": "medium",
+    "location": "Floor"
+  },
+  "Falling Block": {
+    "damage": 5,
+    "dc": 12,
+    "lethality": "medium",
+    "location": "Floor"
+  },
+  "Crossbow Bolt Shooter": {
+    "damage": 4,
+    "dc": 13,
+    "lethality": "medium",
+    "location": "Exit"
+  },
+  "Magic Fire Trap": {
+    "damage": 6,
+    "dc": 14,
+    "lethality": "high",
+    "location": "Floor"
+  },
+  "Exploding Chest": {
+    "damage": 8,
+    "effect": "explosive",
+    "dc": 13,
+    "lethality": "high",
+    "location": "Chest"
   }
 }
