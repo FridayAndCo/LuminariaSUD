@@ -143,8 +143,7 @@
   "description": "A shop smelling of sulfur and drying herbs. Rows of brown glass bottles line the walls, and a small cauldron simmers in the corner.",
   "exits": {
    "North": "1_-1_0",
-   "East": "2_-2_0",
-   "West": "0_-2_0"
+   "East": "2_-2_0"
   },
   "visual_tags": [
    "brown bottles",
@@ -359,9 +358,9 @@
   "type": "Town",
   "description": "A short close of two houses at the corner by the gates, named for the old copper lamp that still hangs over the gate. A bare garden runs to the back, staked for herbs that have not yet come in.",
   "exits": {
-   "North": "0_-1_0",
-   "East": "1_-2_0"
+   "North": "0_-1_0"
   },
+  "signpost": "A wooden signpost stands at the edge of the close, its arrow pointing north: 'To Luminaria City Gates'.",
   "visual_tags": [
    "copper lamp",
    "two houses",

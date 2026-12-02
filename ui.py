@@ -165,6 +165,8 @@ def show_room(engine, narration=None, exits_line=None):
         body += f"\n{ctx['sleep_hint']}"
     if ctx.get("shrine_slot"):
         body += "\nA shrine stands here - try 'meditate', or feed the coin slot ('confess')."
+    if ctx.get("signpost"):
+        body += f"\n{ctx['signpost']}"
     if exits_line:
         body += f"\nExits: {exits_line}"
     # ---- multiplayer: the co-located party (satellites) ----

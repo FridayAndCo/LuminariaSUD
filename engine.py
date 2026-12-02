@@ -1217,6 +1217,8 @@ def room_features(room):
         feats.append(f"a trap in the floor ({room.get('trap_type', 'a hidden trigger')})")
     if room.get("shrine") or room.get("type") == "Shrine":
         feats.append("a shrine/altar")
+    if room.get("signpost"):
+        feats.append("a signpost")
     return "; ".join(feats) if feats else "nothing of note"
 
 # --------------------------------------------------------------------------- #
@@ -1746,6 +1748,7 @@ class GameEngine:
             discovery_hint = DISCOVERY_DATA.get(room["discovery"], {}).get("verbs")
 
         shrine_slot = bool(room.get("shrine")) or (room.get("type") == "Shrine")
+        signpost = None if is_dark else room.get("signpost")
         return {
             "room_name": room.get("name", "Unknown Location"),
             "description": description,
@@ -1755,6 +1758,7 @@ class GameEngine:
             "discovery_hint": discovery_hint,
             "sleep_hint": sleep_hint,
             "shrine_slot": shrine_slot,
+            "signpost": signpost,
             "time_of_day": self.time_label(),
             "party": self._party_presence(),
             "lore_grounding": NARRATIVE_CONTEXT,
