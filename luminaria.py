@@ -118,6 +118,19 @@ SYSTEM_COMBAT_IMPROV = (
     "attempt fails, the monster gets a free blow. Do not add chain-of-thought."
 )
 
+SYSTEM_CHARM_SEDUCED = (
+    "You are the narrator of a dark-fantasy terminal RPG set in Luminaria. "
+    "A creature with a charm/seduction trait has OVERWHELMED the player's will "
+    "- the player has FAILED their CHA save and the encounter ends with the "
+    "player's death. Write a SHORT, creature-appropriate passage of charm, "
+    "seduction or allure (2-4 sentences), second person, present tense, that "
+    "is enticing and alluring but stays PG-13: the moment must FADE TO BLACK "
+    "before anything becomes explicit or heated - do NOT write sexual content, "
+    "and do NOT describe the player's death directly (the game handles that). "
+    "The creature is: CREATURE. Do not add chain-of-thought. Output only the "
+    "narration."
+)
+
 SYSTEM_CONV = (
     "You are roleplaying a single NPC in a dark-fantasy terminal RPG set in "
     "Luminaria, a city-dungeon where memories drift like fog. Stay strictly "
@@ -693,6 +706,11 @@ class Game:
                 "(any other words are offered as a parley attempt - spend insight "
                 "to talk, bribe or hide your way out)")
         while True:
+            # v0.3.26: an asleep player can't act - only 'flee' is recognised,
+            # any other input (including empty) becomes a passive turn.
+            asleep = self.eng._player_sleep_turns() > 0
+            if asleep:
+                ui.warn("You are asleep, swaying in the dark - the fight rages on without you.")
             try:
                 raw = ui.prompt("\n(c) > ").strip().lower()
             except (EOFError, KeyboardInterrupt):
@@ -702,7 +720,10 @@ class Game:
             verb = parts[0] if parts else ""
             cast_formula = None
             use_res = None
-            if verb in ("", "a", "attack"):
+            if asleep and verb not in ("f", "flee", "run"):
+                player_action = "none"
+                cast_formula = None
+            elif verb in ("", "a", "attack"):
                 player_action = "fight"
             elif verb in ("f", "flee", "run"):
                 opp = {"North": "South", "South": "North", "East": "West", "West": "East",
@@ -775,7 +796,9 @@ class Game:
             pos_after = self.eng.player.data["position"]
             pa = res.get("player_attack", {})
             if player_action == "fight":
-                if pa.get("hit"):
+                if pa.get("message"):
+                    ui.say(pa["message"])
+                elif pa.get("hit"):
                     ui.say(f"You strike the {monster} for {pa['damage']} damage! (roll {pa.get('roll')})")
                 else:
                     ui.say(f"You miss the {monster}. (roll {pa.get('roll')})")
@@ -791,7 +814,9 @@ class Game:
             for sr in res.get("satellite_attacks", []):
                 if sr.get("passed"):
                     continue
-                if sr.get("hit"):
+                if sr.get("message"):
+                    ui.say(sr["message"])
+                elif sr.get("hit"):
                     ui.say(f"{sr['slot']} strikes the {monster} for {sr['damage']} damage! (roll {sr.get('roll')})")
                 else:
                     ui.say(f"{sr['slot']} misses the {monster}. (roll {sr.get('roll')})")
@@ -813,6 +838,8 @@ class Game:
             for slot in newly_down:
                 ui.bad(f"{slot} has gone down - raise them at the Temple of Radiance (\u2018revive {slot}\u2019).")
             if res.get("player_dead") or pos_after != pos_before:
+                if getattr(self.eng, "last_charm_death", False):
+                    self._charm_seduction_prose(monster)
                 ui.bad("You have perished - the High Priestess drags your soul back to the Temple of Radiance.")
                 self._respawn()
                 ui.show_room(self.eng, exits_line=self._exits_line())
@@ -834,6 +861,26 @@ class Game:
                 m_max = m_data.get("hp", 10)
                 ui.warn(f"\nAnother turns on you: {monster} (HP {m_hp}/{m_max})")
                 continue
+
+    def _charm_seduction_prose(self, monster):
+        """v0.3.26: single-player charm death - the LLM narrates a PG-13,
+        fade-to-black seduction/charm passage for the creature. Falls back to
+        a generic line when the LLM is unavailable."""
+        if not self.llm_ready:
+            ui.narration(f"The {monster}'s allure takes hold and the light "
+                         "dims around you...")
+            return
+        user = (f"CREATURE: {monster}\n"
+                f"The player has failed their CHA save. Write the creature-"
+                f"appropriate charm/seduction passage (PG-13, fade to black).")
+        text, err = self.llm.narrate(SYSTEM_CHARM_SEDUCED, user,
+                                     max_tokens=self.cfg.get("charm_max_tokens", 160))
+        if text:
+            ui.narration(text)
+            self.last_narration = text
+        else:
+            ui.narration(f"The {monster}'s allure takes hold and the light "
+                         "dims around you...")
 
     def _parley(self, monster, m_hp, m_max, raw):
         """Mid-fight roleplay: spend 1 insight to talk, bargain, bribe or hide

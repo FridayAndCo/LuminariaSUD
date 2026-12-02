@@ -1403,6 +1403,7 @@ class GameEngine:
         self.death_message = None
         self.pending_food_msgs = []
         self.last_parley_verdict = None
+        self.last_charm_death = False  # v0.3.26: distinct charm death flag
         # ---- multiplayer party: the Caller (self.player) + satellites ----
         # Satellites are co-located at the Caller's position (C1): they carry
         # their own HP/gold/gear but NO position. In single mode the list is
@@ -2686,12 +2687,28 @@ class GameEngine:
                 "message": f"The poison courses through {who}. (-1 HP, {duration} round(s) left)"}
 
     def apply_monster_special(self, monster_name):
+        """Resolve a monster's 'special' action. Iterates the creature's
+        special traits and returns the first one that applies a mechanical
+        effect (poison, disease, petrify, steal_food, fireball, charm,
+        sleep). v0.3.26 adds the previously-unresolved fireball/charm/sleep
+        specials and fixes the poison special (it now rolls a real CON save)."""
         monster_id = self._find_monster(monster_name)
         monster = self.world.generator.bestiary.get(monster_id, {})
         specials = monster.get("special", [])
         for trait in specials:
             if trait == "poison":
-                return "You feel a burning toxin entering your veins! (Poisoned)"
+                save = self._roll_poison_save(dc=monster.get("poison_dc", 10))
+                if save["success"]:
+                    return ("You feel a burning toxin enter your veins, but you "
+                            "pass your CON save (d20 %d vs DC %d) and shake it off."
+                            % (save["roll"], save["dc"]))
+                if save["applied"] and not save["already_poisoned"]:
+                    return ("Venom floods your veins! You fail your CON save "
+                            "(d20 %d vs DC %d) and are POISONED."
+                            % (save["roll"], save["dc"]))
+                return ("Fresh venom wracks you - you fail your CON save "
+                        "(d20 %d vs DC %d) and the poison lingers."
+                        % (save["roll"], save["dc"]))
             if trait == "disease":
                 self.player.data["max_hp"] = 4
                 self.player.update_hp(-self.player.data["hp"] + 4)
@@ -2705,7 +2722,129 @@ class GameEngine:
             if trait == "steal_food":
                 self.player.update_satiety(-(self.player.data["satiety"] // 2))
                 return "The Gremlin nimbly steals half your rations!"
+            if trait.startswith("fireball_"):
+                return self._special_fireball(trait, monster, monster_name)
+            if trait.startswith("charm_"):
+                return self._special_charm(trait, monster, monster_name)
+            if trait.startswith("sleep_"):
+                return self._special_sleep(trait, monster_name)
         return None
+
+    def _special_fireball(self, trait, monster, monster_name):
+        """fireball_Nd6_M: the creature hurls a fireball. Deal Nd6+M damage;
+        the player makes a DEX save to halve it (D&D-style save for half)."""
+        m = re.match(r"fireball_(\d+)d6_(\d+)", trait)
+        if not m:
+            return "The %s bellows menacingly!" % monster_name
+        dice, mod = int(m.group(1)), int(m.group(2))
+        raw = sum(random.randint(1, 6) for _ in range(dice)) + mod
+        bonus = self.get_stat_bonus("DEX")
+        roll = self.roll_dice(20, bonus)
+        if roll >= 15:
+            damage = max(1, raw // 2)
+            save_txt = ("You leap aside and pass your DEX save (d20 %d vs DC 15) - "
+                        "the fireball sears you for %d." % (roll, damage))
+        else:
+            damage = raw
+            save_txt = ("You fail your DEX save (d20 %d vs DC 15) - the fireball "
+                        "engulfs you for %d!" % (roll, damage))
+        self.player.update_hp(-damage)
+        return save_txt
+
+    def _special_charm(self, trait, monster, monster_name):
+        """charm_N: the creature charms a party member. MULTI: the lowest-HP
+        member can't attack THIS monster for N rounds. SINGLE: the player makes
+        a CHA save (DC 12) to resist; on failure the creature's allure takes
+        hold and the encounter ends (the driver narrates the fade-to-black)."""
+        m = re.match(r"charm_(\d+)", trait)
+        if not m:
+            return "The %s bellows menacingly!" % monster_name
+        duration = int(m.group(1))
+        if MODE == "multi":
+            target = self._pick_monster_target()
+            self._set_player_charm(target, monster_name, duration)
+            who = "you" if target is self.player else target.slot
+            return ("The %s's eyes lock on %s - a warm, irresistible pull takes "
+                    "hold. %s can't bring themselves to strike it for %d round(s)."
+                    % (monster_name, who, who.title(), duration))
+        # single player
+        bonus = self.get_stat_bonus("CHA")
+        roll = self.roll_dice(20, bonus)
+        if roll >= 12:
+            return ("The %s's gaze sweeps over you, but you pass your CHA save "
+                    "(d20 %d vs DC 12) and wrench your mind free."
+                    % (monster_name, roll))
+        # The creature's allure is fatal - flag the distinct charm death for
+        # the driver (which narrates the PG-13 fade-to-black seduction).
+        self.player.update_hp(-self.player.data["hp"])
+        self.last_charm_death = True
+        return ("The %s's allure wraps around you - you fail your CHA save "
+                "(d20 %d vs DC 12). The world softens and the light dims..."
+                % (monster_name, roll))
+
+    def _special_sleep(self, trait, monster_name):
+        """sleep_N: the creature lulls the player to sleep. WIS save DC 15;
+        on failure the player is unconscious for N combat rounds."""
+        m = re.match(r"sleep_(\d+)", trait)
+        if not m:
+            return "The %s bellows menacingly!" % monster_name
+        duration = int(m.group(1))
+        bonus = self.get_stat_bonus("WIS")
+        roll = self.roll_dice(20, bonus)
+        if roll >= 15:
+            return ("A drowsy mist drifts from the %s, but you pass your WIS save "
+                    "(d20 %d vs DC 15) and stay alert." % (monster_name, roll))
+        self._set_player_sleep(duration)
+        return ("The %s's soporific mist curls around you - you fail your WIS save "
+                "(d20 %d vs DC 15) and sink into an irresistible sleep for %d round(s)."
+                % (monster_name, roll, duration))
+
+    # ---- player-control state (sleep / charm) - v0.3.26 ----
+    def _player_sleep_turns(self, player=None):
+        p = player if player is not None else self.player
+        return int(p.data.get("sleep_turns", 0) or 0)
+
+    def _set_player_sleep(self, duration, player=None):
+        p = player if player is not None else self.player
+        p.data["sleep_turns"] = int(duration)
+        p.save()
+
+    def _tick_player_sleep(self, player=None):
+        """Decrement the player's sleep at the start of each combat turn."""
+        p = player if player is not None else self.player
+        t = int(p.data.get("sleep_turns", 0) or 0)
+        if t <= 0:
+            return 0
+        p.data["sleep_turns"] = t - 1
+        p.save()
+        return t - 1
+
+    def _player_charmed_by(self, monster_name, player=None):
+        p = player if player is not None else self.player
+        for m, t in (p.data.get("charmed") or {}).items():
+            if t > 0 and m == monster_name:
+                return True
+        return False
+
+    def _set_player_charm(self, target, monster_name, duration):
+        d = target.data.setdefault("charmed", {})
+        d[monster_name] = int(duration)
+        target.save()
+
+    def _tick_player_charm(self, player=None):
+        """Decrement all of the player's charm durations at the start of each
+        combat turn; drop expired entries."""
+        p = player if player is not None else self.player
+        d = p.data.get("charmed")
+        if not d:
+            return
+        for m in list(d.keys()):
+            d[m] = int(d[m]) - 1
+            if d[m] <= 0:
+                d.pop(m, None)
+        if not d:
+            p.data.pop("charmed", None)
+        p.save()
 
     def mix_reagents(self, formula):
         if isinstance(formula, str):
@@ -3862,18 +4001,43 @@ class GameEngine:
                                    self.player.data["position"]["y"],
                                    self.player.data["position"]["z"])
         is_dark = (not self.room_is_lit(room)) and not self.player.is_lit()
+        self.last_charm_death = False  # v0.3.26: reset each combat turn
         attack_penalty = -4 if is_dark else 0
         monster_id = self._find_monster(monster_name)
         bestiary = self.world.generator.bestiary
         if not monster_id:
             return {"error": "Monster not found."}
+        # v0.3.26: flying / invisible monsters are hard to hit.
+        m_specials = bestiary[monster_id].get("special", [])
+        if "flying" in m_specials and not self._buff_active("Fly", "Levitate"):
+            attack_penalty -= 2
+        if "invisible" in m_specials:
+            attack_penalty -= 4
         ckey = f"{room_id}|{monster_name}"
         if ckey not in self.combat_state:
             self.combat_state[ckey] = bestiary[monster_id].get("hp", 10)
         m_hp = self.combat_state[ckey]
+        # v0.3.26: regenerate heals the monster a flat 5 HP at the start of
+        # its turn while it is alive.
+        if "regenerate" in m_specials and m_hp > 0:
+            self.combat_state[ckey] = min(bestiary[monster_id].get("hp", 10),
+                                          m_hp + 5)
+            m_hp = self.combat_state[ckey]
         p_hp = self.player.data["hp"]
         ctrl = self.monster_control.get(ckey, {})
         dmg_mult = self._encounter_damage_multiplier(room_id, monster_name)
+        # v0.3.26: player-control state (sleep / charm) - capture each party
+        # member's CURRENT value for this turn's gate, then tick it down for
+        # the next turn (so a freshly-applied effect still gates this turn).
+        p_sleep_now = self._player_sleep_turns()
+        p_charmed_now = self._player_charmed_by(monster_name)
+        self._tick_player_sleep()
+        self._tick_player_charm()
+        sat_sleep_now = {s.slot: self._player_sleep_turns(s) for s in self.satellites}
+        sat_charmed_now = {s.slot: self._player_charmed_by(monster_name, s) for s in self.satellites}
+        for s in self.satellites:
+            self._tick_player_sleep(s)
+            self._tick_player_charm(s)
         p_res = {"hit": False, "damage": 0, "message": ""}
         # Wall of Fire damage-over-time: burns the target each combat round
         wof = self._get_buff("Wall of Fire")
@@ -3888,11 +4052,16 @@ class GameEngine:
                 self.player.data["buffs"] = [b for b in self.player.data["buffs"] if b.get("name") != "Wall of Fire"]
                 self.player.save()
         if player_action == "fight":
-            p_res = self.resolve_attack(player_weapon, bestiary[monster_id]["ac"], penalty=attack_penalty)
-            if p_res["hit"]:
-                dealt = p_res["damage"] * dmg_mult
-                self.combat_state[ckey] -= dealt
-                p_res["damage"] = dealt
+            if p_sleep_now > 0:
+                p_res["message"] = "You are asleep and cannot act."
+            elif p_charmed_now:
+                p_res["message"] = "You are charmed and cannot attack the %s." % monster_name
+            else:
+                p_res = self.resolve_attack(player_weapon, bestiary[monster_id]["ac"], penalty=attack_penalty)
+                if p_res["hit"]:
+                    dealt = p_res["damage"] * dmg_mult
+                    self.combat_state[ckey] -= dealt
+                    p_res["damage"] = dealt
         elif player_action == "mix" and formula:
             spell_res = self.mix_reagents(formula)
             p_res["message"] = spell_res.get("message", "The mixture fizzles.")
@@ -3904,15 +4073,23 @@ class GameEngine:
         for sat in self.satellites:
             act = sat_actions.get(sat.slot, "pass")
             if act == "fight" and not sat.is_down():
-                s_res = self.resolve_attack(
-                    sat.data["equipped"].get("weapon"), bestiary[monster_id]["ac"],
-                    penalty=attack_penalty, player=sat)
-                if s_res["hit"]:
-                    dealt = s_res["damage"] * dmg_mult
-                    self.combat_state[ckey] -= dealt
-                    s_res["damage"] = dealt
+                if sat_sleep_now.get(sat.slot, 0) > 0:
+                    s_res = {"hit": False, "damage": 0, "roll": None,
+                             "message": "%s is asleep and cannot act." % sat.slot}
+                elif sat_charmed_now.get(sat.slot, False):
+                    s_res = {"hit": False, "damage": 0, "roll": None,
+                             "message": "%s is charmed and cannot attack the %s." % (sat.slot, monster_name)}
+                else:
+                    s_res = self.resolve_attack(
+                        sat.data["equipped"].get("weapon"), bestiary[monster_id]["ac"],
+                        penalty=attack_penalty, player=sat)
+                    if s_res["hit"]:
+                        dealt = s_res["damage"] * dmg_mult
+                        self.combat_state[ckey] -= dealt
+                        s_res["damage"] = dealt
                 sat_results.append({"slot": sat.slot, "hit": s_res["hit"],
-                                    "damage": s_res["damage"], "roll": s_res.get("roll")})
+                                    "damage": s_res["damage"], "roll": s_res.get("roll"),
+                                    "message": s_res.get("message", "")})
             else:
                 sat_results.append({"slot": sat.slot, "hit": False, "damage": 0, "passed": True})
         poison_tick = self._tick_poison()
@@ -3945,6 +4122,10 @@ class GameEngine:
         elif monster_action == "special":
             special_msg = self.apply_monster_special(monster_name)
             m_res["message"] = special_msg or "The monster bellows menacingly!"
+            # v0.3.26: a single-player charm kill is a distinct death (the
+            # driver narrates the fade-to-black seduction prose).
+            if self.player.data["hp"] <= 0 and "charm" in m_specials:
+                self.last_charm_death = True
         elif monster_action == "flee":
             m_res["message"] = "The monster turns and flees into the darkness!"
             self._clear_room_monster(room_id, monster_name)
@@ -3980,7 +4161,8 @@ class GameEngine:
                 "satellite_attacks": sat_results, "sat_down": sat_down,
                 "monster_hp": self.combat_state.get(ckey, 0), "monster_dead": monster_dead,
                 "player_dead": player_dead, "virtue_msg": virtue_msg,
-                "drop_lines": drop_lines, "control_msgs": control_msgs}
+                "drop_lines": drop_lines, "control_msgs": control_msgs,
+                "charm": (m_res.get("charm") if isinstance(m_res, dict) else None)}
 
     # --- tools that lived on RpgModule, now engine methods ---
     def resolve_parley(self, monster_name, approach="negotiate", value=0):
