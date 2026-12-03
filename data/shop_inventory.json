@@ -25,7 +25,8 @@
   "readables": "readables"
  },
  "The Mortar & Pestle": {
-  "potions": "potions"
+  "potions": "potions",
+  "reagents": "reagents"
  },
  "The Bowyer's Loft": {
   "weapons": "ranged_weapons",

@@ -63,6 +63,10 @@
   "Stellar-Ichor": {
    "price": 2500,
    "rarity": "Exotic"
+  },
+  "Medical Herbs": {
+   "price": 2,
+   "rarity": "Common"
   }
  },
  "weapons": {
@@ -165,6 +169,27 @@
    "die": 6,
    "mod": 0,
    "price": 5,
+   "slots": 1,
+   "hands": 1
+  },
+  "Decorative Sword": {
+   "die": 6,
+   "mod": -5,
+   "price": 3,
+   "slots": 1,
+   "hands": 1
+  },
+  "Pick-Axe": {
+   "die": 6,
+   "mod": -5,
+   "price": 5,
+   "slots": 1,
+   "hands": 1
+  },
+  "Cast Iron Pan": {
+   "die": 6,
+   "mod": -5,
+   "price": 2,
    "slots": 1,
    "hands": 1
   }
@@ -275,6 +300,25 @@
    "price": 75,
    "slots": 1,
    "type": "shield"
+  },
+  "Decorative Shield": {
+   "ac": 0,
+   "price": 5,
+   "slots": 1,
+   "type": "shield"
+  },
+  "Fine Clothes": {
+   "ac": 0,
+   "price": 8,
+   "cha": 1,
+   "slots": 1,
+   "type": "body"
+  },
+  "Old Clothes": {
+   "ac": 0,
+   "price": 1,
+   "slots": 1,
+   "type": "body"
   }
  },
  "general": {
@@ -337,6 +381,37 @@
   },
   "Torches (6)": {
    "price": 1
+  },
+  "Bagpipes": {
+   "price": 15
+  },
+  "Pipe Flute": {
+   "price": 5
+  },
+  "Drum": {
+   "price": 8
+  },
+  "Silver Candelabra": {
+   "price": 5,
+   "trade_anywhere": true
+  },
+  "White Paint": {
+   "price": 3
+  },
+  "Bucket": {
+   "price": 2
+  },
+  "Brass Pot": {
+   "price": 4
+  },
+  "Wooden Spoon": {
+   "price": 1
+  },
+  "Needle and Thread": {
+   "price": 2
+  },
+  "Torn Fabric": {
+   "price": 1
   }
  },
  "keys": {
@@ -377,6 +452,12 @@
    "tradeable": false
   },
   "Bottle (Glass)": {
+   "price": 1
+  },
+  "Exotic Spices": {
+   "price": 10
+  },
+  "Salt": {
    "price": 1
   }
  },

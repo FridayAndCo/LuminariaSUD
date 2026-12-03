@@ -308,6 +308,17 @@ def load_ledger():
 load_ledger()
 
 
+# Musical instruments: the noise is the point. Playing one in the dungeon is a
+# 1-in-6 ambush draw (a predator comes for the sound). The LLM restyles the
+# moment as whatever absurd situation the player is in - the engine only
+# decides whether the noise summons something.
+INSTRUMENTS = {
+    "Bagpipes": "you break out the bagpipes and work the chanter",
+    "Pipe Flute": "you lift the pipe flute to your lips and play",
+    "Drum": "you crack your wrists and start the drum",
+}
+
+
 # --------------------------------------------------------------------------- #
 # Loose item-name resolution
 # --------------------------------------------------------------------------- #
@@ -741,7 +752,8 @@ class DungeonGenerator:
         cap = value_caps.get(depth, 3000)
         if high_value:
             cap *= 2
-        valid_categories = [REAGENT_DATA, WEAPON_DATA, ARMOR_DATA, GENERAL_DATA, KEY_DATA, POUCH_DATA]
+        valid_categories = [REAGENT_DATA, WEAPON_DATA, ARMOR_DATA, GENERAL_DATA,
+                            KEY_DATA, POUCH_DATA, PROVISIONS_DATA]
         eligible_items = []
         for cat in valid_categories:
             for item, info in cat.items():
@@ -2261,6 +2273,14 @@ class GameEngine:
             detailed_inventory[category_label] = category_list
         return detailed_inventory
 
+    def _item_ledger_info(self, item_name, ledger=None):
+        """The ledger entry for an item, whatever category it lives in."""
+        ledger = ledger if ledger is not None else getattr(self.world, "ledger", {})
+        for category in ledger.values():
+            if item_name in category:
+                return category[item_name]
+        return None
+
     def _get_current_shop(self):
         pos = self.player.data["position"]
         room_id = f"{pos['x']}_{pos['y']}_{pos['z']}"
@@ -2341,10 +2361,14 @@ class GameEngine:
         worn = {normalize_item_name(v) for v in p.data["equipped"].values() if v}
         if normalize_item_name(item_name) in worn:
             return {"success": False, "message": f"You have {item_name} equipped. Unequip it first."}
-        if price is None or shop_category is None:
+        # A trade_anywhere item (the Silver Candelabra) sells at ANY open
+        # merchant, even one that doesn't list its category.
+        _ledger_info = (ledger.get(shop_category, {}).get(item_name)
+                        if shop_category else self._item_ledger_info(item_name, ledger))
+        _anywhere = isinstance(_ledger_info, dict) and _ledger_info.get("trade_anywhere", False)
+        if price is None or (shop_category is None and not _anywhere):
             return {"success": False, "message": f"{shop_name} doesn't deal in {item_name}."}
-        ledger_info = ledger.get(shop_category, {}).get(item_name)
-        if isinstance(ledger_info, dict) and ledger_info.get("tradeable", True) is False:
+        if isinstance(_ledger_info, dict) and _ledger_info.get("tradeable", True) is False:
             return {"success": False, "message": f"{shop_name} won't take {item_name} off your hands."}
         qty = min(qty, owned)
         cha_mod = self.get_stat_bonus("CHA", p)
@@ -2358,7 +2382,24 @@ class GameEngine:
 
     def get_stat_bonus(self, stat_name, player=None):
         p = player if player is not None else self.player
-        return p.data["stats"].get(stat_name, 10) - 10
+        return (p.data["stats"].get(stat_name, 10) - 10
+                + self._equipment_stat_bonus(stat_name, p))
+
+    def _equipment_stat_bonus(self, stat_name, player):
+        """Stat modifiers granted by what is EQUIPPED (e.g. Fine Clothes: CHA+1).
+
+        Deliberately NOT shown on the HUD (which reads the raw stats): the
+        player discovers the bonus by the way a CHA check lands, not by a label.
+        """
+        p = player if player is not None else self.player
+        total = 0
+        for slot in ("armor", "shield", "weapon"):
+            name = p.data["equipped"].get(slot)
+            if not name:
+                continue
+            info = ARMOR_DATA.get(name) or WEAPON_DATA.get(name) or {}
+            total += int(info.get(stat_name.lower(), 0))
+        return total
 
     def _find_monster(self, monster_name):
         bestiary = self.world.generator.bestiary
@@ -2971,6 +3012,8 @@ class GameEngine:
                              "flavor": "You eat it anyway. It was a bold choice. (+10 Satiety)"},
             "Monster Meat": {"spell": None, "effect": self._eat_raw_meat,
                              "flavor": "You eat the meat raw, because you are hungry enough to."},
+            "Medical Herbs": {"spell": None, "effect": lambda: self.player.update_hp(1),
+                              "flavor": "You chew the bitter herbs and bind them to the worst of it. A slow, honest warmth knits the flesh a little tighter. (+1 HP)"},
         }
         # Readables (pages/scraps/books) are read, not used - nothing is consumed.
         if item_name in READABLE_DATA:
@@ -2996,6 +3039,36 @@ class GameEngine:
             response["message"] += (f" Your health returns fully to "
                                     f"{p['hp']}/{p['max_hp']}.")
         return response
+
+    def play_instrument(self, instrument):
+        """Play a carried instrument (bagpipes / pipe flute / drum).
+
+        The noise is the whole point: in the dungeon it is a 1-in-6 ambush
+        draw - a predator comes for the sound. The LLM restyles the moment as
+        whatever absurd situation the player is in; the engine only decides
+        whether the noise summons something. No item is consumed.
+        """
+        inv = self.player.data["inventory"]
+        match, ambiguous = resolve_item_name(
+            instrument, [k for k, q in inv.items() if q > 0])
+        if ambiguous:
+            return {"success": False,
+                    "message": "Which one - " + " or ".join(ambiguous) + "?"}
+        if not match or match not in INSTRUMENTS:
+            return {"success": False,
+                    "message": "You have nothing to play that way."}
+        pos = self.player.data["position"]
+        z = pos["z"]
+        rid = f"{pos['x']}_{pos['y']}_{z}"
+        ambushed = None
+        if z < 0 and self.roll_dice(6) == 1:
+            ambushed = self._ambush(z, rid)
+        text = (f"You {INSTRUMENTS[match]} here, in the middle of all this. "
+                f"The sound carries.")
+        if ambushed:
+            text += f" The noise draws a {ambushed}!"
+        return {"success": True, "instrument": match, "text": text,
+                "ambush": bool(ambushed), "monster": ambushed}
 
     def read_item(self, item_name):
         """Read a carried readable (page/scrap/book). Not consumed.

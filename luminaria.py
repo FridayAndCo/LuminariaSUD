@@ -62,6 +62,21 @@ SYSTEM_NARRATOR = (
     "items, or movement. Do not add chain-of-thought. Output only the narration."
 )
 
+SYSTEM_INSTRUMENT = (
+    "You are the narrator of a dark-fantasy terminal RPG set in Luminaria, a "
+    "city-dungeon where memories drift like fog. The player has just broken "
+    "out a MUSICAL INSTRUMENT in the middle of whatever is happening - the "
+    "situation is deliberately absurd and you should lean into the absurdity "
+    "(the bagpipes in the tomb, the drum in the empty crypt, the flute to "
+    "lull a monster that is very much not lulling). Restyle the moment as "
+    "vivid, wry but CONCISE prose (1-3 sentences), second person, present "
+    "tense. The SCENE line is a mood hint; trust the PRESENT and CONTENTS "
+    "lines as the authoritative facts about what is really here. Do NOT "
+    "invent new mechanical facts, damage, items, or movement. If the ENGINE "
+    "OUTCOME says the noise drew a creature, mention it plainly. Do not add "
+    "chain-of-thought. Output only the narration."
+)
+
 SYSTEM_IMPROV = (
     "You are the rules-lawyer game master of Luminaria, a dark-fantasy "
     "dungeon-crawl. The player is facing a strange/puzzle situation. You may "
@@ -270,6 +285,27 @@ class Game:
                 f"CONTENTS: {ctx.get('room_contents', 'nothing of note')}\n"
                 f"ENGINE OUTCOME: {event_text}")
         text, err = self.llm.narrate(SYSTEM_NARRATOR, user)
+        if err or not text:
+            return event_text
+        self.last_narration = text
+        return text
+
+    def narrate_instrument(self, event_text):
+        """Restyle a musical moment as the absurd situation it is.
+
+        The engine has already decided whether the noise drew a creature; this
+        only styles the prose. Falls back to the raw text when narration is off
+        or the LLM is unreachable.
+        """
+        if not self.narrate_on or not self.llm_ready or not event_text:
+            return event_text
+        ctx = self.eng.get_scene_context()
+        user = (f"LOCATION: {ctx['room_name']}\n"
+                f"SCENE: {ctx['description'][:300]}\n"
+                f"PRESENT: {ctx['npc_presence']}\n"
+                f"CONTENTS: {ctx.get('room_contents', 'nothing of note')}\n"
+                f"ENGINE OUTCOME: {event_text}")
+        text, err = self.llm.narrate(SYSTEM_INSTRUMENT, user)
         if err or not text:
             return event_text
         self.last_narration = text
@@ -1394,6 +1430,21 @@ class Game:
             ui.say(res.get("message", str(res)))
         else:
             ui.say(str(res))
+        # An instrument is played, not used - nudge the player to the real verb.
+        if res.get("success") is False and (item or "").strip() in E.INSTRUMENTS:
+            ui.warn("You don't use it - you play it. (play bagpipes)")
+
+    def cmd_play(self, item):
+        res = self.eng.play_instrument(item or "")
+        if not res.get("success"):
+            ui.warn(res.get("message", str(res)))
+            return
+        ui.say(self.narrate_instrument(res["text"]))
+        if res.get("ambush"):
+            self._combat(res["monster"])
+            self.cmd_look()
+        else:
+            self.cmd_look()
 
     def cmd_read(self, item):
         res = self.eng.read_item(item or "")
@@ -2053,6 +2104,8 @@ class Game:
             self.cmd_lock(arg)
         elif verb in ("use", "eat", "consume"):
             self.cmd_use(arg or "")
+        elif verb in ("play",):
+            self.cmd_play(arg or "")
         elif verb in ("read", "study", "peruse"):
             self.cmd_read(arg or "")
         elif verb in ("cast", "mix", "m"):
