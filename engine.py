@@ -5706,12 +5706,12 @@ class GameEngine:
         door = doors.get(direction)
         if door is None:
             ob = room.get("obstacles", {}).get(direction)
-            if ob:
-                _name = ob.get('name', 'obstacle')
+            _name = ob.get('name', 'obstacle') if ob else 'obstacle'
             _verb = "jump" if _name in self.GAP_OBSTACLES else (
                 "bash" if _name in self.BASH_OBSTACLES else "improvise")
-            return (f"The {_name} bars the way to the {direction} - "
-                    f"no hinge, no handle. Try '{_verb} {direction.lower()}' (or improvise).")
+            if ob:
+                return (f"The {_name} bars the way to the {direction} - "
+                        f"no hinge, no handle. Try '{_verb} {direction.lower()}' (or improvise).")
             return f"No door to the {direction}."
         pair = self._edge_rooms(rid, direction)
         if pair is None:

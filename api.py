@@ -246,7 +246,7 @@ class ClaimReq(BaseModel):
 
 
 # ---- app ----
-app = FastAPI(title="LuminariaSUD API", version="0.3.17")
+app = FastAPI(title="LuminariaSUD API", version="0.3.28")
 
 
 @app.exception_handler(Exception)

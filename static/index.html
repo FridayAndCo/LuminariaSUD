@@ -10,9 +10,9 @@
   *{box-sizing:border-box}
   html,body{height:100%}
   body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Iowan Old Style",Georgia,serif}
-  .wrap{display:grid;grid-template-columns:360px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto;
-        gap:12px;padding:12px;max-width:1200px;margin:0 auto;height:100vh}
-  header{grid-area:1/1/2/3;display:flex;align-items:baseline;gap:12px}
+  .wrap{display:grid;grid-template-columns:340px minmax(0,1fr) 232px;grid-template-rows:auto minmax(0,1fr) auto auto;
+        gap:12px;padding:12px;max-width:1300px;margin:0 auto;height:100vh}
+  header{grid-area:1/1/2/4;display:flex;align-items:baseline;gap:12px}
   header h1{font-size:20px;margin:0;color:var(--accent);letter-spacing:.06em}
   header .sub{color:var(--dim);font-size:13px}
   #busydot{display:none;width:9px;height:9px;border-radius:50%;background:var(--accent);align-self:center;
@@ -27,6 +27,7 @@
   #room{background:var(--room)}
   #room h2,#hud h2,#inv h2,#party h2{margin:0 0 6px;font-size:14px;color:var(--accent);letter-spacing:.05em}
   #log{grid-area:2/2/3/3;min-height:0}
+  #actions{grid-area:2/3/3/4;min-height:0}
   .line{margin:2px 0;white-space:pre-wrap}
   .say{color:var(--ink)} .warn{color:#d9b45b} .bad{color:#e07a6a}
   .narration{color:#cdb9f5;font-style:italic;border-left:3px solid #7a5cc7;padding-left:10px;margin:8px 0;background:rgba(122,92,199,.07)}
@@ -74,15 +75,35 @@
   .exit.obstacle{border-color:#5a3a3a;background:#241214;color:#e07a6a}
   .exit.stairs{border-color:#2e4358;background:#12202b;color:#8fb8d9}
   body.busy .exit{opacity:.45;pointer-events:none}
+  /* --- ACTIONS panel: the unified control surface (v0.3.28) --- */
+  #actions h2{margin:0 0 6px;font-size:14px;color:var(--accent);letter-spacing:.05em}
+  #actions .compass{margin-top:0}
+  #actions .exit{height:40px;font-size:14px}
+  .actcluster{margin:9px 0}
+  .actcluster .clabel{font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.09em;margin-bottom:4px}
+  .actrow{display:flex;flex-wrap:wrap;gap:4px}
+  .abtn{background:#20283a;border:1px solid var(--border);border-radius:6px;color:#6f7891;
+        font-size:11.5px;padding:3px 8px;cursor:pointer;flex:none;opacity:.5;transition:opacity .15s}
+  .abtn.lit{background:#232c1f;border-color:#35452c;color:#bcd6a0;opacity:1}
+  .abtn.lit:hover{border-color:var(--accent);background:#2c3a24}
+  body.busy .abtn{opacity:.35;pointer-events:none}
+  .abtn.verb{border-color:#5a3a3a;background:#241214;color:#e07a6a;opacity:.5}
+  .abtn.verb.lit{opacity:1}
+  .abtn.verb.lit:hover{border-color:var(--accent)}
+  .abtn.attack.lit{border-color:#7a3a2a;color:#e08a6a;animation:attackpulse 1.5s ease-in-out infinite}
+  @keyframes attackpulse{50%{box-shadow:0 0 8px 2px rgba(224,122,106,.45)}}
+  .abtn.sleep.inn.lit{border-color:#5a4a2a;color:#d9b45b}
+  .abtn.narrate.on{border-color:#7a5cc7;color:#cdb9f5}
+  .abtn.narrate.off{border-color:#3a3a4a;color:#8a8a9a}
   .hotspots{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px}
   .hot{background:#232c1f;border:1px solid #35452c;border-radius:6px;padding:2px 8px;font-size:12px;color:#bcd6a0}
   button.hot{font:inherit;font-size:12px;font-weight:400;cursor:pointer;color:#bcd6a0}
   button.hot:hover{border-color:var(--accent);background:#2c3a24}
   body.busy button.hot{opacity:.45;pointer-events:none}
-  #promptbar{grid-area:3/1/4/3;display:none;gap:8px;align-items:center}
+  #promptbar{grid-area:3/1/4/4;display:none;gap:8px;align-items:center}
   #promptbar label{color:var(--accent);white-space:pre-wrap}
   #promptbar input{flex:1;background:#0f131c;border:1px solid var(--accent);border-radius:8px;color:var(--ink);padding:10px 12px;font:inherit}
-  .controls{grid-area:4/1/5/3;display:flex;gap:8px}
+  .controls{grid-area:4/1/5/4;display:flex;gap:8px}
   input#cmd{flex:1;background:#0f131c;border:1px solid var(--border);border-radius:8px;color:var(--ink);padding:10px 12px;font:inherit}
   button{background:var(--accent);color:#1a1408;border:0;border-radius:8px;padding:0 16px;font:inherit;font-weight:600;cursor:pointer}
   /* --- multiplayer: party roster panel --- */
@@ -111,7 +132,7 @@
   .launchbox .row button.sel{background:var(--accent);color:#1a1408}
   .launchbox .err{color:#e07a6a;font-size:12.5px;min-height:16px;margin-top:10px}
   /* --- multiplayer: satellite control panel --- */
-  #satpanel{grid-area:4/1/5/3;display:none;gap:10px;align-items:center;flex-wrap:wrap}
+  #satpanel{grid-area:4/1/5/4;display:none;gap:10px;align-items:center;flex-wrap:wrap}
   body.satellite #satpanel{display:flex}
   body.satellite .controls{display:none}
   body.satellite #room{display:none}
@@ -127,17 +148,18 @@
   #satpanel button.buy{background:#2c3a24;color:#bcd6a0;border:1px solid #35452c}
   #satpanel button.sell{background:#20283a;color:var(--ink);border:1px solid var(--border)}
   @media (max-width:820px){
-    .wrap{grid-template-columns:1fr;grid-template-rows:auto auto minmax(0,1fr) auto auto;height:auto;min-height:100vh}
+    .wrap{grid-template-columns:1fr;grid-template-rows:auto auto minmax(0,1fr) auto auto auto;height:auto;min-height:100vh}
     #left{grid-area:auto;flex-direction:column}
     #room{max-height:42vh;flex:none}
     #hud{max-height:20vh;flex:none}
+    #actions{grid-area:auto;max-height:60vh}
     #log{grid-area:auto;min-height:45vh}
   }
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header><h1>LUMINARIA</h1><span class="sub">the city that forgets itself</span><span id="busydot" title="the game is working"></span><span id="clock" class="sub" style="margin-left:auto"></span><span id="modebadge" class="sub"></span><span class="sub">v0.3.21</span></header>
+  <header><h1>LUMINARIA</h1><span class="sub">the city that forgets itself</span><span id="busydot" title="the game is working"></span><span id="clock" class="sub" style="margin-left:auto"></span><span id="modebadge" class="sub"></span><span class="sub">v0.3.28</span></header>
   <div id="left">
     <div id="room" class="panel"><h2>Room</h2><div id="roombody"></div></div>
     <div id="inv" class="panel"><h2>Inventory</h2><div id="invbody"></div></div>
@@ -145,6 +167,7 @@
     <div id="party" class="panel"><h2>Party</h2><div id="partybody"></div></div>
   </div>
   <div id="log" class="panel"></div>
+  <div id="actions" class="panel"><h2>Actions</h2><div id="actionsbody"></div></div>
   <div id="promptbar"><label id="promptlabel">prompt</label><input id="ans" autocomplete="off"><button id="ansbtn">answer</button></div>
   <div class="controls"><input id="cmd" autocomplete="off" placeholder="type a command (look, talk, inv, sat, lockin, revive, transfer ...) — ↑ for history"><button id="send">Go</button></div>
   <div id="satpanel">
@@ -244,14 +267,15 @@ function renderHud(s){
   h += '</div>';
   const fx = p.status_effects || [];
   if(fx.length){ h += '<div class="effects">'; fx.forEach(f=>{ h+='<span class="effect">'+esc(typeof f==='string'?f:(f.name||JSON.stringify(f)))+'</span>'; }); h += '</div>'; }
+  // Quest accept/decline/abandon buttons moved to the ACTIONS panel (v0.3.28)
+  // - the HUD quest line now shows the text only.
   if(s.quest){
     const q = s.quest;
-    h += '<div class="questline"><b>Quest:</b> '+esc(q.title||'')+' <b>('+(q.progress||0)+'/'+(q.needed||1)+')</b>' + ' <button class="hot" data-cmd="quest abandon" data-confirm="Abandon the quest? (Virtue -5)">abandon</button>';
+    h += '<div class="questline"><b>Quest:</b> '+esc(q.title||'')+' <b>('+(q.progress||0)+'/'+(q.needed||1)+')</b>';
     h += '<small>'+esc(q.objective||'')+' \u2014 '+esc(q.turn_in||'')+(q.gold?(' \u00b7 '+q.gold+'g'):'')+'</small></div>';
   } else if(s.quest_pending){
     const q = s.quest_pending;
-    h += '<div class="questline"><b>Offer:</b> '+esc(q.title||'')+' <small>from '+esc(q.giver||'')+'</small>';
-    h += ' <button class="hot" data-cmd="quest accept">Accept</button> <button class="hot" data-cmd="quest decline">Decline</button></div>';
+    h += '<div class="questline"><b>Offer:</b> '+esc(q.title||'')+' <small>from '+esc(q.giver||'')+'</small></div>';
   }
   el.innerHTML = h;
 }
@@ -291,18 +315,28 @@ function renderParty(s){
   h += '<div class="party-hint">\ud83d\udd12 locked in \u00b7 \u23f3 will pass \u00b7 \ud83d\udc80 down (revive to bring back)</div>';
   el.innerHTML = h;
 }
-function renderSnapshot(s){
-  if(!s) return;
+// ---- ACTIONS panel: the unified control surface (v0.3.28) ----
+// A button lights iff its key is in the server's `actions` map; clicking it
+// fires the exact command. The obstacle button RELABELS itself: its command
+// carries the verb (jump/bash/improvise) the engine resolves for the obstacle
+// in that way, so the label is always the real action - never a hardcoded "Bash".
+function abtnHtml(key, label, acts, extra){
+  const lit = (key in acts);
+  const cls = 'abtn' + (lit ? ' lit' : '') + (extra ? ' ' + extra : '');
+  let data = 'data-key="' + key + '"';
+  if(lit) data += ' data-cmd="' + esc(acts[key]) + '"';
+  return '<button class="' + cls + '" ' + data + '>' + label + '</button>';
+}
+function renderActions(s){
+  const el = $('#actionsbody'); if(!el) return;
   const r = s.room || {};
-  const clk = $('#clock');
-  if(clk){ if(r.time_of_day){ clk.textContent=r.time_of_day; } else { clk.textContent='no daylight below'; } clk.style.display=''; }
-  let h = '<strong>'+esc(r.name)+'</strong><br>'+ esc(r.description||'');
-  if(r.visual_elements && r.visual_elements!=='none') h += '<br><span style="color:var(--dim)">Details: '+esc(r.visual_elements)+'</span>';
-  if(r.npc_presence) h += '<br>'+esc(r.npc_presence);
-  if(r.contents) h += '<br><span style="color:var(--dim)">Contents: '+esc(r.contents)+'</span>';
+  const acts = s.actions || {};
+  const atInn = (r.id === '-1_-1_1');   // the inn's guest room: sleep glows gold
+  let h = '';
+  // --- MOVE: the 3x3 compass (room.exits; door/obstacle/stairs tinted) ---
+  h += '<div class="actcluster"><div class="clabel">Move</div><div class="compass">';
   const byDir = {};
   (r.exits||[]).forEach(x=>{ byDir[x.dir]=x; });
-  h += '<div class="compass" id="compass">';
   COMPASS.forEach(cell=>{
     if(cell===null){ h += '<span></span>'; return; }
     if(cell==='rose'){ h += '<span class="rose">&#10022;</span>'; return; }
@@ -314,8 +348,77 @@ function renderSnapshot(s){
     const title = esc(cell + (x.name?('\u2014 '+x.name):'') + (x.state?(' ['+x.state+']'):''));
     h += '<button class="'+cls+'" data-cmd="'+DIR_CMD[cell]+'" title="'+title+'">'+letter+note+'</button>';
   });
-  h += '</div>';
-  const hs = r.hotspots||[];
+  h += '</div></div>';
+  // --- WORLD ---
+  h += '<div class="actcluster"><div class="clabel">World</div><div class="actrow">'
+     + abtnHtml('look','Look',acts)
+     + abtnHtml('wait','Wait',acts)
+     + abtnHtml('sleep','Sleep',acts, 'sleep'+(atInn?' inn':''))
+     + abtnHtml('time','Time',acts)
+     + '</div></div>';
+  // --- INTERACT: search/open/disarm + the obstacle-verb button(s) ---
+  let inter = abtnHtml('search','Search',acts) + abtnHtml('open','Open',acts) + abtnHtml('disarm','Disarm',acts);
+  ['north','south','east','west'].forEach(d=>{
+    const key = 'obstacle_'+d;
+    if(key in acts){
+      const verb = acts[key].split(' ')[0];                 // jump / bash / improvise
+      const label = verb.charAt(0).toUpperCase()+verb.slice(1)+' '+d.charAt(0).toUpperCase();
+      inter += abtnHtml(key, label, acts, 'verb');
+    }
+  });
+  h += '<div class="actcluster"><div class="clabel">Interact</div><div class="actrow">'+inter+'</div></div>';
+  // --- COMBAT / MAGIC / TRADE ---
+  h += '<div class="actcluster"><div class="clabel">Combat</div><div class="actrow">'
+     + abtnHtml('attack','Attack',acts,'attack') + '</div></div>';
+  h += '<div class="actcluster"><div class="clabel">Magic</div><div class="actrow">'
+     + abtnHtml('cast','Cast',acts) + '</div></div>';
+  h += '<div class="actcluster"><div class="clabel">Trade</div><div class="actrow">'
+     + abtnHtml('browse','Browse',acts) + '</div></div>';
+  // --- QUEST ---
+  h += '<div class="actcluster"><div class="clabel">Quest</div><div class="actrow">'
+     + abtnHtml('quest_report','Report',acts)
+     + abtnHtml('quest_accept','Accept',acts)
+     + abtnHtml('quest_decline','Decline',acts)
+     + abtnHtml('quest_abandon','Abandon',acts)
+     + '</div></div>';
+  // --- VIRTUE ---
+  h += '<div class="actcluster"><div class="clabel">Virtue</div><div class="actrow">'
+     + abtnHtml('confer','Confer',acts)
+     + abtnHtml('confess','Confess',acts)
+     + abtnHtml('alms','Alms',acts)
+     + '</div></div>';
+  // --- META (narrate shows its on/off state) ---
+  h += '<div class="actcluster"><div class="clabel">Meta</div><div class="actrow">'
+     + abtnHtml('save','Save',acts)
+     + abtnHtml('reset','Reset',acts)
+     + abtnHtml('narrate', s.narrate ? 'Narrate: On' : 'Narrate: Off', acts, 'narrate '+(s.narrate?'on':'off'))
+     + abtnHtml('roll','Roll',acts)
+     + '</div></div>';
+  el.innerHTML = h;
+}
+async function doReset(){
+  try {
+    const r = await fetch('/api/reset',{method:'POST'});
+    if(!r.ok){ addLine({level:'warn',text:'(reset failed ('+r.status+'))'}); return; }
+    const j = await r.json();
+    addLine({level:'say',text:'(game reset - a new protector wakes in the city)'});
+    if(j.snapshot) renderSnapshot(j.snapshot);
+    if(!polling) poll();
+  } catch(err){ addLine({level:'warn',text:'(could not reach the server)'}); }
+}
+function renderSnapshot(s){
+  if(!s) return;
+  const r = s.room || {};
+  const clk = $('#clock');
+  if(clk){ if(r.time_of_day){ clk.textContent=r.time_of_day; } else { clk.textContent='no daylight below'; } clk.style.display=''; }
+  let h = '<strong>'+esc(r.name)+'</strong><br>'+ esc(r.description||'');
+  if(r.visual_elements && r.visual_elements!=='none') h += '<br><span style="color:var(--dim)">Details: '+esc(r.visual_elements)+'</span>';
+  if(r.npc_presence) h += '<br>'+esc(r.npc_presence);
+  if(r.contents) h += '<br><span style="color:var(--dim)">Contents: '+esc(r.contents)+'</span>';
+  // The compass moved into the ACTIONS panel (v0.3.28) - the room panel now
+  // shows only the description + per-target hotspot chips.
+  const KEEP_HS = {npc:1, corpse:1, shrine:1, drop:1};
+  const hs = (r.hotspots||[]).filter(x=>KEEP_HS[x.type]);
   if(hs.length){
     h += '<div class="hotspots">';
     hs.forEach(x=>{
@@ -335,6 +438,7 @@ function renderSnapshot(s){
              quest: isSat? null : s.quest, quest_pending: isSat? null : s.quest_pending});
   renderInv({player: mine});
   renderParty(s);
+  renderActions(s);
 }
 async function poll(){
   let j;
@@ -464,11 +568,29 @@ $('#lstart').onclick = async ()=>{
     if(!polling) poll();
   } catch(e){ err.textContent = 'could not reach the server'; }
 };
-// Compass buttons are re-rendered with every snapshot, so delegate from
-// document — #compass does not exist yet at script-parse time.
+// Compass + action buttons are re-rendered with every snapshot, so delegate
+// from document — they do not exist yet at script-parse time.
 document.addEventListener('click', e=>{
   const b = e.target.closest && e.target.closest('button[data-cmd]'); if(!b) return;
   if(ROLE!=='P1') return;
+  const key = b.dataset.key;
+  // special: reset -> the dedicated endpoint (bypasses the CLI confirm)
+  if(key === 'reset'){
+    if(window.confirm && !window.confirm('Reset the game? All progress will be lost.')) return;
+    doReset(); return;
+  }
+  // special: alms -> prompt for the gift amount, then 'alms <n>'
+  if(key === 'alms'){
+    const n = window.prompt('How much gold do you give the beggar? (e.g. 5)','1');
+    if(n === null) return;
+    const amt = parseInt(n,10);
+    if(!amt || amt <= 0){ addLine({level:'warn',text:'(give a positive amount)'}); return; }
+    send('alms ' + amt); return;
+  }
+  // special: abandoning the active quest (Virtue -5)
+  if(key === 'quest_abandon'){
+    if(window.confirm && !window.confirm('Abandon the quest? (Virtue -5)')) return;
+  }
   if(b.dataset.confirm && window.confirm && !window.confirm(b.dataset.confirm)) return;
   send(b.dataset.cmd);
 });

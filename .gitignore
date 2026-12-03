@@ -9,3 +9,6 @@ state/
 
 # stale state backups
 state_bk*/
+
+# local test suite - kept out of GitHub, run via python3 run_tests.py
+tests/

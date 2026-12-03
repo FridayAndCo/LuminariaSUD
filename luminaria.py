@@ -2132,6 +2132,81 @@ class Game:
             "inv_usage": p.get_inventory_usage(inv), "inv_cap": p.get_inventory_capacity(inv),
         }
 
+    def _actions_map(self, room, room_id, exits, hotspots):
+        """The web ACTIONS panel: a flat map of action-key -> command string.
+
+        A button lights iff its key is present here; clicking it fires the
+        exact command. The obstacle button is the one that RELABELS itself:
+        its command carries the verb the engine actually resolves for the
+        obstacle in that way (jump / bash / improvise), so the panel never
+        hardcodes "Bash". The terminal path never calls this.
+        """
+        acts = {}
+        # --- MOVE: a direction lights if the room has a walkable edge that
+        # way (open exit, door, obstacle, or stairs). The compass button
+        # sends the direction; the engine handles the rest (a closed door or
+        # obstacle answers with a hint, an open exit walks).
+        for d in ("North", "South", "East", "West", "Up", "Down"):
+            if any(x["dir"] == d for x in exits):
+                acts["move_" + d.lower()] = d.lower()
+        # --- WORLD: always available.
+        acts["look"] = "look"
+        acts["wait"] = "a"
+        acts["sleep"] = "sleep"
+        acts["time"] = "time"
+        # --- INTERACT ---
+        # Search: unsearched loot or a corpse still holding its spoils.
+        if room.get("loot") or any(
+                not c.get("searched") for c in self.eng._clear_all_corpses(room_id)):
+            acts["search"] = "search"
+        # Open: a door (closed or locked) on some way. The engine opens a
+        # closed door freely; a locked one wants a key or lockpick.
+        doors = room.get("doors", {})
+        if doors:
+            acts["open"] = "open " + sorted(doors)[0].lower()
+        # Disarm: a trap the player has spotted but not yet defused.
+        if room.get("trap") and room.get("trap_spotted") and not room.get("disarmed"):
+            acts["disarm"] = "disarm"
+        # Obstacle: the button that RELABELS. One button per obstacle way,
+        # each carrying the verb the engine resolves for THAT obstacle
+        # (jump / bash / improvise) so the label is always the real action.
+        obstacles = room.get("obstacles", {})
+        for d in sorted(obstacles):
+            name = obstacles[d].get("name", "obstacle")
+            verb = "jump" if name in E.GameEngine.GAP_OBSTACLES else (
+                "bash" if name in E.GameEngine.BASH_OBSTACLES else "improvise")
+            acts["obstacle_" + d.lower()] = verb + " " + d.lower()
+        # --- COMBAT: a live monster in the room.
+        if any(h["type"] == "monster" for h in hotspots):
+            acts["attack"] = "attack"
+        # --- MAGIC: casting is always on the table.
+        acts["cast"] = "cast"
+        # --- TRADE: a merchant is present and open for business.
+        _shop_name, _shop_data = self.eng._get_current_shop()
+        if _shop_data:
+            acts["browse"] = "shop"
+        # --- QUEST: the desk (bare 'quest') is always on the table; accept /
+        # decline act on a pending offer; abandon gives up the active quest.
+        acts["quest_report"] = "quest"
+        if self.eng.quest_pending():
+            acts["quest_accept"] = "quest accept"
+            acts["quest_decline"] = "quest decline"
+        if self.eng.quest_status():
+            acts["quest_abandon"] = "quest abandon"
+        # --- VIRTUE: each deed lights only in its own room.
+        if room_id == E.VIRTUE_DATA.get("confer_room", "0_2_0"):
+            acts["confer"] = "confer"
+        if room.get("shrine") or room.get("type") == "Shrine":
+            acts["confess"] = "confess"
+        if room_id == E.VIRTUE_DATA.get("beggar_room", "-1_0_0"):
+            acts["alms"] = "alms"
+        # --- META: always available.
+        acts["save"] = "save"
+        acts["reset"] = "reset"
+        acts["narrate"] = "narrate"
+        acts["roll"] = "roll"
+        return acts
+
     def snapshot(self):
         """Structured, JSON-serialisable view of the current state.
 
@@ -2240,6 +2315,10 @@ class Game:
             "llm_ready": self.llm_ready,
             # multiplayer: the party roster (C4 Caller visibility). In single
             # mode this is just the Caller with no satellites.
+            # The web ACTIONS panel: action-key -> command. A button lights
+            # iff its key is here; the obstacle button's command carries the
+            # verb (jump/bash/improvise) so its label is always the real action.
+            "actions": self._actions_map(room, room_id, exits, hotspots),
             "party": self.sat_roster(),
             "mode": E.MODE,
             "hud_text": ui.render_hud(self.eng, insight=self.insight,
