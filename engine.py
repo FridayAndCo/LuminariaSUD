@@ -55,6 +55,16 @@ TOWN_POI_CHANCE = 10    # percent of POIs that are towns. Towns are a rare,
                         # remaining ~90% are "cave", the procedural catch-all
                         # for any POI type not yet developed (and the
                         # occasional intended cave).
+# Town size tiers: a town's size IS its shop count (the defining feature of
+# a settlement). Larger towns are rarer. Each tier also sets the room budget
+# (shops + a plaza + a gate + a few homes/stalls).
+TOWN_SIZES = [
+    {"name": "hamlet",  "shops": 1, "rooms": 4},
+    {"name": "village", "shops": 2, "rooms": 6},
+    {"name": "town",    "shops": 3, "rooms": 8},
+    {"name": "city",    "shops": 4, "rooms": 10},
+]
+TOWN_SIZE_WEIGHTS = [40, 30, 20, 10]   # hamlet most common, city rarest
 TOWN_GATE_TILE = (0, -2)   # the overworld tile just outside the Lantern Close
 
 # ---- play modes: "single" (one character, the classic run) and "multi"
@@ -1202,6 +1212,26 @@ class PlayerState:
         return {"success": False, "message": "There is nothing like that lying here."}
 
 
+# ---- Procedural town names (Phase 2) ----
+# A small syllable vocabulary; a town name is a deterministic pick from it,
+# seeded by (world_seed, poi_id) so the same town always reads the same.
+_TOWN_PREFIXES = ["Ash", "Bracken", "Cold", "Dun", "Elm", "Fen", "Grim",
+                  "Hallow", "Kings", "Lark", "Mire", "Nor", "Oakenshaw",
+                  "Pine", "Raven", "Thorn", "Wander", "Wold", "Yarn"]
+_TOWN_SUFFIXES = ["ford", "hollow", "moor", "reach", "rest", "shade",
+                  "stead", "watch", "dale", "gate", "wick", "bury", "ham",
+                  "ton", "mere", "cross"]
+
+
+def generate_town_name(seed, poi_id):
+    """A deterministic town name from (seed, poi_id): a prefix + suffix,
+    e.g. "Ashford", "Dunmere", "Ravenwatch"."""
+    h = int(hashlib.md5(f"{seed}:townname:{poi_id}".encode()).hexdigest(), 16)
+    pre = _TOWN_PREFIXES[h % len(_TOWN_PREFIXES)]
+    suf = _TOWN_SUFFIXES[(h // len(_TOWN_PREFIXES)) % len(_TOWN_SUFFIXES)]
+    return f"{pre}{suf}"
+
+
 def time_of_day_description(room, phase_idx, z):
     """Pick the time-of-day description variant for a room.
 
@@ -1553,16 +1583,113 @@ class WorldMap:
         return rooms
 
     def _gen_town(self, rec):
-        """Placeholder town generator (Phase 2). Returns a single gate room so
-        a town POI is enterable but empty until the real generator lands."""
+        """A real procedural town (Phase 2): a small room graph around a
+        central plaza, with a shop roster whose size IS the town's size
+        (a hamlet has one shop, a city four). Deterministic per
+        (world_seed, poi_id).
+
+        Layout: the entrance/gate is at local (0,0,0) with an 'Up' exit
+        back to the overworld; a plaza sits at (1,0,0); shops and homes
+        branch off the plaza on a deterministic walk. Each shop room is
+        keyed by its own name (the engine resolves a shop by room name via
+        shop_inventory.json), so a town's shops draw from the name-keyed
+        catalog. The town is enterable and shoppable; NPC residents and
+        richer shop stock are Phase 2+ polish."""
         random.seed(f"{self.seed}:{rec['id']}")
-        return {"0_0_0": {
-            "name": "Town Gate", "type": "Town",
-            "description": "A rough gate; the town beyond is still forming.",
-            "visual_tags": ["wooden gate", "dirt road"],
-            "encounter": "None", "exits": {"Up": "OVERWORLD"},
-            "doors": {}, "obstacles": {}, "stairs_up": True,
-        }}
+        town_name = generate_town_name(self.seed, rec["id"])
+        rec["name"] = town_name
+        # ---- size tier: a weighted pick; the tier sets shop + room count ----
+        tier = random.choices(TOWN_SIZES, weights=TOWN_SIZE_WEIGHTS)[0]
+        rec["size"] = tier["name"]
+        n_shops = tier["shops"]
+        n_rooms = max(tier["rooms"], n_shops + 2)  # plaza + gate floor
+
+        # ---- shop roster: sample distinct shops from the name-keyed catalog ----
+        catalog = _load_json("shop_inventory.json", {})
+        shop_names = list(catalog.keys())
+        random.shuffle(shop_names)
+        chosen_shops = shop_names[:n_shops]
+
+        # ---- lay out a connected room graph (a deterministic walk) ----
+        cells = [(0, 0)]            # gate / entrance
+        cells.append((1, 0))        # plaza
+        seen = {(0, 0), (1, 0)}
+        while len(cells) < n_rooms:
+            cx, cy = random.choice(cells)
+            dx, dy = random.choice([(1, 0), (-1, 0), (0, 1), (0, -1)])
+            nx, ny = cx + dx, cy + dy
+            if (nx, ny) not in seen:
+                cells.append((nx, ny))
+                seen.add((nx, ny))
+        cell_by_grid = {c: f"{c[0]}_{c[1]}_0" for c in cells}
+
+        # ---- assign roles: gate, plaza, then shops, then homes/stalls ----
+        # cells[0] = gate, cells[1] = plaza; the rest are filled shops first
+        # (so shops cluster near the plaza) then plain homes.
+        roles = {cells[0]: "gate", cells[1]: "plaza"}
+        remaining = cells[2:]
+        random.shuffle(remaining)
+        for i, c in enumerate(remaining):
+            if i < len(chosen_shops):
+                roles[c] = "shop"
+            else:
+                roles[c] = "home"
+
+        # ---- build the rooms ----
+        home_names = ["a crooked cottage", "a timbered longhouse",
+                      "a thatched cot", "a stone row house",
+                      "a leaning barn-conversion", "a fisher's hut"]
+        shop_i = 0
+        rooms = {}
+        for c in cells:
+            rid = cell_by_grid[c]
+            role = roles[c]
+            room = {"type": "Town", "exits": {}, "doors": {},
+                    "obstacles": {}, "encounter": "None", "npcs": []}
+            if role == "gate":
+                room["name"] = f"{town_name} Gate"
+                room["description"] = (
+                    f"The road ends at {town_name} - a weathered gate and a "
+                    f"rutted track leading in. A hand-painted sign names the "
+                    f"settlement. 'up' leads back to the overworld.")
+                room["visual_tags"] = ["town gate", "dirt road", "signpost"]
+                room["exits"]["Up"] = "OVERWORLD"
+                room["stairs_up"] = True
+            elif role == "plaza":
+                room["name"] = f"{town_name} Square"
+                room["description"] = (
+                    f"The centre of {town_name}: a worn market square ringed "
+                    f"by {town_name.lower()}'s few buildings. A well stands "
+                    f"at the middle, its rope long since stolen.")
+                room["visual_tags"] = ["market square", "well", "dirt streets"]
+            elif role == "shop":
+                shop_name = chosen_shops[shop_i]
+                shop_i += 1
+                # The room is keyed by the shop's own name so the engine
+                # resolves it via shop_inventory.json (see _get_current_shop).
+                room["name"] = shop_name
+                room["description"] = (
+                    f"{shop_name}, one of {town_name}'s trading houses. The "
+                    f"shutters are open and the wares are on display.")
+                room["visual_tags"] = ["shopfront", "ware crates", "trading house"]
+                room["shop"] = shop_name
+            else:  # home
+                hn = random.choice(home_names)
+                room["name"] = hn.capitalize()
+                room["description"] = (
+                    f"{hn.capitalize()} - shuttered windows and a cold hearth. "
+                    f"No one answers, and the door is not locked.")
+                room["visual_tags"] = ["dwelling", "shuttered windows", "quiet street"]
+            rooms[rid] = room
+
+        # ---- link cardinal adjacencies both ways ----
+        for c, rid in cell_by_grid.items():
+            for dx, dy, direction in [(1, 0, "East"), (-1, 0, "West"),
+                                      (0, 1, "North"), (0, -1, "South")]:
+                nb = (c[0] + dx, c[1] + dy)
+                if nb in cell_by_grid:
+                    rooms[rid]["exits"][direction] = cell_by_grid[nb]
+        return rooms
 
     def wipe_floors(self, z_threshold):
         keys_to_delete = [rid for rid in self.rooms if int(rid.split("_")[-1]) <= z_threshold]

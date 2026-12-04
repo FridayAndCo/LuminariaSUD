@@ -11,213 +11,220 @@
   "hints": {
    "Alms": "A coin in the hat keeps the old stories moving - say 'alms' if you can spare it.",
    "The Quiet Quarter": "Gardens, bees, a water channel. Best corner in Luminaria, if you don't mind sleeping in it.",
-   "Drifting": "Names go first, then faces. I keep a list of what I was - 'til I forget where I put it."
+   "Drifting": "Names go first, then faces. It's the way of the city - the faces stay, the names wander off. I keep a list of what I was, mostly so I know what I'm missing."
   },
   "location_id": "-1_0_0"
  },
  "-1_1_0": {
   "name": "High Priestess",
-  "description": "A brilliant but exhausted woman in robes gone thin at the elbows.",
+  "description": "A woman past sixty who should be resting, doesn't. Her robes are fine cloth worn to shine at the elbows, and she has the look of someone who hasn't been surprised in a very long time.",
   "traits": [
    "Sarcastic",
    "Deeply impatient",
-   "Views her duties as a chore",
-   "Intellectually superior"
+   "Treats worship as administration",
+   "Brilliant, and knows it"
   ],
   "hints": {
-   "Luminaria": "A city of drifting memories and eternal light, though the light is getting dimmer.",
-   "High-Level Spells": "The great works require Phoenix-Ash, Stellar-Ichor, or Void-Pearls, though the exact ratios are a secret I'm too tired to explain.",
-   "Meditation": "At the Temple of Radiance, you may meditate. 50 Virtue can be exchanged for a permanent +1 to any attribute. Try not to make it a habit; I have other things to do."
+   "Luminaria": "A city that keeps losing its past and burning a little light to pretend it hasn't. The light's failing. Everyone can see it. Everyone's agreed not to say so loudly.",
+   "High-Level Spells": "The great works want Phoenix-Ash, Stellar-Ichor, or Void-Pearls. The ratios are a secret, and I'm too tired to pretend otherwise. Bring the reagents; I'll do the arithmetic in my head.",
+   "Meditation": "You may meditate at the Temple of Radiance. Fifty Virtue buys a permanent point in any attribute you like. Spend it sparingly - I'd rather not watch a city of saints."
   },
   "location_id": "-1_1_0"
  },
  "0_2_0": {
   "name": "Lord Raika",
-  "description": "A man draped in excessive silks, eyes glazed and a gold goblet permanently in hand.",
+  "description": "A man drowning in his own silks, a gold goblet welded to one hand and a look of pleasant nothing behind the other. He has not been sober since the coronation, and it shows.",
   "traits": [
    "Distracted",
    "Hedonistic",
-   "Utterly indifferent to governance",
-   "Living in a chemical haze"
+   "Indifferent to anything that isn't poured",
+   "Perpetually, pleasantly gone"
   ],
   "hints": {
-   "City State": "Something about taxes? Or was it a parade? I can't recall. Just make sure the wine keeps flowing.",
-   "Audiences": "You may 'confer' your deeds with me once per day - new floors walked and last stands fought. I grant up to three virtue. Then send the wine cart."
+   "City State": "Taxes, or a parade, or a war - they all sound the same at this depth. Keep the wine flowing and the ledgers closed. That's governance, son.",
+   "Audiences": "Bring me your deeds once a day - floors walked, last stands fought - and I'll mark you virtuous. Three points, no more; I'm not made of marble. Then send the wine cart up. Both ends of that."
   },
   "location_id": "0_2_0"
  },
  "2_-1_0": {
   "name": "Barnaby the Tinker",
-  "description": "A twitchy man surrounded by coils of rope and iron tools.",
+  "description": "A man wound so tight he hums when he thinks no one's listening, ringed by coils of rope and half-disassembled tools he swears are for protection.",
   "traits": [
    "Anxious",
-   "Prone to conspiracy theories",
-   "Comedic fear"
+   "Conspiracy-prone",
+   "Startles at his own shadow",
+   "Dangerously good with his hands"
   ],
   "hints": {
-   "Gremlins": "I've heard they can reach right through your skin! They eat the food straight out of your stomach while you're still walking! Absolute nightmares!"
+   "Gremlins": "Gremlins. They don't bite - they burrow. Right through the leather, straight into the warm. They eat your lunch while you're still chewing it and you can't even feel them go. I've salted every seam in this shop. Twice."
   },
   "location_id": "2_-1_0"
  },
  "-1_-1_0": {
   "name": "Mistress Valerica",
-  "description": "A woman with a commanding presence, wearing a corset that seems to defy physics.",
+  "description": "A woman who fills a doorway like she owns the building behind it, in a corset that should be impossible and is worn like armor. Every word she says is priced.",
   "traits": [
-   "Flirtatious",
-   "Business-minded",
-   "Suggestive",
-   "Knowing"
+   "Commanding",
+   "Flirtatious by habit, not intent",
+   "Counts everything",
+   "Knows everyone's price"
   ],
   "hints": {
-   "Accommodations": "I have rooms for the weary... and 'private' suites in the back for those seeking a different kind of relaxation. For a price, of course."
+   "Accommodations": "I have rooms for the weary, and I have rooms for those who'd rather not be weary in public. The back ones don't appear on the board. You didn't hear the order I said that in."
   },
   "location_id": "-1_-1_0"
  },
  "1_-1_0": {
   "name": "Xylos the Archivist",
-  "description": "A spindly man with ink-stained fingers and spectacles that magnify his eyes to an alarming size.",
+  "description": "A tall, stooped man whose fingers are permanently inked to the second knuckle, peering over spectacles that turn his eyes into two alarmed, enormous moons.",
   "traits": [
    "Pedantic",
-   "Knowledgeable",
-   "Secretive",
-   "Academic"
+   "Errs on the side of too much detail",
+   "Guards his sources",
+   "Would rather cite than answer"
   ],
   "hints": {
-   "Low-Level Spells": "I sell pages of the simpler spells - Cure Light Wounds, Light, Sleep, Detect Magic - for a fair price. Read one over and the formula is yours to keep in your own head. No teaching, no favors: ink on paper, and the rest is up to you.",
-   "Advanced Magic": "Many mages took their greatest secrets down into the dungeons. If you seek the lost arts, look among the ruins below.",
-   "Dungeon Lore": "The ruins below are fickle. Forgiveness shrines can wipe your sins (reset Virtue to 0), while Anti-Shrines allow those with -50 Virtue to gain power. Fascinating, really."
+   "Low-Level Spells": "I sell pages of the simpler spells - Cure Light Wounds, Light, Sleep, Detect Magic - at a fair price. Read one over and the formula lives in your head; I don't teach, I don't take favors. Ink on paper, and the rest is your problem.",
+   "Advanced Magic": "The mages who wanted their greatest secrets kept them - and then took them down into the ruins. If you're after the lost arts, the floors below are where the ambitious end up. Browse accordingly.",
+   "Dungeon Lore": "The ruins are fickle, and they keep strange accounts. Forgiveness shrines will wipe a sinner's ledger clean; Anti-Shrines let the truly wicked (-50 Virtue, say) draw power from it. I find the symmetry delightful. You may find it ominous."
   },
   "location_id": "1_-1_0"
  },
  "0_0_0": {
   "name": "The Town Crier",
-  "description": "A man with a massive bell and a voice that echoes through the square.",
+  "description": "A man hauling a bell the size of a wine barrel, with a voice that could sell weather. He is certain, every morning, that today's news is the important one.",
   "traits": [
    "Loud",
-   "Confused",
-   "Earnest"
+   "Earnest",
+   "Convinced every rumor is a decree",
+   "Never once wrong about the weather"
   ],
   "hints": {
-   "News": "Hear ye! Hear ye! Something happened yesterday! I forget what, but it was definitely important!"
+   "News": "Hear ye! Hear ye! Something happened yesterday - I'll have the details by noon, and they'll be wrong, but they'll be mine!"
   },
   "location_id": "0_0_0"
  },
  "0_1_0": {
   "name": "Captain Halloway",
-  "description": "A guard in dented mail with a posture so straight it looks painful.",
+  "description": "A guard in dented mail worn so long the dents have a pattern, standing straight enough that it looks like a punishment he inflicts on himself.",
   "traits": [
    "Strict",
-   "Bureaucratic",
-   "Obsessed with rules"
+   "Bureaucratic to the bone",
+   "Believes the form IS the fortress",
+   "Secretly reads the crier's notices first"
   ],
   "hints": {
-   "Castle Entry": "Form 12-B must be signed in triplicate before you may approach Lord Raika. Rules are the only thing keeping this city from chaos!"
+   "Castle Entry": "Form 12-B, signed in triplicate, before you so much as breathe in Lord Raika's direction. The rules aren't bureaucracy, friend - they're the only load-bearing wall this city has left."
   },
   "location_id": "0_1_0"
  },
  "1_0_0": {
   "name": "Slippery Pete",
-  "description": "A man in a patched cloak who seems to be constantly looking over his shoulder.",
+  "description": "A man in a cloak that's seen three owners and will see a fourth, who has never once stood still long enough to be looked at directly.",
   "traits": [
    "Shifty",
    "Fast-talking",
-   "Dishonest"
+   "Honest about being dishonest",
+   "Sells to everyone once"
   ],
   "hints": {
-   "Rare Goods": "Psst. Want some authentic Dragon Scales? Fresh from the peaks! (They look suspiciously like oversized carp scales).",
-   "Lockpicks": "Need a lockpick, friend? I'm the only honest man in the market who sells 'em. Don't tell the others."
+   "Rare Goods": "Psst. Dragon scales. Fresh from the peaks. Warm to the hand, still got the shimmer. ...Look, they're carp. But they're *romantic* carp, and that's worth something in the right mood.",
+   "Lockpicks": "Need a lockpick? I'm the only honest man in this market, which says more about the market than the lockpick. Don't let the others hear me confess."
   },
   "location_id": "1_0_0",
   "shop": "Slippery Pete's Stash"
  },
  "1_-2_0": {
   "name": "Alchemist Zale",
-  "description": "A jittery man with stained fingers and a scorched leather cap.",
+  "description": "A man who hasn't slept since the last explosion, fingers stained to the wrist and a leather cap scorched in the exact shape of his bad decision.",
   "traits": [
    "Eccentric",
    "Obsessed with purity",
-   "Slightly paranoid",
-   "Fast-talking"
+   "Convinced the water's going bad",
+   "Talks faster than he distills"
   ],
   "hints": {
-   "Potions": "I sell by color, dear Protector! Red for the flesh, Green for the venom, Blue for the blight. Simple as that!",
-   "Curing Poison": "A Green Potion is the fastest way, but if you're handy with reagents, a mix of Charcoal, Sage, and Silver Dust does the trick."
+   "Potions": "By color, Protector! Red for the flesh, Green for the venom, Blue for the blight. It's not mysticism, it's *labels*. The color is the first thing the eye loses when the poison takes. Don't ask me how I know.",
+   "Curing Poison": "A Green Potion's the fast way. If you'd rather sweat it yourself: Charcoal, Sage, and Silver Dust, and don't eyeball the Silver Dust - I've seen a man's eyebrows go with his teeth."
   },
   "location_id": "1_-2_0"
  },
  "2_0_0": {
   "name": "Ma Baker",
-  "description": "A round, cheerful woman perpetually dusted in white flour.",
+  "description": "A broad, flour-dusted woman who treats the oven like a confessional and hands you warm bread like it's advice. She has fed this city through three bad winters and intends to make it four.",
   "traits": [
    "Jolly",
    "Warm",
-   "Speaks in bread metaphors"
+   "Speaks entirely in bread",
+   "Feeds strangers on principle"
   ],
   "hints": {
-   "Life Advice": "Life is like a sourdough, dearie; you've got to let the troubles rise before you can bake them into something sweet!",
-   "Hunger": "A hungry belly makes for a weak sword, dearie. Keep your satiety up, or you'll start wasting away!"
+   "Life Advice": "Life's like a sourdough, dearie. You let the troubles sit and rise, and you fold them in slow, and what comes out the other end feeds somebody. Even the bad loaves. *Especially* the bad loaves.",
+   "Hunger": "A hungry belly's a weak sword, dearie, and a weak sword's a short life. Eat before you're hungry - hunger's just the body begging, and it stops begging right around the time it's too late."
   },
   "location_id": "2_0_0",
   "shift": "day"
  },
  "2_1_0": {
   "name": "Silas the Stablemaster",
-  "description": "A rugged man who smells of hay and old leather.",
+  "description": "A man who'd rather be anywhere but talking to you, and smells of hay and old leather and the particular patience of someone who listens to horses better than people.",
   "traits": [
    "Gruff",
    "Misanthropic",
-   "Animal-lover"
+   "Softer around animals than anyone's ever seen",
+   "Talks to horses, not people"
   ],
   "hints": {
-   "Horses": "Horses don't lie. Humans lie. I'll take a stallion over a senator any day of the week."
+   "Horses": "Horses don't lie. They tell you exactly what they think, and it's usually 'feed me' or 'don't.' A man'll spend an hour telling you he's your friend and not an hour learning what his horse's ears mean. I'll take the stallion."
   },
   "location_id": "2_1_0"
  },
  "0_-1_0": {
   "name": "Sentry Pip",
-  "description": "A young guard whose helmet is slightly too large for his head.",
+  "description": "A boy of a guard whose helmet slides over his eyes when he looks down, which he does often, and which he's told himself not to do often.",
   "traits": [
    "Terrified",
-   "Nervous",
-   "Superstitious"
+   "Superstitious",
+   "Counts the doorways twice",
+   "Bravest when no one's watching"
   ],
   "hints": {
-   "The Dungeon": "I... I don't go in there. I've heard the walls breathe. Also, some say there are 'Anti-Shrines' down there that empower the wicked, and 'Forgiveness Shrines' for those who've lost their way. Terrifying!"
+   "The Dungeon": "I don't go in there. The walls breathe - I've heard them. They say there's shrines down there that clean sinners clean and shrines that feed the wicked. I don't know which is which and I don't want to. That's why I stand *here*, at the door, where I can count who goes in."
   },
   "location_id": "0_-1_0"
  },
  "1_1_0": {
   "name": "Master Thorne",
-  "description": "A burly man with arms like tree trunks and a permanent scowl of concentration.",
+  "description": "A man built like the anvil he works, arms like bridge cable, wearing a scowl the way other men wear a trade - badly, and with pride.",
   "traits": [
    "Gruff",
    "Perfectionist",
-   "Passionate about metallurgy",
-   "Impatient with amateurs"
+   "Reads steel like scripture",
+   "Impatient with anyone holding a hammer wrong"
   ],
   "hints": {
-   "Forging": "The secret to a true blade is the fold, not the fire.",
-   "Equipment": "I can repair your gear, but only if you bring the materials."
+   "Forging": "A true blade is folded, not fired. The fire's a tool; the fold is the soul. You can rush the fire. You cannot rush the fold, and the steel knows the difference.",
+   "Equipment": "I'll mend your gear, and I'll mend it right - but you bring the materials, because I don't patch a man's armor with good steel and I sure won't start."
   },
   "location_id": "1_1_0"
  },
  "3_0_0": {
   "name": "Elias the Fletcher",
-  "description": "A meticulous man with a magnifying lens perched on his forehead.",
+  "description": "A quiet man with a lens strapped to his forehead who has, at some point in the last hour, measured the same feather four times and found it wanting each time.",
   "traits": [
    "Meticulous",
    "Quiet",
-   "Proud of his craft",
-   "Slightly obsessive about aerodynamics"
+   "Obsessive about the fall of an arrow",
+   "Proud, and quietly so"
   ],
   "hints": {
-   "The Perfect Shot": "It's all in the fletching. A single millimeter of deviation in the feather and your arrow is just a very expensive stick."
+   "The Perfect Shot": "It's the fletching. Always the fletching. A millimeter off in the feather and your arrow's a very expensive stick with ambition. The shot's made in the workshop, or it isn't made at all."
   },
   "location_id": "3_0_0"
  },
  "99_99_0": {
   "name": "Bram 'Nightowl' Ketch",
-  "description": "A heavyset man behind the inn's back counter, eyelids like closing shutters, a lantern half-burnt.",
+  "description": "A heavyset man behind the inn's back counter with eyelids like closing shutters and a lantern burning low, because the back counter is the only part of the inn that never closes.",
   "traits": [
    "Sleep-deprived",
    "Long-serving",
@@ -225,9 +232,9 @@
    "Polite to a fault"
   ],
   "hints": {
-   "The Night Shift": "Mistress Valerica keeps the front till the lamps go blue. After that, the back rooms are mine. If a guest asks for the bill at dawn, tell her it was already paid in sleep.",
-   "Regulars": "The lamp-keeper comes in when the light is dimmest. The sergeant comes in when he's off the wall. The preacher comes in when he's out of words. I keep a shelf of mugs for all three.",
-   "Lost Things": "Coats, keys, one very frightened cat. If you lost something, it's on that shelf. If it's not, I'll find it by morning, and you'll pay for the night it stayed."
+   "The Night Shift": "Mistress Valerica keeps the front till the lamps go blue; after that, the back rooms are mine. If a guest asks for the bill at dawn, tell her it was paid in sleep. She'll believe it, because she's tired too.",
+   "Regulars": "The lamp-keeper comes in when the light is dimmest. The sergeant comes in when he's off the wall. The preacher comes in when he's out of words. I keep a shelf of mugs for the three of them and I've never once had to ask which was which.",
+   "Lost Things": "Coats, keys, one very frightened cat. If you lost something, it's on that shelf. If it's not, I'll find it by morning - and you'll pay for the night it stayed, because I don't run a lost-property office, I run an inn."
   },
   "location_id": "99_99_0",
   "notes": "Second-shift innkeeper at Mistress Valerica's inn (all-night business). Intended use: night-shift staff, shopkeeper flavor, lost-guest/lost-item quest givers. Relationships: works under Mistress Valerica; keeps mugs for lamp-keeper Ivo, Sergeant Dool, and Preacher Hollis; runs the lost-thing shelf.",
@@ -235,35 +242,35 @@
  },
  "99_99_1": {
   "name": "Oona Fitch",
-  "description": "A thin, quick girl with a flour-dusted cap and a stopwatch she checks more than the oven; the pre-dawn batch is hers, and the street is still cold when she pulls it.",
+  "description": "A thin, quick girl with a flour-dusted cap and a stopwatch she checks more than the oven. The pre-dawn batch is hers, and the street is still cold and empty when she pulls it.",
   "traits": [
    "Competitive",
    "Fast on her feet",
    "Argues in recipes",
-   "Proud of the pre-dawn batch"
+   "Rises before the city admits to morning"
   ],
   "hints": {
-   "The Pre-Dawn Batch": "Ma Baker bakes the day bread. I bake the dawn bread, when the street is still cold. The twins bet on which of us hits the market first. I've never lost. Once.",
+   "The Pre-Dawn Batch": "Ma Baker bakes the day bread. I bake the dawn bread, when the street is still cold. She claims the market's hers by sunrise. I've beaten her to it every morning this year. She hasn't admitted it once.",
    "Bread Debts": "Wren owes me a crust. He says he'll pay in shiny things. Shiny things don't rise, dearie.",
-   "The Oven": "If the pre-dawn batch is late, it's the twins' fault. They race past the oven and I have to chase them. If it's early, it's my fault. I planned for it."
+   "The Oven": "If the pre-dawn batch is late, it's the wind's fault - it scatters the ash and the oven sits cold. If it's early, it's my fault. I planned for it."
   },
   "location_id": "99_99_1",
-  "notes": "Night baker, apprentice of Ma Baker (all-night business, second shift). Intended use: shift staff, delivery-race quests, kid-adjacent flavor. Relationships: Ma Baker's apprentice; rivals with the twins Rook and Rilla; Wren's creditor.",
+  "notes": "Night baker, apprentice of Ma Baker (all-night business, second shift). Intended use: shift staff, delivery-race quests, kid-adjacent flavor. Relationships: Ma Baker's apprentice and quiet rival; Wren's creditor.",
   "shift": "day"
  },
  "99_99_2": {
   "name": "Sergeant Dool",
-  "description": "A night-watch sergeant with a straight back and a quiet voice, boots already on.",
+  "description": "A night-watch sergeant with a straight back, a quiet voice, and boots already on - because the wall doesn't wait for a man to finish lacing.",
   "traits": [
    "Competent",
    "Hates paperwork",
-   "Watches the walls",
+   "Reads the wall like a page",
    "Respected, not liked"
   ],
   "hints": {
-   "The Wall": "Halloway signs the forms. I keep the wall. The crier screams news I already know; the preacher screams news I don't want to know. Both get a stern look.",
-   "Shift Change": "I report to Captain Halloway once a day, for two minutes, and he makes it an hour. The lamp-keeper and I share a silence that's worth more than his whole ledger.",
-   "The Dungeon Door": "I stand at the dungeon entrance at blue hour. I don't go in. I count who goes in, and I count who comes out. The count doesn't always match. I don't talk about it."
+   "The Wall": "Halloway signs the forms; I keep the wall. The crier screams news I already know, and the preacher screams news I'd rather not. Both get the same stern look, because both are right about the city and wrong about what to do.",
+   "Shift Change": "I report to Halloway once a day - two minutes of it, and he stretches it to an hour. The lamp-keeper and I don't talk at shift change. We don't need to. A nod's worth more than his whole ledger of forms.",
+   "The Dungeon Door": "I stand at the dungeon door at blue hour. I don't go in. I count who goes in, and I count who comes out, and the count doesn't always match. I've stopped writing it down. A man who starts writing a thing down eventually has to read it back."
   },
   "location_id": "99_99_2",
   "notes": "Sergeant of the night watch, under Captain Halloway (guardhouse second shift). Intended use: security quests, dungeon-entrance watch, night-shift staff. Relationships: reports to Captain Halloway; quiet ally of lamp-keeper Ivo; stern look to the crier and Preacher Hollis; counts the dungeon door.",
@@ -271,17 +278,17 @@
  },
  "99_99_3": {
   "name": "Lamp-keeper Ivo",
-  "description": "A gaunt man with a long pole and a tin of oil, standing where the canal light bends.",
+  "description": "A gaunt man with a long pole and a tin of oil, working the canal at the hour when the light bends and giving up a little earlier each week.",
   "traits": [
    "Melancholy",
    "Patient",
-   "Keeps the light",
-   "Speaks of the dimming"
+   "Keeps the light out of habit, not hope",
+   "Counts the tins"
   ],
   "hints": {
-   "The Dimming": "You feel it too. The Eternal Light used to reach the far wall. Now it stops short, and I pour more oil and say nothing. My sister's acolyte says the temple knows why. The temple is too tired to say.",
-   "The Rounds": "I walk the canal at blue hour. Sergeant Dool watches the wall; I keep the wall lit. We nod. That's the whole ceremony.",
-   "The Oil": "The oil runs out faster now. I don't know if the light is dimming or if I'm using more. I've started keeping a tally of the tins. The tally is getting longer."
+   "The Dimming": "You feel it too. The Eternal Light used to reach the far wall; now it stops short of the next street, and I pour more oil and say nothing to anyone. My sister's acolyte swears the temple knows why it's failing. The temple is too tired to say, and I've stopped asking.",
+   "The Rounds": "I walk the canal at blue hour. Dool watches the wall; I keep the wall lit. We nod. That's the whole ceremony, and it's enough, because the alternative is talking about it.",
+   "The Oil": "The oil runs out faster now. I can't tell if the light's dimming or if I'm just pouring more to keep up the appearance. I've started tallying the tins. The tally's getting longer, and the light isn't getting any longer for it."
   },
   "location_id": "99_99_3",
   "notes": "Lamp-keeper of the canal district (all-night duty). Intended use: worldbuilding tie-in (the dimming light), night-shift staff, melancholy quest givers. Relationships: sister is a temple acolyte (Fenna's aunt); quiet ally of Sergeant Dool; old classmate of Preacher Hollis; a regular at Bram's.",
@@ -289,120 +296,120 @@
  },
  "99_99_4": {
   "name": "Old Maren",
-  "description": "A stout woman with a midwife's satchel and a voice that settles a room like a door closing.",
+  "description": "A stout woman with a midwife's satchel that's outlived three husbands and a voice that settles a room the way a closed door does - final, and somehow kind.",
   "traits": [
    "Authoritative",
-   "Warm underneath",
-   "Sees through fuss",
-   "Keeps the village on its feet"
+   "Warm under the business",
+   "Sees through fuss in one look",
+   "Has delivered half the village"
   ],
   "hints": {
-   "Gullwick": "The hamlet on the road past the fletcher's shop is mine to keep. Cato's wagon, Petrus's school, Ysolde's herbs. When a child is born, I name the hour; when one is sick, I name the remedy.",
-   "The City": "I don't go into Luminaria. The city keeps its memories; the village keeps its names. I prefer names.",
-   "The Kids": "Wren, Toby, Fenna, and the twins all think they're too big for me. I've delivered every one of them. I'll deliver the next one too, and I'll name the hour."
+   "Gullwick": "The hamlet past the fletcher's shop is mine to keep - Cato's wagons, Petrus's school, Ysolde's herbs. When a child's born I name the hour; when one's sick I name the remedy. That's the whole job, and I've never once been asked if I'd like a turn off.",
+   "The City": "I don't go into Luminaria. The city keeps its memories and loses its names; the village keeps its names and loses nothing. I've never understood a city that spends its past. I prefer a place that knows what it's called.",
+   "The Kids": "Wren, Toby, and Fenna all think they're too big for me. I delivered every one of them into this world and I'll deliver the next one too, and I'll name the hour, and none of them get to be too big for me first."
   },
   "location_id": "99_99_4",
-  "notes": "Midwife of the Gullwick hamlet (future village). Intended use: village quest hub (lost child, sick farmer, naming quests), quest-giver for village missions. Relationships: Cato's mother-in-law; Petrus's aunt; Ysolde's neighbor; delivered the village kids (Wren, Toby, Fenna, the twins)."
+  "notes": "Midwife of the Gullwick hamlet (future village). Intended use: village quest hub (lost child, sick farmer, naming quests), quest-giver for village missions. Relationships: Cato's mother-in-law; Petrus's aunt; Ysolde's neighbor; delivered the village kids (Wren, Toby, and Fenna)."
  },
  "99_99_5": {
   "name": "Cato the Cartwright",
-  "description": "A broad man with a mallet and a plan, standing in a yard of half-built wagons.",
+  "description": "A broad man with a mallet and a plan, standing in a yard of half-built wagons that he'll finish twice as strong as anyone paid him for, because he can't help himself.",
   "traits": [
    "Methodical",
    "Proud of his joints",
    "Grumbles about the city's roads",
-   "Loyal to his wife"
+   "Builds for the next owner, not the first"
   ],
   "hints": {
-   "The Roads": "The city's roads are a liar. They say 'short cut' and mean 'long argument.' I build wagons that forgive both. Maren says I should forgive people too. I work on it.",
-   "The Order Book": "The alchemist orders a herb tumbrel. The dyer orders a vat cart. The preacher orders nothing, which is the most expensive order of all.",
-   "The Wheel": "If a wheel is true, the wagon is true. If the wagon is true, the road is true. If the road is true, the city is true. The city is not true. I keep building."
+   "The Roads": "The city's roads are liars - they promise a short cut and deliver a long argument. I build wagons that forgive both. Maren says I should forgive people the same way. I work on it. The wagons come easier.",
+   "The Order Book": "The alchemist orders a herb tumbrel, the dyer a vat cart, the herbalist a basket-frame. The preacher orders nothing, which is the most expensive order of all - a man who wants nothing costs you his silence, and his silence costs the village.",
+   "The Wheel": "If the wheel's true, the wagon's true. If the wagon's true, the road's true. If the road's true, the city's true. The city isn't true - I've watched it lie about its own roads. So I keep building the wagons, because the wagons are the part I can make true."
   },
   "location_id": "99_99_5",
   "notes": "Cartwright of Gullwick (future village). Intended use: delivery/transport quests, village crafting, quest givers for wagon jobs. Relationships: Maren's son-in-law; builds for Ysolde (herbalist) and Dagny (dyer); Preacher Hollis's unpaid customer."
  },
  "99_99_6": {
   "name": "Petrus the Schoolmaster",
-  "description": "A thin man with a pointer stick and a patience that shows its seams.",
+  "description": "A thin man with a pointer stick and a patience worn thin at the edges, who pretends the seams show and doesn't, because a child who sees a teacher give up learns to give up too.",
   "traits": [
    "Pedantic",
    "Secretly kind",
-   "Dreads the summer",
-   "Believes in the village"
+   "Dreads the summer break",
+   "Believes every child can learn, just slowly"
   ],
   "hints": {
-   "The School": "Wren, Toby, Fenna, and the twins all sit in my yard, and all of them learn at different speeds. Wren learns in shiny things. Toby learns in hay. Fenna learns in light. The twins learn in bets.",
-   "The City": "I taught in Luminaria once. The city forgets its students. Here, I remember every one of them, which is the whole job.",
-   "The Reading": "If a child can't read, I teach them. If they can read but won't, I make them read to the class. If they can read and will, I make them read to the class anyway. It's the whole job."
+   "The School": "Wren, Toby, and Fenna all sit in my yard and all of them learn at different speeds. Wren learns in shiny things, Toby in hay, Fenna in light. A teacher's whole job is noticing which is which before the term's up.",
+   "The City": "I taught in Luminaria once, where a student is a name on a roster by the second week. Here I remember every one of them, and they remember I remembered, and that's the whole difference between a school and a waiting room.",
+   "The Reading": "If a child can't read, I teach them. If they can read but won't, I make them read to the class. If they can read and will, I make them read to the class anyway - because a child who reads only when watched never learns why they should read at all. It's the whole job, and it's a good one."
   },
   "location_id": "99_99_6",
-  "notes": "Schoolmaster of Gullwick (future village). Intended use: kid quest hub (lost toy, school errand), village flavor, quest givers for teaching/reading quests. Relationships: Maren's nephew; teaches Wren, Toby, Fenna, Rook and Rilla; former city teacher."
+  "notes": "Schoolmaster of Gullwick (future village). Intended use: kid quest hub (lost toy, school errand), village flavor, quest givers for teaching/reading quests. Relationships: Maren's nephew; teaches Wren, Toby, and Fenna; former city teacher."
  },
  "99_99_7": {
   "name": "Wren",
-  "description": "A small, quick kid with a flour-dusted cap and a guilty grin, hat in hand; he runs errands for the inn and owes Oona a crust.",
+  "description": "A small, quick kid in a flour-dusted cap with a guilty grin and his hat already in his hand - he's mid-errand, he owes Oona a crust, and he's decided that's a deal he can renegotiate.",
   "traits": [
    "Mischievous",
-   "Brave about it",
+   "Brave about it, loudly",
    "Terrified of the dungeon",
-   "Loyal to the other kids"
+   "Would trade his lunch for a better story"
   ],
   "hints": {
-   "The Crust": "I stole a crust from Ma Baker. Oona says I owe her. I say I'll pay in shiny things. Shiny things don't rise, she says. I say shiny things don't have to rise. I say they have to shine.",
-   "The Dungeon": "I don't go in there. The walls breathe, the sentry says. I say the walls are just shy. I say I'll go in when I'm bigger. I say I'm already bigger.",
-   "The Shiny Things": "I have a pouch of shiny things. Toby says they're just buttons. Mira says they're just glass. I say they're just shiny. I say I'll trade them for a crust. I say I'll trade them for a whole loaf."
+   "The Crust": "I took a crust from Ma Baker's coolin' rack. Oona says I owe her one. I told her I'd pay in shiny things. She said shiny things don't rise. I told her shiny things don't have to rise - they have to *shine*. She hasn't agreed. I'm still working on her.",
+   "The Dungeon": "I don't go in there. Pip says the walls breathe. They don't breathe - they're just shy, is all. I'll go in when I'm bigger. I'm already bigger. ...Mostly.",
+   "The Shiny Things": "I've got a pouch of shiny things. Toby calls them buttons. Mira calls them glass. They're *shiny*, which is the only word that matters. I'll trade the whole pouch for a crust - or a whole loaf, if I'm feeling brave and you've got the change."
   },
   "location_id": "99_99_7",
-  "notes": "Market kid, age 7 (kid NPC). Intended use: kid quest-givers (lost toy, find coin, retrieve item), flavor, errand quests. Relationships: Ma Baker's favorite; Oona's debtor; Petrus's student; Toby's friend; Mira's fan; the twins' bet subject.",
+  "notes": "Market kid, age 7 (kid NPC). Intended use: kid quest-givers (lost toy, find coin, retrieve item), flavor, errand quests. Relationships: Ma Baker's favorite; Oona's debtor; Petrus's student; Toby's friend; Mira's fan.",
   "shift": "evening"
  },
  "99_99_8": {
   "name": "Toby 'Two-Toes'",
-  "description": "A lean, barefoot kid in a loft of hay, one boot on the floor and one in the air.",
+  "description": "A lean, barefoot kid who lives in the hayloft like it's a castle, one boot on the floor and one in the air, because the second boot is up there somewhere and he's not ready to give up on it.",
   "traits": [
    "Restless",
-   "Loyal",
+   "Loyal to a fault",
    "Lives in the loft",
-   "Knows every horse by name"
+   "Knows every horse by name and most by grievance"
   ],
   "hints": {
-   "The Loft": "Silas says the loft is mine. I say the loft is the city's best seat. I say the horses talk up there. I say the stablemaster listens. I say I'm the only one who hears.",
-   "The City": "I've seen the dungeon from the stable door. I say it's just a big hole. I say I'll fill it with hay. I say I'm the only one who can.",
-   "The Boots": "I have one boot. The other one is in the loft. I say I'll find it. I say I'll find it by morning. I say I'll find it by noon. I say I'll find it by the time the bread is warm."
+   "The Loft": "Silas says the loft's mine. It is - the city's best seat, and I'll die on that hill. The horses talk up here, quiet like. Silas listens when I tell him. He's never once said I'm making it up, and that's how I know I'm not.",
+   "The City": "I've seen the dungeon from the stable door. It's just a big hole, is all. I'll fill it with hay. Silas says you can't fill a hole with hay. I say he hasn't found the right hole yet, and he never looked as hard as I have.",
+   "The Boots": "I've got one boot. The other's in the loft, somewhere, and I will find it. I'll find it by morning, or by noon, or by the time the bread's warm - one of those. The loft's big and the hay's deep and I'm patient, mostly."
   },
   "location_id": "99_99_8",
-  "notes": "Stablehand kid, age 9, ward of Silas the stablemaster (kid NPC). Intended use: kid quest-givers (feed the horse, find a lost shoe, retrieve item), stable flavor. Relationships: Silas's ward; Wren's friend; Petrus's student; the twins' bet subject."
+  "notes": "Stablehand kid, age 9, ward of Silas the stablemaster (kid NPC). Intended use: kid quest-givers (feed the horse, find a lost shoe, retrieve item), stable flavor. Relationships: Silas's ward; Wren's friend; Petrus's student."
  },
  "99_99_9": {
   "name": "Fenna",
-  "description": "A small, solemn kid in a temple sash, holding a candle that's too big for her.",
+  "description": "A small, solemn kid in a temple sash that drags on the ground, holding a candle far too big for her hands and refusing, every single day, to put it down.",
   "traits": [
-   "Solemn",
-   "Curious",
+   "Solemn past her years",
+   "Curious in a quiet way",
    "Adores the priestess",
-   "Keeps the light"
+   "Insists on holding the candle"
   ],
   "hints": {
-   "The Light": "My aunt says the temple knows why the light is dimming. The temple is too tired to say. I say I'll ask the priestess. I say she'll tell me. I say I'm the only one who'll ask.",
-   "The School": "Petrus says I learn in light. I say I learn in everything. I say Wren learns in shiny things. I say shiny things are just light that fell down.",
-   "The Candle": "My candle is too big for me. I say I'll hold it anyway. I say I'll hold it till the light comes back. I say I'll hold it till the temple tells me why. I say I'll hold it till I'm bigger."
+   "The Light": "My aunt says the temple knows why the light's dimming. The temple's too tired to say. I'll ask the priestess myself - she'll tell me, because I'm small and she can't say no to small. I'm the only one asking, and I'll keep asking till she does.",
+   "The School": "Petrus says I learn in light. I learn in everything - that's not the same as showing off, it's just true. Wren learns in shiny things. Shiny things are just light that fell down, which is why we get along.",
+   "The Candle": "My candle's too big for me. I hold it anyway. I'll hold it till the light comes back, or till the temple tells me why, or till I'm too big for it - whichever comes first. It's not that hard. My hands just haven't caught up yet."
   },
   "location_id": "99_99_9",
   "notes": "Temple acolyte kid, age 6, niece of lamp-keeper Ivo (kid NPC). Intended use: kid quest-givers (light the candle, find the sash, retrieve item), temple flavor. Relationships: Ivo's niece (sister's daughter); adores the high priestess; Petrus's student; Wren's friend."
  },
  "99_99_10": {
   "name": "The Riddle-Grinder",
-  "description": "A hooded fortune-teller with a voice like a door on a hinge; she sells riddles for coins and means most of them, which is the unsettling part.",
+  "description": "A hooded fortune-teller with a voice like a door on a hinge, selling riddles for coins - and meaning most of them, which is the part that should worry you, because a con artist who's *good* is far more dangerous than one who isn't.",
   "traits": [
    "Mysterious",
-   "Actually a con artist",
-   "Genuinely kind",
-   "Sells riddles for coins"
+   "A con artist who means it",
+   "Genuinely kind under the act",
+   "Prices truth higher than comfort"
   ],
   "hints": {
-   "The Riddles": "A coin for a riddle. Two coins for the answer. Three coins for the truth. Most people stop at two. The ones who pay three are the ones I remember.",
-   "The City": "I've seen Luminaria forget its name. I say the city is just a riddle that's too tired to solve. I say I'm the only one who'll solve it. I say I'm the only one who cares.",
-   "The Truth": "The truth is a coin you don't get back. I sell it anyway. The ones who buy it are the ones who remember. The ones who don't are the ones I forget."
+   "The Riddles": "A coin for a riddle, two for the answer, three for the truth. Most stop at two - the answer's enough to live on. The ones who pay three are the ones I remember, because they wanted the thing that actually costs something.",
+   "The City": "I've seen this city forget its own name and pay to be told it was always there. Luminaria's a riddle too tired to solve, and everyone's agreed to stop asking. I'm still asking. That's the whole trade - I sell the questions other people fired.",
+   "The Truth": "The truth's a coin you don't get back, and I sell it anyway, because someone should. The ones who buy it remember. The ones who don't are the ones I forget - and I don't forget many, so when I do, it's a kind of mercy."
   },
   "location_id": "99_99_10",
   "notes": "Wandering fortune-teller/riddle-seller (flavor NPC, con artist). Intended use: riddle quests, flavor, quest givers for riddle/truth quests. Relationships: no fixed relationships; a regular at Bram's; the crier's confidant.",
@@ -410,68 +417,68 @@
  },
  "99_99_11": {
   "name": "Grist the Chime-Tuner",
-  "description": "A stooped man with a tuning fork and a grudge, standing by the temple chimes.",
+  "description": "A stooped man with a tuning fork and a grudge older than the chimes, standing under the temple bells like a man guarding a claim he won't explain.",
   "traits": [
    "Grumpy",
    "Proud of his work",
-   "Hates the crier",
-   "Keeps the chimes true"
+   "Holds a grudge against the crier",
+   "Will not let a bell ring false"
   ],
   "hints": {
-   "The Chimes": "I tune the temple chimes. The crier blames me for his muffled voice. I say his voice is muffled because he's screaming. The chimes are true; the crier is the problem.",
-   "The City": "The city's bells all ring 'all is well.' I've tuned them and they're flat. A flat bell is a lying bell. I fix the temple chimes because the temple can't. The city's bells I leave, to ring their flat lies.",
-   "The Fork": "I carry a tuning fork. If a chime won't ring true, I strike the fork and hold it to the chime's throat. If a person won't speak true, I strike the fork and hold it to theirs. The crier has been forked nine times. He's still screaming."
+   "The Chimes": "I tune the temple chimes. The crier blames me for his muffled voice. His voice is muffled because he screams for a living - the chimes are true, and the crier is the problem, and I'd tune *him* if the bishop allowed it.",
+   "The City": "Every bell in this city rings 'all is well,' and every one of them is flat. A flat bell's a lying bell. I fix the temple chimes because the temple's too proud and too tired to; the city's bells I leave to ring their flat lies, because a man can only tune so many and some lies deserve to keep ringing.",
+   "The Fork": "I carry a tuning fork. A chime won't ring true? I strike the fork and hold it to the chime's throat. A man won't speak true? Same fork, different throat. The crier's been forked nine times. He's still screaming. I consider that a work in progress."
   },
   "location_id": "99_99_11",
   "notes": "Chime-tuner of the temple (flavor NPC, grumpy). Intended use: flavor, quest givers for chime/bell quests, temple staff. Relationships: the crier's rival; tunes the temple chimes; a regular at Bram's."
  },
  "99_99_12": {
   "name": "Ada the Cartographer",
-  "description": "A sharp-eyed woman with a compass and a map that's always half-finished.",
+  "description": "A sharp-eyed woman with a compass and a map that's always half-finished, because a finished map means she's stopped walking, and she hasn't stopped walking since the dungeon first opened.",
   "traits": [
    "Precise",
-   "Obsessive",
-   "Argues with the archivist",
-   "Maps the dungeon entrances"
+   "Obsessive about unfinished things",
+   "Argues with the archivist on principle",
+   "Maps the dungeon entrances, twice"
   ],
   "hints": {
-   "The Maps": "I map the dungeon entrances. The archivist says the dungeon is fickle. I say a fickle dungeon is just a map nobody's finished. I'll finish it. I'll finish it whether the dungeon wants to be finished or not.",
-   "The City": "The city's streets say 'short cut' and mean 'long argument.' I've walked every short cut. I've marked every long argument. My maps are the only thing in the city that tells you which is which. The city would rather you get lost. I won't let you.",
-   "The Compass": "My compass doesn't point north. It points to the dungeon. I've tried to fix it. It's not broken. It's just more honest than a north. If you're ever lost, follow my compass. If you're never lost, you've never been lost in a dungeon."
+   "The Maps": "I map the dungeon entrances. Xylos says the dungeon's fickle. A fickle dungeon is just a map nobody's finished yet. I'll finish it - whether the dungeon wants to be finished or not, and it doesn't, which is precisely why I will.",
+   "The City": "The city's streets promise a short cut and deliver a long argument. I've walked every short cut and marked every long argument, and my maps are the only thing in this city that tells you which is which. The city would rather you got lost. I've decided not to let that happen on my watch.",
+   "The Compass": "My compass doesn't point north - it points to the dungeon. I've tried to fix it. It isn't broken; it's just more honest than north. If you're ever lost, follow it. If you've never been lost, you've never been lost in a dungeon, and you've never really been anywhere."
   },
   "location_id": "99_99_12",
   "notes": "Cartographer of the dungeon entrances (flavor NPC, obsessive). Intended use: dungeon mapping quests, flavor, quest givers for map/navigation quests. Relationships: collaborates with the archivist Xylos; argues with the fletcher Elias; a regular at Bram's."
  },
  "99_99_13": {
   "name": "Brother Anselm",
-  "description": "A quiet monk with a virtue ledger and a patience that shows its seams.",
+  "description": "A quiet monk with a virtue ledger he keeps himself, because the priestess won't, and a patience that shows its seams only to people who've earned the trouble of noticing.",
   "traits": [
    "Quiet",
-   "Dutiful",
-   "Resents the priestess",
-   "Keeps the virtue ledger"
+   "Dutiful past being asked",
+   "Resents the priestess, quietly",
+   "Keeps the ledger the temple won't"
   ],
   "hints": {
-   "The Ledger": "I keep the virtue ledger. The priestess calls it a chore. A chore is what you call a duty when you're too tired to do it. I do it. Every sin, every redemption, every 50-for-a-point exchange. The ledger doesn't forget, so the city doesn't have to.",
-   "The City": "The city says 'all is well' and means 'all is quiet.' Quiet is just well that's stopped moving. I've written down every time the city went quiet. The ledger is the only record of what the city pretends it wasn't. I keep it because the priestess won't.",
-   "The Pen": "I have a pen and a well of ink. The priestess has a sigh and a schedule. The pen is faster. The ink is longer. When the city's virtue runs out, the ledger still has a line for it. I'll write the line. I always write the line."
+   "The Ledger": "I keep the virtue ledger; the priestess calls it a chore, which is what you call a duty when you're too tired to do it. I'm not too tired. Every sin, every redemption, every fifty-for-a-point exchange - I write it down, because the ledger doesn't forget, and in this city that means someone has to.",
+   "The City": "The city says it's well when it's only quiet, and quiet is just well that's stopped moving. I've written down every time it went quiet. The ledger's the only record of what this city pretends it wasn't, and I keep it because the priestess won't, and because a record no one keeps is just a rumor with better handwriting.",
+   "The Pen": "I have a pen and a well of ink; the priestess has a sigh and a schedule. The pen's faster and the ink's longer, and when the city's virtue runs out the ledger still has a line for it. I'll write the line. I always write the line. That's the whole vow, and I've never once broken it."
   },
   "location_id": "99_99_13",
   "notes": "Temple monk, keeper of the virtue ledger (flavor NPC, dutiful). Intended use: temple staff, virtue quests, flavor. Relationships: the high priestess's reluctant assistant; a regular at Bram's."
  },
  "99_99_14": {
   "name": "Mira the Tumbler",
-  "description": "A quick, laughing woman with a juggling bag and a crowd that's always half-formed; the kids call her their idol and Slippery Pete calls her a nuisance.",
+  "description": "A quick, laughing woman with a juggling bag and a crowd that's always half-formed around her; the kids call her their idol, and Slippery Pete calls her a nuisance, which is the highest praise either of them gives.",
   "traits": [
    "Joyful",
-   "Competitive",
+   "Competitive with Pete, not the kids",
    "The kids' idol",
-   "Rivals Slippery Pete"
+   "Gives instead of sells, on principle"
   ],
   "hints": {
-   "The Crowd": "I juggle. The kids watch. Slippery Pete sells. I don't sell. I give. The kids are the only honest thing in the market, and I'm the only one who gives them back. Pete's got a bag of glass. I've got a bag of light.",
-   "The City": "The city's crowds say 'all is well' and mean 'all is quiet.' A quiet crowd is a crowd that's stopped clapping. I haven't stopped clapping. I haven't stopped juggling. If the city's crowd goes quiet, I start a new one. I start it with the kids. The kids never go quiet.",
-   "The Bag": "My juggling bag holds three balls and a secret. The three balls are for the crowd. The secret is for the kids. If a kid ever looks like they're going to stop believing, I pull the secret out. It's just a fourth ball. But it's a fourth ball that only they can see. It's enough."
+   "The Crowd": "I juggle, the kids watch, and Pete sells - I don't sell, I give, because the kids are the only honest thing in this market and they shouldn't have to pay to be given something. Pete's got a bag of glass. I've got a bag of light, and the light's free, which is the whole argument.",
+   "The City": "The city's crowds have gone still, and a still crowd's a crowd that's stopped clapping. I haven't stopped clapping and I haven't stopped juggling. If the city's crowd goes quiet I'll start a new one, and I'll start it with the kids, because the kids never go quiet - you have to work at it, and they've never worked at it once.",
+   "The Bag": "My bag holds three balls and a secret. The three balls are for the crowd; the secret's for the kids. If a kid ever looks like they're about to stop believing, I pull the secret out - it's just a fourth ball, but it's a fourth ball only they can see. That's enough. It's always been enough."
   },
   "location_id": "99_99_14",
   "notes": "Street performer/juggler (flavor NPC, the kids' idol). Intended use: kid flavor, market quests, quest givers for crowd/performance quests. Relationships: Wren's idol; Slippery Pete's rival; a regular at Bram's.",
@@ -479,17 +486,17 @@
  },
  "99_99_15": {
   "name": "Cornelius 'Corn' Vane",
-  "description": "A retired soldier with a gruff voice and a pocket full of old poetry; he sells military surplus and hisses a verse under his breath when no one's listening.",
+  "description": "A retired soldier with a gruff voice and a pocket full of old poetry, selling military surplus and hissing a verse under his breath whenever he thinks no one's listening - which is never, because the poetry is the only part of him still on duty.",
   "traits": [
    "Gruff",
    "Secretly a poet",
    "Old friend of the captain",
-   "Sells military surplus"
+   "Sells the war's leftovers, remembers the war"
   ],
   "hints": {
-   "The Surplus": "I sell old military surplus. The captain calls me a hazard. A hazard is what you call a man who's still got his head after the war. I've got my head. I've got a cart of swords that don't need to be. I sell them to people who think they do.",
-   "The City": "The city's soldiers say 'all is well' and mean 'all is quiet.' I've been quiet. I've been well. Now I'm neither, and I'm selling the proof. The surplus is the only honest thing in the market. It's all the gear the war left behind. I'm the only one who'll sell it. I'm the only one who'll remember it.",
-   "The Poetry": "I've got a pocket full of old poetry. I wrote it in the war. I don't read it out loud. I read it to the captain, once, and he signed a form. I read it to the city, sometimes, in the margins of the surplus list. The city doesn't rhyme. I rhyme anyway. Rhyming is the only surplus the war left me that I can't sell."
+   "The Surplus": "I sell old military surplus. Halloway calls me a hazard - a hazard's what you call a man who's still got his head after the war, and I've got my head and a cart of swords that don't need to be carried. I sell them to people who think they do, which is most people, which is the market.",
+   "The City": "The city's soldiers say they're fine and mean they've stopped feeling anything. I was fine, I was empty, and now I'm neither, and the surplus is the proof - it's all the gear the war left behind, and someone has to sell it and remember it, and I'm the only man left who does both. The rest went home. I never did.",
+   "The Poetry": "I've got a pocket full of old poetry I wrote in the war. I don't read it out loud - I read it to Halloway once, and he signed a form, and that was that. I read it to the city sometimes, in the margins of the surplus list. The city doesn't rhyme. I rhyme anyway. Rhyming's the only surplus the war left me that I can't sell, and I've decided not to try."
   },
   "location_id": "99_99_15",
   "notes": "Retired soldier, seller of military surplus (flavor NPC, gruff veteran). Intended use: military quests, flavor, quest givers for surplus/weapon quests. Relationships: old friend of Captain Halloway; a regular at Bram's.",
@@ -497,51 +504,34 @@
  },
  "99_99_16": {
   "name": "Ysolde the Herbalist",
-  "description": "A quiet woman with a basket of herbs and a patience that shows its seams.",
+  "description": "A quiet woman with a basket of herbs and a patience that shows its seams only to the herbs, which she trusts more than she trusts anyone, which is saying less than it sounds.",
   "traits": [
    "Quiet",
-   "Knowledgeable",
-   "Supplies the alchemist",
-   "Keeps the village's remedies"
+   "Knows more than she lets on",
+   "Supplies the alchemist, on her terms",
+   "Reads the season before she reads a face"
   ],
   "hints": {
-   "The Herbs": "I forage medicinal herbs. The alchemist calls me his supplier. A supplier is what you call a woman who knows more than you do and won't say it. I know more than Zale. I know it because the herbs tell me. I tell the village. I tell Zale only what he can afford.",
-   "The City": "The city's remedies say 'all is well' and mean 'all is quiet.' A quiet remedy is one that's stopped working. I've kept the village's remedies working. I keep the alchemist's working too, for a price. The herbs are the only honest thing in the village. They don't pretend. They just grow, or they don't. I plant them either way.",
-   "The Basket": "My basket holds what the season gives and what the season withholds. The season withholds a lot these days. The light's dimming and the herbs know it before I do. I've started keeping a tally of what the basket comes up short on. The tally's getting longer. I plant extra. I always plant extra."
+   "The Herbs": "I forage medicinal herbs. Zale calls me his supplier, which is what you call a woman who knows more than you do and won't say it. I know more than Zale - the herbs tell me, and they've never once been wrong. I tell the village everything; I tell Zale only what he can afford, which is less than he thinks.",
+   "The City": "The city's remedies say they work and mean they've stopped working, and a remedy that's stopped working is worse than no remedy at all. I've kept the village's remedies working and the alchemist's working too, for a price. The herbs are the only honest thing here - they don't pretend, they just grow or they don't, and I plant them either way, because a thing that grows is worth more than a thing that promises.",
+   "The Basket": "My basket holds what the season gives and what the season withholds, and lately the season withholds a lot. The light's dimming and the herbs know it before I do - they've gone to seed early, like they're bracing. I keep a tally of what the basket comes up short on, and I plant extra anyway, because the season's wrong and I refuse to be right along with it."
   },
   "location_id": "99_99_16",
   "notes": "Herbalist of Gullwick (future village). Intended use: village quests, alchemy supply, quest givers for herb/remedy quests. Relationships: Zale the alchemist's supplier; Maren's neighbor; Cato's customer."
  },
- "99_99_17": {
-  "name": "Rook and Rilla",
-  "description": "A pair of street racers with a bet and a grin, always half a step ahead.",
-  "traits": [
-   "Competitive",
-   "Fast",
-   "The crier's confidant",
-   "Bet on everything"
-  ],
-  "hints": {
-   "The Bets": "We bet on everything. Oona says we're her rivals. Rivals is what you call two kids who've never lost and are about to. We've bet on bread, on bells, on the crier's next word. We've never lost. Once. We're not telling who lost.",
-   "The City": "The city's bets say 'all is well' and mean 'all is quiet.' A quiet bet is one nobody's making. We make bets. We make them loud. If the city's bets go quiet, we start a new one. We start it with Oona. Oona never goes quiet. Oona never loses either. That's the bet we can't win.",
-   "The Race": "We race. The crier screams. Oona chases. We don't run for first. We run for the bet. If you're ever lost, follow us. If you're ever won, don't follow us. We've won everything except the bet against Oona. We'll keep racing. We'll keep racing till Oona blinks. Oona doesn't blink."
-  },
-  "location_id": "99_99_17",
-  "notes": "Street racer twins (flavor NPC, competitive). Intended use: race quests, market flavor, quest givers for bet/race quests. Relationships: Oona's rivals; the crier's confidant; Petrus's students; Wren and Toby's bet subjects."
- },
  "99_99_18": {
   "name": "Preacher Hollis",
-  "description": "A traveling preacher with a voice that's always half a step too loud; he preaches about the dimming and the villagers love him for it.",
+  "description": "A traveling preacher with a voice half a step too loud for any room he's in, preaching about the dimming light - and the villagers love him for it, because he's the only one willing to say the quiet part at a volume.",
   "traits": [
    "Earnest",
-   "Slightly unhinged",
-   "The villagers love him",
-   "Preaches about the dimming"
+   "Slightly unhinged, entirely right",
+   "The villagers love him for it",
+   "Preaches the dimming at a volume"
   ],
   "hints": {
-   "The Dimming": "I preach about the dimming light. The villagers say I'm the only one who'll save them. I'm not. The light's not a thing you save. It's a thing you keep. You keep it the way you keep a candle. You keep it by not letting it go out. I'm the only one who's noticed it's going out. I'll keep it.",
-   "The City": "The city's light says 'all is well' and means 'all is quiet.' A quiet light is one that's stopped reaching. I've watched it stop reaching. I've watched it stop. I'm the only one who'll say it's stopping. I'll say it loud. I'll say it till the city hears. The city's been quiet too long. I'm the only one who'll make it loud again.",
-   "The Words": "I've got a voice. It's too loud. I know it's too loud. The crier's voice is too loud too, but he screams news. I scream truth. The villagers love me because I scream it in their direction. I've got words that don't stop. I'll keep them going. I'll keep them going till the light comes back. I'll keep them going even if it doesn't."
+   "The Dimming": "I preach about the dimming light. The villagers say I'm the one who'll save them. I'm not - the light's not a thing you save, it's a thing you *keep*, the way you keep a candle: by not letting it go out. I'm the only one who's noticed it's going out, and I'll keep it, and I'll keep saying it till someone else notices.",
+   "The City": "The city's light says it's strong and means it's stopped reaching. I've watched it stop reaching, and I've watched it stop, and I'm the only one willing to say so at a volume. The city's been quiet too long. I'll say it loud till the city hears, and if it doesn't hear, I'll say it louder - that's the sermon, and the sermon isn't finished.",
+   "The Words": "I've got a voice and it's too loud - I know it's too loud. The crier's loud too, but he screams news; I scream truth, and the villagers love me for screaming it in their direction. I've got words that don't stop. I'll keep them going till the light comes back, and I'll keep them going even if it doesn't, because a truth unsaid is a light put out."
   },
   "location_id": "99_99_18",
   "notes": "Traveling preacher (flavor NPC, earnest). Intended use: village quests, flavor, quest givers for sermon/light quests. Relationships: Ivo's old classmate; a regular at Bram's; Cato's unpaid customer.",
@@ -549,17 +539,17 @@
  },
  "99_99_19": {
   "name": "Dagny the Dyer",
-  "description": "A sharp-eyed woman with a vat of dye and a patience that shows its seams.",
+  "description": "A sharp-eyed woman with a vat of dye too hot to argue with and a patience that shows its seams only to the cloth, which she respects more than she respects anyone, which is how she stays sharp.",
   "traits": [
    "Sharp",
    "Proud of her vats",
-   "Supplies the inn",
-   "The kids dare each other to get close"
+   "Supplies the inn's silks",
+   "Dares the kids to get close, wins every time"
   ],
   "hints": {
-   "The Vats": "I dye cloth. The inn calls me her supplier. A supplier is what you call a woman whose vats are too hot to argue with. My vats are too hot to argue with. I dye Mistress Valerica's silks. I dye the city's cloth. I dye what the season gives and what the season withholds. The vats are the only honest thing in the canal district. They don't pretend. They just color, or they scorch. I color.",
-   "The City": "The city's cloth says 'all is well' and means 'all is quiet.' A quiet cloth is one that's stopped being dyed. I've kept the city's cloth dyed. I keep it dyed whether the city wants it or not. The vats are the only honest thing in the city. They don't lie about what they're. I dye what they are. The city's been quiet too long. I'll dye it loud.",
-   "The Silk": "I dye silk. The silk is too fine to argue with. I dye it anyway. I dye Mistress Valerica's silks for the front rooms. I dye the back-room silks for the 'private' suites. I don't ask what the back rooms are for. I just dye them. The silk doesn't ask either. It just takes the color. The city's been quiet too long. I'll dye it a color it's never had."
+   "The Vats": "I dye cloth. Valerica calls me her supplier, which is what you call a woman whose vats are too hot to argue with - and mine are. I dye her silks, I dye the city's cloth, I dye what the season gives and withholds. The vats are the only honest thing in the canal district: they don't pretend, they just color or they scorch. I color. That's the whole trade.",
+   "The City": "The city's cloth says it's fine and means it's stopped being dyed, and undyed cloth is just cloth that's given up. I've kept the city's cloth dyed whether it wants it or not, because the vats don't lie about what they are and neither will I. I'll dye it loud, and if it doesn't like the color, it can wear it anyway.",
+   "The Silk": "I dye silk - too fine to argue with, so I dye it anyway. Valerica's silks for the front rooms, and the back-room silks for the 'private' suites. I don't ask what the back rooms are for; I just dye them. The silk doesn't ask either - it just takes the color, which is more honesty than most of my customers manage. I'll dye the city a color it's never had, and let it figure out what it means."
   },
   "location_id": "99_99_19",
   "notes": "Dyer of the canal district (flavor NPC, sharp). Intended use: canal district quests, flavor, quest givers for dye/cloth quests. Relationships: supplies Mistress Valerica with silks; Cato's customer; the kids' dare subject."
