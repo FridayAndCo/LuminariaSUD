@@ -25,6 +25,7 @@ import json
 import random
 import os
 import re
+import hashlib
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -41,6 +42,15 @@ WORLD_FILE = os.path.join(STATE_DIR, "world_map.json")
 # value. Old saves (no field) are treated as SAVE_VERSION_BASE and migrated.
 SAVE_VERSION = 2
 SAVE_VERSION_BASE = 1
+
+# ---- Overworld / POI (z=11) ----
+# The overworld is a lazy 2D grid of tiles; POIs (points of interest -
+# caves, towns) are self-contained room graphs entered via a plane switch.
+OVERWORLD_Z = 11
+POI_SPACING = 12        # Poisson-disk exclusion radius for POI placement
+POI_DENSITY = 0.03      # fraction of tiles eligible to host a POI
+CAVE_SIZE = (5, 10)     # room-count range for a small cave / dungeon
+TOWN_GATE_TILE = (0, -2)   # the overworld tile just outside the Lantern Close
 
 # ---- play modes: "single" (one character, the classic run) and "multi"
 # (a fixed roster of up to 4 continuously-saved characters: P1 = the Caller,
@@ -1242,6 +1252,9 @@ class WorldMap:
         self.engine_phase = 0
         self.rooms = {}
         self.town_rooms = {}
+        self.pois = {}          # poi_id -> {id,type,seed,anchor,size,generated}
+        self.poi_rooms = {}     # poi_id -> {local_room_id: room}
+        self.active_poi = None  # poi_id of the POI frame the player is in
         self.ledger = {}
         self.save_version = SAVE_VERSION
         self.generator = DungeonGenerator(self.seed)
@@ -1256,7 +1269,17 @@ class WorldMap:
                 raw = None
             self._migrate_world(raw)
             self._migrate_ways()
+            if isinstance(raw, dict):
+                self.pois = raw.get("pois", {}) or {}
+                self.poi_rooms = raw.get("poi_rooms", {}) or {}
+                self.active_poi = raw.get("active_poi", None)
         self.town_rooms = _load_json("town_map.json", {})
+        # The town gate is always open to the overworld: the Lantern Close
+        # (0_-2_0) carries an 'Out' exit to the gate tile (0_-2_11). Added
+        # dynamically because town_rooms reloads from the JSON each load.
+        _lc = self.town_rooms.get("0_-2_0")
+        if _lc is not None:
+            _lc.setdefault("exits", {})["Out"] = f"0_-2_{OVERWORLD_Z}"
         load_ledger()
         self.ledger = LEDGER
 
@@ -1354,8 +1377,187 @@ class WorldMap:
 
     def save(self):
         with open(WORLD_FILE, "w") as f:
-            json.dump({"save_version": SAVE_VERSION, "rooms": self.rooms},
+            json.dump({"save_version": SAVE_VERSION, "rooms": self.rooms,
+                       "pois": self.pois, "poi_rooms": self.poi_rooms,
+                       "active_poi": self.active_poi},
                       f, indent=4)
+
+    # ---- Overworld (z=11) + POI machinery ----
+    # The overworld is a lazy 2D grid of tiles; each tile is a pure function of
+    # its coordinates + the world seed, so the grid can be "fairly huge" without
+    # living in memory. POIs (points of interest - caves, towns) are
+    # self-contained room graphs entered via a plane switch (active_poi).
+    def _ow_noise(self, x, y):
+        """Deterministic value noise in [0,1) from a coordinate pair."""
+        h = int(hashlib.md5(f"{self.seed}:{x}:{y}".encode()).hexdigest(), 16)
+        return (h % 100000) / 100000.0
+
+    def _ow_terrain(self, x, y):
+        """Overworld terrain type for a tile (a pure function of coords+seed)."""
+        n = self._ow_noise(x, y)
+        if n < 0.18:
+            return "Mountain Pass"
+        if n < 0.38:
+            return "Hills"
+        if n < 0.62:
+            return "Forest"
+        if n < 0.82:
+            return "Plains"
+        return "Marsh"
+
+    def _ow_tile(self, x, y):
+        """Build the overworld tile at (x, y) on z=11 (cached in self.rooms).
+
+        A tile carries its terrain, the four cardinal exits to its neighbors,
+        and - where a POI sits - a poi_ref + an 'enter' affordance. The town
+        gate tile also carries an 'In' exit back into Luminaria.
+        """
+        z = OVERWORLD_Z
+        rid = f"{x}_{y}_{z}"
+        if rid in self.rooms:
+            return self.rooms[rid]
+        terrain = self._ow_terrain(x, y)
+        exits = {"North": f"{x}_{y + 1}_{z}", "South": f"{x}_{y - 1}_{z}",
+                 "East": f"{x + 1}_{y}_{z}", "West": f"{x - 1}_{y}_{z}"}
+        room = {
+            "name": f"{terrain} ({x}, {y})",
+            "type": "Overworld",
+            "description": f"Open {terrain.lower()} stretches in every direction, "
+                           f"the sky wide and empty.",
+            "visual_tags": [terrain.lower(), "open sky"],
+            "encounter": "None",
+            "exits": exits,
+            "doors": {},
+            "obstacles": {},
+        }
+        poi = self._poi_at(x, y)
+        if poi:
+            room["poi_ref"] = poi["id"]
+            room["poi_type"] = poi["type"]
+            room["description"] += (f"  A {poi['type']} is here - "
+                                    f"try 'enter' to go inside.")
+        if (x, y) == TOWN_GATE_TILE:
+            room["exits"]["In"] = "0_-2_0"   # back into the Lantern Close
+            room["description"] += "  The town gate stands open to the east."
+        self.rooms[rid] = room
+        self.save()
+        return room
+
+    def _poi_at(self, x, y):
+        """The POI record at overworld (x, y), or None. Placement is a pure
+        function of the world seed: a coarse grid, each cell a fixed chance to
+        host a POI (cave or town), the town-gate cell always reserved."""
+        if (x, y) == TOWN_GATE_TILE:
+            return None
+        cell = (x // POI_SPACING, y // POI_SPACING)
+        key = f"{self.seed}:poi:{cell[0]}:{cell[1]}"
+        h = int(hashlib.md5(key.encode()).hexdigest(), 16)
+        if (h % 1000) / 1000.0 > POI_DENSITY:
+            return None
+        # Anchor inside the cell (deterministic offset), typed by a 2nd hash.
+        ax = cell[0] * POI_SPACING + (h // 1000) % POI_SPACING
+        ay = cell[1] * POI_SPACING + (h // 1000000) % POI_SPACING
+        if (ax, ay) == TOWN_GATE_TILE:
+            return None
+        ptype = "town" if ((h // 100000) % 100) < 30 else "cave"
+        pseed = (h // 10000000) % 100000
+        pid = f"poi_{ax}_{ay}"
+        rec = {"id": pid, "type": ptype, "seed": pseed,
+               "anchor": [ax, ay], "size": "small", "generated": False}
+        if pid not in self.pois:
+            self.pois[pid] = rec
+            self.save()
+        return self.pois[pid]
+
+    def _get_poi(self, pid):
+        """Ensure a POI's room graph exists (generated deterministically from
+        its seed) and return {local_room_id: room}."""
+        if pid in self.poi_rooms:
+            return self.poi_rooms[pid]
+        rec = self.pois.get(pid)
+        if rec is None:
+            return {}
+        if rec["type"] == "cave":
+            rooms = self._gen_cave(rec)
+        elif rec["type"] == "town":
+            rooms = self._gen_town(rec)
+        else:
+            rooms = {}
+        self.poi_rooms[pid] = rooms
+        rec["generated"] = True
+        self.save()
+        return rooms
+
+    def _gen_cave(self, rec):
+        """A small cave / dungeon: a handful of rooms, seeded by rec['seed'].
+
+        The entrance is at local (0,0,0) with an 'Up' exit back to the
+        overworld; the rest is a tight cluster with combat/loot/trap rooms.
+        Deterministic per (world_seed, poi_id)."""
+        random.seed(f"{self.seed}:{rec['id']}")
+        n = random.randint(*CAVE_SIZE)
+        cells = [(0, 0)]
+        seen = {(0, 0)}
+        while len(cells) < n:
+            cx, cy = random.choice(cells)
+            dx, dy = random.choice([(1, 0), (-1, 0), (0, 1), (0, -1)])
+            nx, ny = cx + dx, cy + dy
+            if (nx, ny) not in seen:
+                cells.append((nx, ny))
+                seen.add((nx, ny))
+        cell_by_grid = {}
+        rooms = {}
+        for i, (cx, cy) in enumerate(cells):
+            room_id = f"{cx}_{cy}_0"
+            cell_by_grid[(cx, cy)] = room_id
+            if (cx, cy) == (0, 0):
+                rtype, name = "Corridor", "Cave Entrance"
+            else:
+                rtype = random.choices(
+                    ["Combat", "Loot", "Empty", "Trap"],
+                    weights=[40, 20, 30, 10])[0]
+                name = f"Cave Chamber {i}"
+            lit = random.random() < 0.5
+            rooms[room_id] = {
+                "name": name, "type": rtype,
+                "encounter": self.generator._stock_monster(-1) if rtype == "Combat" else "None",
+                "loot": self.generator._stock_loot(-1) if rtype == "Loot" else None,
+                "container": "Chest" if rtype == "Loot" else None,
+                "trap": (rtype == "Trap"),
+                "trap_type": random.choice(list(TRAP_DATA.keys()) or ["Spike Pit"]) if rtype == "Trap" else None,
+                "locked_room": False, "secret": False, "chest": None,
+                "visual_tags": (["rock walls", "damp air", "faint light"] if lit
+                                else ["rock walls", "damp air", "oppressive darkness"]),
+                "exits": {}, "doors": {}, "obstacles": {},
+                "theme": "Cave", "atmosphere": "a low, echoing hollow",
+            }
+        # Link cardinal adjacencies both ways.
+        for (cx, cy), room_id in cell_by_grid.items():
+            for dx, dy, direction in [(1, 0, "East"), (-1, 0, "West"),
+                                      (0, 1, "North"), (0, -1, "South")]:
+                nb = (cx + dx, cy + dy)
+                if nb in cell_by_grid:
+                    rooms[room_id]["exits"][direction] = cell_by_grid[nb]
+        # The way back out: 'Up' from the entrance.
+        entrance = rooms["0_0_0"]
+        entrance["exits"]["Up"] = "OVERWORLD"
+        entrance["stairs_up"] = True
+        entrance["description"] = ("The cave mouth opens behind you, the "
+                                   "overworld bright above - 'up' to leave.")
+        entrance["visual_tags"].append("the cave mouth, overworld above")
+        return rooms
+
+    def _gen_town(self, rec):
+        """Placeholder town generator (Phase 2). Returns a single gate room so
+        a town POI is enterable but empty until the real generator lands."""
+        random.seed(f"{self.seed}:{rec['id']}")
+        return {"0_0_0": {
+            "name": "Town Gate", "type": "Town",
+            "description": "A rough gate; the town beyond is still forming.",
+            "visual_tags": ["wooden gate", "dirt road"],
+            "encounter": "None", "exits": {"Up": "OVERWORLD"},
+            "doors": {}, "obstacles": {}, "stairs_up": True,
+        }}
 
     def wipe_floors(self, z_threshold):
         keys_to_delete = [rid for rid in self.rooms if int(rid.split("_")[-1]) <= z_threshold]
@@ -1366,8 +1568,17 @@ class WorldMap:
     def get_room(self, x, y, z):
         room_id = f"{x}_{y}_{z}"
         room = None
-        if room_id in self.town_rooms:
+        if self.active_poi:
+            # Inside a POI: the coordinate frame is the POI's local space.
+            poi_rooms = self._get_poi(self.active_poi)
+            base = poi_rooms.get(room_id)
+            room = base.copy() if base else {
+                "name": "The Void", "type": "Void",
+                "description": "There is nothing here.", "exits": {}}
+        elif room_id in self.town_rooms:
             room = self.town_rooms[room_id].copy()
+        elif z == OVERWORLD_Z:
+            room = self._ow_tile(x, y).copy()
         elif room_id in self.rooms:
             room = self.rooms[room_id].copy()
         elif z < 0:
@@ -1679,6 +1890,9 @@ class GameEngine:
         self.player.refresh_derived_stats()
         self.player.save()
         self.world.rooms = {}
+        self.world.pois = {}
+        self.world.poi_rooms = {}
+        self.world.active_poi = None
         self.world.save()
         self.turn_count = 0
         self.combat_state = {}
@@ -1692,6 +1906,43 @@ class GameEngine:
             s.refresh_derived_stats()
             s.save()
         return self.player.data
+
+    # ---- Overworld / POI entry ----
+    def enter_poi(self):
+        """'enter' - step into the POI (cave/town) sitting on the overworld
+        tile the player stands on. Flips the coordinate frame into the POI's
+        local space and drops the player at its entrance room."""
+        pos = self.player.data["position"]
+        if pos["z"] != OVERWORLD_Z:
+            return {"success": False, "message": "There is nothing here to enter."}
+        poi = self.world._poi_at(pos["x"], pos["y"])
+        if not poi:
+            return {"success": False, "message": "There is nothing here to enter."}
+        rooms = self.world._get_poi(poi["id"])
+        if not rooms:
+            return {"success": False, "message": "It is sealed shut - you cannot get in."}
+        self.world.active_poi = poi["id"]
+        self.player.data["position"] = {"x": 0, "y": 0, "z": 0}
+        self.player.data["last_direction"] = None
+        self.player.save()
+        self.world.save()
+        return {"success": True, "poi": poi["id"], "type": poi["type"],
+                "message": f"You step into the {poi['type']}.",
+                "position": self.player.data["position"]}
+
+    def exit_poi(self):
+        """'leave' - step back out of the current POI to its overworld anchor."""
+        if not self.world.active_poi:
+            return {"success": False, "message": "You are not inside anything to leave."}
+        rec = self.world.pois.get(self.world.active_poi, {})
+        ax, ay = rec.get("anchor", [0, 0])
+        self.world.active_poi = None
+        self.player.data["position"] = {"x": ax, "y": ay, "z": OVERWORLD_Z}
+        self.player.data["last_direction"] = None
+        self.player.save()
+        self.world.save()
+        return {"success": True, "message": "You step back out into the overworld.",
+                "position": self.player.data["position"]}
 
     # --- scene / narration context (was an RpgModule tool) ---
     def get_scene_context(self):
@@ -2116,7 +2367,15 @@ class GameEngine:
                         "position": current_pos, "room": current_room}
         elif direction in exits:
             target_id = exits[direction]
-            tx, ty, tz = map(int, target_id.split("_"))
+            if target_id == "OVERWORLD":
+                # Plane switch: leave the POI back to its overworld anchor tile.
+                rec = self.world.pois.get(self.world.active_poi, {})
+                ax, ay = rec.get("anchor", [0, 0])
+                self.world.active_poi = None
+                self.world.save()
+                tx, ty, tz = ax, ay, OVERWORLD_Z
+            else:
+                tx, ty, tz = map(int, target_id.split("_"))
         elif direction == "Up" and current_room.get("stairs_up"):
             if current_pos["z"] == -1:
                 tx, ty, tz = 0, -1, 0

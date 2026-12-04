@@ -667,6 +667,10 @@ class Game:
             dirs.append(f"{d} - {label}")
         for d, ob in sorted(room.get("obstacles", {}).items()):
             dirs.append(f"{d} - blocked ({ob.get('name', 'obstacle')})")
+        if room.get("poi_ref"):
+            dirs.append(f"enter ({room.get('poi_type', 'inside')})")
+        if self.eng.world.active_poi:
+            dirs.append("leave")
         exits = ", ".join(dirs) or "none"
         extras = []
         if room.get("trap") and room.get("disarmed"):
@@ -1446,6 +1450,30 @@ class Game:
         else:
             self.cmd_look()
 
+    def _enter_poi(self):
+        """'enter' - step into the POI on the current overworld tile, then render."""
+        res = self.eng.enter_poi()
+        if not res.get("success"):
+            ui.warn(res.get("message", str(res)))
+            self.cmd_look()
+            return
+        ui.say(self.narrate(res.get("message", "You step inside.")))
+        ui.show_room(self.eng, exits_line=self._exits_line())
+        monsters = self.eng._encounter_list()
+        if monsters:
+            self._combat(monsters[0])
+            self.cmd_look()
+
+    def _exit_poi(self):
+        """'leave' - step back out of the current POI to its overworld anchor."""
+        res = self.eng.exit_poi()
+        if not res.get("success"):
+            ui.warn(res.get("message", str(res)))
+            self.cmd_look()
+            return
+        ui.say(self.narrate(res.get("message", "You step back out.")))
+        ui.show_room(self.eng, exits_line=self._exits_line())
+
     def cmd_read(self, item):
         res = self.eng.read_item(item or "")
         if isinstance(res, dict):
@@ -2037,6 +2065,14 @@ class Game:
             self._move("Up")
         elif verb in ("d", "down"):
             self._move("Down")
+        elif verb in ("in",):
+            self._move("In")
+        elif verb in ("out",):
+            self._move("Out")
+        elif verb in ("enter", "inside", "go in"):
+            self._enter_poi()
+        elif verb in ("leave", "go out"):
+            self._exit_poi()
         elif verb == "look":
             pass  # the redraw tail below paints the room + HUD
         elif verb in ("inv", "inventory"):
