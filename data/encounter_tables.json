@@ -1,10 +1,254 @@
 {
-    "1": ["Giant Beetle", "Poisonous Centipede", "Rat, Giant", "Skeleton"],
-    "2": ["Giant Beetle", "Goblin", "Kobold", "Zombie"],
-    "3": ["Goblin", "Hobgoblin", "Giant Centipede", "Ghoul"],
-    "4": ["Bugbear", "Dark Elf", "Gargoyle", "Werewolf"],
-    "5": ["Shadow", "Wraith", "Wight", "Mummy"],
-    "6": ["Elemental, Air", "Elemental, Earth", "Elemental, Fire", "Elemental, Water"],
-    "7": ["Golem, Iron", "Giant", "Death Knight", "Minotaur"],
-    "8": ["Lich", "Demon, Balor", "Purple Worm", "Vampire"]
+ "1": [
+  "Giant Beetle",
+  "Poisonous Centipede",
+  "Rat, Giant",
+  "Skeleton",
+  "Orc",
+  "Spider, Giant"
+ ],
+ "2": [
+  "Goblin",
+  "Kobold",
+  "Zombie",
+  "Human, Bandit",
+  "Lizardmen",
+  [
+   "Skeleton",
+   "Rat, Giant"
+  ],
+  [
+   "Giant Beetle",
+   "Poisonous Centipede"
+  ],
+  [
+   "Orc",
+   "Giant Beetle"
+  ],
+  [
+   "Spider, Giant",
+   "Rat, Giant"
+  ],
+  [
+   "Skeleton",
+   "Skeleton"
+  ]
+ ],
+ "3": [
+  "Goblin",
+  "Hobgoblin",
+  "Giant Centipede",
+  "Ghoul",
+  "Ogre",
+  "Hell Hound",
+  [
+   "Orc",
+   "Goblin",
+   "Kobold"
+  ],
+  [
+   "Skeleton",
+   "Zombie",
+   "Rat, Giant"
+  ],
+  [
+   "Goblin",
+   "Goblin"
+  ],
+  [
+   "Orc",
+   "Human, Bandit"
+  ],
+  [
+   "Giant Beetle",
+   "Giant Beetle",
+   "Poisonous Centipede"
+  ],
+  [
+   "Lizardmen",
+   "Spider, Giant"
+  ]
+ ],
+ "4": [
+  "Bugbear",
+  "Dark Elf",
+  "Gargoyle",
+  "Werewolf",
+  "Manticore",
+  "Harpy",
+  [
+   "Orc",
+   "Orc",
+   "Goblin"
+  ],
+  [
+   "Ghoul",
+   "Skeleton",
+   "Zombie"
+  ],
+  [
+   "Hobgoblin",
+   "Human, Bandit",
+   "Ogre"
+  ],
+  [
+   "Giant Centipede",
+   "Poisonous Centipede",
+   "Giant Beetle"
+  ],
+  [
+   "Goblin",
+   "Kobold"
+  ],
+  [
+   "Hell Hound",
+   "Hell Hound"
+  ]
+ ],
+ "5": [
+  "Shadow",
+  "Wraith",
+  "Wight",
+  "Mummy",
+  "Meduse",
+  "Basilisk",
+  [
+   "Ogre",
+   "Orc",
+   "Goblin"
+  ],
+  [
+   "Ghoul",
+   "Ghoul",
+   "Giant Centipede"
+  ],
+  [
+   "Werewolf",
+   "Human, Bandit"
+  ],
+  [
+   "Manticore",
+   "Harpy"
+  ],
+  [
+   "Dark Elf",
+   "Bugbear"
+  ],
+  [
+   "Skeleton",
+   "Zombie",
+   "Rat, Giant"
+  ]
+ ],
+ "6": [
+  "Elemental, Air",
+  "Elemental, Earth",
+  "Elemental, Fire",
+  "Elemental, Water",
+  "Golem, Stone",
+  "Troll",
+  [
+   "Ogre",
+   "Ogre",
+   "Hobgoblin"
+  ],
+  [
+   "Mummy",
+   "Wight",
+   "Shadow"
+  ],
+  [
+   "Basilisk",
+   "Meduse"
+  ],
+  [
+   "Werewolf",
+   "Werewolf",
+   "Bugbear"
+  ],
+  [
+   "Hell Hound",
+   "Hell Hound",
+   "Ogre"
+  ],
+  [
+   "Ghoul",
+   "Ghoul",
+   "Skeleton"
+  ]
+ ],
+ "7": [
+  "Golem, Iron",
+  "Giant",
+  "Death Knight",
+  "Minotaur",
+  "Demon, Lemure",
+  "Centipede Queen",
+  [
+   "Ogre",
+   "Ogre",
+   "Hobgoblin"
+  ],
+  [
+   "Mummy",
+   "Wight",
+   "Shadow"
+  ],
+  [
+   "Werewolf",
+   "Werewolf",
+   "Bugbear"
+  ],
+  [
+   "Golem, Stone",
+   "Troll"
+  ],
+  [
+   "Giant Centipede",
+   "Poisonous Centipede",
+   "Ghoul"
+  ],
+  [
+   "Meduse",
+   "Basilisk",
+   "Shadow"
+  ]
+ ],
+ "8": [
+  "Lich",
+  "Demon, Balor",
+  "Purple Worm",
+  "Vampire",
+  "Demon, Succubus",
+  "Golem, Wood",
+  [
+   "Ghoul",
+   "Ghoul",
+   "Rat, Giant"
+  ],
+  [
+   "Mummy",
+   "Wight",
+   "Shadow"
+  ],
+  [
+   "Giant Centipede",
+   "Poisonous Centipede",
+   "Ghoul"
+  ],
+  [
+   "Wight",
+   "Shadow",
+   "Wraith"
+  ],
+  [
+   "Golem, Stone",
+   "Troll"
+  ],
+  [
+   "Ogre",
+   "Ogre",
+   "Hobgoblin"
+  ]
+ ]
 }

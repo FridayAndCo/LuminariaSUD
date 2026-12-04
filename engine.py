@@ -67,6 +67,23 @@ TOWN_SIZES = [
 TOWN_SIZE_WEIGHTS = [40, 30, 20, 10]   # hamlet most common, city rarest
 TOWN_GATE_TILE = (0, -2)   # the overworld tile just outside the Lantern Close
 
+# ---- Overworld movement cost (satiety per step), by terrain ----
+# A standard step across flat ground (Plains) is 25 satiety at a normal
+# pace. Rough ground (Hills, Forest, Marsh) doubles it to 50; a Mountain
+# Pass costs 75. Roads do NOT lower this cost - they guide you (signposts)
+# and, later, carry a safer encounter table - but vehicles/mounts will
+# simply reduce the satiety spent to simulate moving "faster". The cost is
+# charged only on the overworld (z == OVERWORLD_Z); town / dungeon / POI
+# movement keeps its flat per-step cost.
+OVERWORLD_MOVE_COST = {
+    "Plains": 25,
+    "Hills": 50,
+    "Forest": 50,
+    "Marsh": 50,
+    "Mountain Pass": 75,
+}
+OVERWORLD_DEFAULT_COST = 25   # flat ground / unknown terrain
+
 # ---- play modes: "single" (one character, the classic run) and "multi"
 # (a fixed roster of up to 4 continuously-saved characters: P1 = the Caller,
 # P2..P4 = satellites, all co-located at the Caller's position). The mode
@@ -563,7 +580,7 @@ class DungeonGenerator:
             processed_rooms[room_id] = {
                 "name": name,
                 "type": room_type,
-                "encounter": self._stock_monster(z) if room_type == "Combat" else "None",
+                "encounter": self._stock_encounter(z) if room_type == "Combat" else "None",
                 "loot": self._stock_loot(z) if room_type == "Loot" else None,
                 "locked_room": random.random() < 0.1,
                 "secret": False,
@@ -765,11 +782,25 @@ class DungeonGenerator:
         return (r1["x"] < r2["x"] + r2["w"] and r1["x"] + r1["w"] > r2["x"] and
                 r1["y"] < r2["y"] + r2["h"] and r1["y"] + r1["h"] > r2["y"])
 
-    def _stock_monster(self, z):
+    def _stock_encounter(self, z):
+        """Pick a random encounter for floor z. An entry is either a single
+        monster (a string) or a GROUP (a list of monster names, up to three -
+        the tables stack lower-level monsters into bands/swarms as the dungeon
+        deepens). Returns the entry as-is; _normalize_encounter handles both
+        a bare string and a list on the combat side."""
         depth = abs(z)
         floor_key = str(depth)
-        eligible_monsters = self.encounters.get(floor_key, self.encounters.get("1", ["Goblin"]))
-        return random.choice(eligible_monsters)
+        eligible = self.encounters.get(floor_key, self.encounters.get("1", ["Goblin"]))
+        return random.choice(eligible)
+
+    def _stock_monster(self, z):
+        """A single monster for floor z (flattens a group entry to one random
+        member). Used where exactly one creature is wanted - a sleep ambush or
+        a noise-drawn predator - rather than a full room encounter."""
+        entry = self._stock_encounter(z)
+        if isinstance(entry, (list, tuple)):
+            return random.choice(list(entry)) if entry else "Goblin"
+        return entry
 
     def _stock_loot(self, z, high_value=False):
         depth = abs(z)
@@ -1232,6 +1263,15 @@ def generate_town_name(seed, poi_id):
     return f"{pre}{suf}"
 
 
+def town_size_tier(seed, poi_id):
+    """The deterministic size tier of a town POI, WITHOUT building its room
+    graph. Mirrors the seeded pick inside _gen_town (seed, then the first
+    random.choices call), so the road network can tell a road-eligible town
+    (town/city) from a hamlet/village cheaply. Returns the tier dict."""
+    random.seed(f"{seed}:{poi_id}")
+    return random.choices(TOWN_SIZES, weights=TOWN_SIZE_WEIGHTS)[0]
+
+
 # ---- Procedural town shopkeepers (Phase 2) ----
 # Each shop archetype in the catalog gets a small roster of keepers; a
 # town's shop draws its keeper deterministically from (world_seed, poi_id,
@@ -1497,13 +1537,17 @@ class WorldMap:
         return (h % 100000) / 100000.0
 
     def _ow_terrain(self, x, y):
-        """Overworld terrain type for a tile (a pure function of coords+seed)."""
+        """Overworld terrain type for a tile (a pure function of coords+seed).
+
+        Bands are tuned so Plains is the most common terrain (the easy ground
+        roads and travel favour), with the others roughly balanced. The noise
+        is ~uniform on [0, 1), so the band widths set the shares directly."""
         n = self._ow_noise(x, y)
         if n < 0.18:
             return "Mountain Pass"
-        if n < 0.38:
+        if n < 0.36:
             return "Hills"
-        if n < 0.62:
+        if n < 0.55:
             return "Forest"
         if n < 0.82:
             return "Plains"
@@ -1534,6 +1578,19 @@ class WorldMap:
             "doors": {},
             "obstacles": {},
         }
+        # Roads: a tile on the road network reads as a road (and sets the base
+        # description); a corner (where the road turns or branches) carries a
+        # signpost pointing to the places of interest nearby, so a traveller
+        # is never lost. The road description is the BASE - the POI / gate
+        # hints are appended after it so they survive on a road tile too.
+        on_road = self._is_road(x, y)
+        if on_road:
+            room["road"] = True
+            room["description"] = (f"A worn road runs through the "
+                                   f"{terrain.lower()}, heading off toward the "
+                                   f"horizon. It is the easiest ground to "
+                                   f"travel.")
+            room["visual_tags"] = ["road", terrain.lower(), "open sky"]
         poi = self._poi_at(x, y)
         if poi:
             room["poi_ref"] = poi["id"]
@@ -1543,6 +1600,12 @@ class WorldMap:
         if (x, y) == TOWN_GATE_TILE:
             room["exits"]["In"] = "0_-2_0"   # back into the Lantern Close
             room["description"] += "  The town gate stands open to the east."
+        if on_road and self._is_road_corner(x, y):
+            signs = self._road_signpost(x, y)
+            if signs:
+                room["signpost"] = signs
+                room["description"] += ("  A signpost at the crossroads "
+                                        f"names the way: {'; '.join(signs)}.")
         self.rooms[rid] = room
         self.save()
         return room
@@ -1592,6 +1655,186 @@ class WorldMap:
         self.save()
         return rooms
 
+    # ---- Overworld roads (Phase 3) ----
+    # A deterministic road network radiating from the town gate, routed
+    # across easy ground (A* with a terrain cost) so it reads like a real
+    # road system rather than following the raw noise. Roads do not speed
+    # you up - they guide you (signposts at the corners) and, later, carry
+    # a safer encounter table. Only road-eligible towns (town / city) get a
+    # road built to their gate; hamlets and villages are left to chance
+    # (a road may pass near them, but none is built for them outright).
+    # The whole network is a pure function of the world seed and cached.
+    ROAD_SCAN_CELLS = 40      # scan this many POI cells each way from the gate
+    ROAD_MAX_TILES = 400      # a single trunk may not exceed this many tiles
+    ROAD_TRUNK_LEN = 160      # the nominal length of a trunk road, in tiles
+    ROAD_WILD_TRUNKS = 2      # how many "wild" trunks radiate for coverage
+    # Terrain cost for ROUTING (not movement): roads strongly prefer plains
+    # and avoid mountains / marsh, so they thread the easy ground.
+    ROAD_TERRAIN_COST = {
+        "Plains": 1, "Forest": 2, "Hills": 3, "Marsh": 5, "Mountain Pass": 9,
+    }
+
+    def _road_cost(self, x, y):
+        """The routing cost of stepping onto tile (x, y): its terrain cost,
+        plus a small deterministic jitter so parallel routes do not stack."""
+        terrain = self._ow_terrain(x, y)
+        base = self.ROAD_TERRAIN_COST.get(terrain, 2)
+        h = int(hashlib.md5(f"{self.seed}:roadjit:{x}:{y}".encode()).hexdigest(), 16)
+        return base + (h % 3) * 0.1
+
+    def _road_eligible_towns(self):
+        """The anchors of road-eligible towns (town / city) within the scan
+        radius of the gate. Deterministic; uses the cheap size-tier probe so
+        it does not build room graphs. Returns a list of (x, y) anchors."""
+        gx, gy = TOWN_GATE_TILE
+        out = []
+        for cx in range(gx // POI_SPACING - self.ROAD_SCAN_CELLS,
+                       gx // POI_SPACING + self.ROAD_SCAN_CELLS + 1):
+            for cy in range(gy // POI_SPACING - self.ROAD_SCAN_CELLS,
+                           gy // POI_SPACING + self.ROAD_SCAN_CELLS + 1):
+                rec = self._poi_at(cx * POI_SPACING, cy * POI_SPACING)
+                if not rec or rec["type"] != "town":
+                    continue
+                tier = town_size_tier(self.seed, rec["id"])
+                if tier["name"] in ("town", "city"):
+                    out.append(tuple(rec["anchor"]))
+        return out
+
+    def _route_to(self, start, target, max_len):
+        """Greedy terrain-aware route from start to target: at each step, move
+        to the cheapest adjacent tile that still makes progress toward the
+        target (lower Manhattan distance), up to max_len tiles. This threads
+        the easy ground - roads bend around mountains and marsh rather than
+        through them - and reads like a real trail. Returns the path (list of
+        (x, y) tiles, start first). Deterministic (the jitter breaks ties)."""
+        path = [start]
+        seen = {start}
+        cur = start
+        for _ in range(max_len):
+            if cur == target:
+                break
+            best = None
+            bestc = float("inf")
+            cur_prog = abs(cur[0] - target[0]) + abs(cur[1] - target[1])
+            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                nb = (cur[0] + dx, cur[1] + dy)
+                if nb in seen:
+                    continue
+                prog = abs(nb[0] - target[0]) + abs(nb[1] - target[1])
+                if prog >= cur_prog:
+                    continue                      # must make progress
+                c = self._road_cost(*nb)
+                if c < bestc:
+                    bestc = c
+                    best = nb
+            if best is None:
+                break                             # walled in; stop the trunk
+            path.append(best)
+            seen.add(best)
+            cur = best
+        return path
+
+    def _road_network(self):
+        """The set of overworld tiles that form the road network. Trunk roads
+        radiate from the town gate: one toward each road-eligible town in
+        range, plus a couple of "wild" trunks for natural coverage. Each trunk
+        is routed along the cheapest ground, so the network threads the easy
+        terrain and branches where trunks share a stretch - it reads like a
+        real road system rather than following the raw noise. Deterministic
+        from the world seed and cached on the instance."""
+        if getattr(self, "_road_tiles", None) is not None:
+            return self._road_tiles
+        import random as _random
+        tiles = {TOWN_GATE_TILE}
+        gate = TOWN_GATE_TILE
+        # Town-bound trunks: reach toward each road-eligible town in range.
+        reach = int(self.ROAD_TRUNK_LEN * 1.5)
+        for town in self._road_eligible_towns():
+            dist = abs(town[0] - gate[0]) + abs(town[1] - gate[1])
+            if dist > reach:
+                continue                          # too far to build to
+            tiles.update(self._route_to(gate, town, self.ROAD_MAX_TILES))
+        # Wild trunks: a couple of deterministic directions for coverage, so
+        # the network is not purely town-driven and feels like a real crossroads.
+        rng = _random.Random(f"{self.seed}:wildtrunks")
+        dirs = [(1, 0), (-1, 0), (0, 1), (0, -1),
+                (1, 1), (1, -1), (-1, 1), (-1, -1)]
+        for d in rng.sample(dirs, self.ROAD_WILD_TRUNKS):
+            target = (gate[0] + d[0] * self.ROAD_TRUNK_LEN,
+                      gate[1] + d[1] * self.ROAD_TRUNK_LEN)
+            tiles.update(self._route_to(gate, target, self.ROAD_TRUNK_LEN))
+        self._road_tiles = tiles
+        return tiles
+
+    def _is_road(self, x, y):
+        """Is the overworld tile (x, y) part of the road network?"""
+        return (x, y) in self._road_network()
+
+    def _is_road_corner(self, x, y):
+        """Is this road tile a corner or junction - i.e. does the road turn
+        or branch here rather than running straight through? A tile with two
+        road neighbours on perpendicular axes is a corner; three or more
+        road neighbours is a junction. Straight-through tiles (neighbours on
+        opposite axes only) are not, so signposts land where they are useful."""
+        if not self._is_road(x, y):
+            return False
+        road_n = []
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            if self._is_road(x + dx, y + dy):
+                road_n.append((dx, dy))
+        if len(road_n) >= 3:
+            return True                      # a junction
+        if len(road_n) == 2:
+            (ax, ay), (bx, by) = road_n
+            # Straight through: opposite axes (east+west or north+south).
+            if (ax, ay) == (-bx, -by):
+                return False
+            return True                      # a turn
+        return False                         # dead end / lone tile
+
+    def _road_signpost(self, x, y):
+        """A signpost for a road tile: the nearby places of interest and the
+        direction to them, so a traveller who follows the road is never lost.
+        Returns a list of "the X lies to the <direction>" strings (empty if
+        nothing is in sight). Only meaningful on a road tile / corner."""
+        # Scan a modest radius for POIs. _poi_at resolves a tile to the POI of
+        # its cell, so several tiles map to the same POI - dedupe by id and
+        # take the direction from the POI anchor, not the scan offset.
+        radius = 16
+        by_id = {}
+        for dx in range(-radius, radius + 1):
+            for dy in range(-radius, radius + 1):
+                if dx == 0 and dy == 0:
+                    continue
+                poi = self._poi_at(x + dx, y + dy)
+                if not poi:
+                    continue
+                ax, ay = poi["anchor"]
+                dist = abs(ax - x) + abs(ay - y)
+                # Keep the closest sighting of each distinct POI.
+                if poi["id"] not in by_id or dist < by_id[poi["id"]][0]:
+                    by_id[poi["id"]] = (dist, ax - x, ay - y, poi)
+        found = sorted(by_id.values(), key=lambda r: r[0])
+        signs = []
+        for dist, dx, dy, poi in found[:3]:
+            direction = self._compass(dx, dy)
+            if poi["type"] == "town":
+                tier = town_size_tier(self.seed, poi["id"])
+                label = f"a {tier['name']}'s gate"
+            else:
+                label = "a cave"
+            signs.append(f"{label} lies to the {direction}")
+        return signs
+
+    @staticmethod
+    def _compass(dx, dy):
+        """The cardinal/intercardinal direction from a (dx, dy) offset."""
+        ns = "north" if dy > 0 else ("south" if dy < 0 else "")
+        ew = "east" if dx > 0 else ("west" if dx < 0 else "")
+        if ns and ew:
+            return f"{ns}-{ew}"
+        return ns or ew or "here"
+
     def _gen_cave(self, rec):
         """A small cave / dungeon: a handful of rooms, seeded by rec['seed'].
 
@@ -1624,7 +1867,7 @@ class WorldMap:
             lit = random.random() < 0.5
             rooms[room_id] = {
                 "name": name, "type": rtype,
-                "encounter": self.generator._stock_monster(-1) if rtype == "Combat" else "None",
+                "encounter": self.generator._stock_encounter(-1) if rtype == "Combat" else "None",
                 "loot": self.generator._stock_loot(-1) if rtype == "Loot" else None,
                 "container": "Chest" if rtype == "Loot" else None,
                 "trap": (rtype == "Trap"),
@@ -2327,7 +2570,20 @@ class GameEngine:
         if "error" not in res:
             if was_underground and res.get("position", {}).get("z", 0) == 0:
                 res["emerged"] = True
-            self.player.update_satiety(-1)
+            # Overworld steps cost terrain-based satiety (Plains 25, rough
+            # ground 50, mountain 75); every other plane keeps the flat -1.
+            # The cost is keyed off the DESTINATION tile's terrain, so a step
+            # onto rough ground charges for rough ground. Roads do not change
+            # the cost (they guide + later carry safer encounters); mounts /
+            # vehicles will reduce it later.
+            dest = res.get("position", {})
+            if dest.get("z") == OVERWORLD_Z:
+                terrain = self.world._ow_terrain(dest.get("x", 0), dest.get("y", 0))
+                cost = OVERWORLD_MOVE_COST.get(terrain, OVERWORLD_DEFAULT_COST)
+                res["move_cost"] = cost
+                self.player.update_satiety(-cost)
+            else:
+                self.player.update_satiety(-1)
             if self.player.data["satiety"] <= 0:
                 if "Starving" not in self.player.data["status_effects"]:
                     self.player.data["status_effects"].append("Starving")
