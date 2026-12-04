@@ -84,6 +84,21 @@ OVERWORLD_MOVE_COST = {
 }
 OVERWORLD_DEFAULT_COST = 25   # flat ground / unknown terrain
 
+# ---- Ranged combat (v0.4.0) ----
+# A ranged weapon fires at a -2 to hit INDOORS (dungeon, cave, town - any
+# non-overworld plane); the open sky of the overworld carries no penalty.
+# A crossbow is mechanically compact enough to ignore the indoor penalty.
+# A long bow adds +1 to hit OUTDOORS (a steady mark under open sky). At the
+# start of a fight a ranged weapon lets loose a BONUS volley before the
+# regular turn loop: a short bow fires twice, everything else (and a
+# crossbow, which is slow to reload) fires once. Swapping weapons mid-fight
+# costs the turn - the creature gets a free swing at you.
+RANGED_INDOOR_PENALTY = -2
+RANGED_OUTDOOR_BONUS = {"Bow, Long": 1}   # +1 to hit under open sky
+RANGED_NO_INDOOR_PENALTY = {"Crossbow"}    # ignores the indoor -2
+RANGED_VOLLEY_SHOTS = {"Bow, Short": 2}    # shots in the opening volley
+RANGED_VOLLEY_DEFAULT = 1
+
 # ---- play modes: "single" (one character, the classic run) and "multi"
 # (a fixed roster of up to 4 continuously-saved characters: P1 = the Caller,
 # P2..P4 = satellites, all co-located at the Caller's position). The mode
@@ -3346,13 +3361,21 @@ class GameEngine:
             buff_ac += b.get("tags", {}).get("ac_bonus", 0)
         return armor_bonus + shield_bonus + dex + buff_ac
 
+    def _weapon_stats(self, weapon_name):
+        """Stats for a weapon by name, from EITHER the melee or the ranged
+        table (ranged weapons live in RANGED_DATA, not WEAPON_DATA). Returns
+        {} for an unknown / bare-hands weapon."""
+        if not weapon_name:
+            return {}
+        return WEAPON_DATA.get(weapon_name) or RANGED_DATA.get(weapon_name) or {}
+
     def calculate_attack_bonus(self, weapon_name, player=None):
         p = player if player is not None else self.player
         cursed = -1 if "Cursed" in p.data.get("status_effects", []) else 0
         poly = self._polymorph_active(p)
         if poly:
             return poly.get("atk", 0) + cursed
-        weapon_stats = WEAPON_DATA.get(weapon_name, {})
+        weapon_stats = self._weapon_stats(weapon_name)
         w_type = weapon_stats.get("type", "melee")
         w_mod = weapon_stats.get("mod", 0)
         buff_atk = 0
@@ -3364,10 +3387,78 @@ class GameEngine:
         p = player if player is not None else self.player
         attack_roll = self.roll_dice(20, self.calculate_attack_bonus(attacker_weapon, p)) + penalty
         if attack_roll >= defender_ac:
-            weapon_stats = WEAPON_DATA.get(attacker_weapon, {"die": 6, "mod": 0})
+            weapon_stats = self._weapon_stats(attacker_weapon) or {"die": 6, "mod": 0}
             damage = random.randint(1, weapon_stats["die"]) + self.get_stat_bonus("STR", p) + weapon_stats.get("mod", 0)
             return {"hit": True, "damage": max(1, damage), "roll": attack_roll}
         return {"hit": False, "damage": 0, "roll": attack_roll}
+
+    def _is_outdoors(self, player=None):
+        """True when the actor stands under open sky (the overworld plane,
+        z == OVERWORLD_Z, and not inside a POI). Dungeon, town and POI
+        interiors all count as indoors for ranged combat."""
+        p = player if player is not None else self.player
+        pos = p.data["position"]
+        return pos.get("z") == OVERWORLD_Z and not self.world.active_poi
+
+    def _ranged_to_hit_mod(self, weapon_name, player=None):
+        """The situational to-hit modifier for a RANGED weapon, by location:
+        -2 indoors (dungeon / cave / town), 0 on the overworld; a crossbow
+        ignores the indoor penalty; a long bow adds +1 outdoors. Returns 0
+        for a non-ranged weapon."""
+        stats = self._weapon_stats(weapon_name)
+        if stats.get("type") != "ranged":
+            return 0
+        outdoors = self._is_outdoors(player)
+        if outdoors:
+            return RANGED_OUTDOOR_BONUS.get(weapon_name, 0)
+        if weapon_name in RANGED_NO_INDOOR_PENALTY:
+            return 0
+        return RANGED_INDOOR_PENALTY
+
+    def _ranged_volley_shots(self, weapon_name):
+        """How many shots a weapon looses in the opening ranged volley."""
+        return RANGED_VOLLEY_SHOTS.get(weapon_name, RANGED_VOLLEY_DEFAULT)
+
+    def resolve_ranged_shot(self, monster_name, weapon_name, player=None):
+        """One shot of the opening ranged volley against a monster. Applies
+        the weapon's situational to-hit mod (indoor / outdoor) on top of the
+        usual attack roll. Returns a result dict like resolve_attack plus
+        the damage actually dealt to the monster's combat state."""
+        p = player if player is not None else self.player
+        room_id = self._room_id()
+        monster_id = self._find_monster(monster_name)
+        bestiary = self.world.generator.bestiary
+        if not monster_id:
+            return {"hit": False, "damage": 0, "roll": None, "message": ""}
+        ac = bestiary[monster_id]["ac"]
+        is_dark = (not self.room_is_lit()) and not p.is_lit()
+        penalty = (-4 if is_dark else 0) + self._ranged_to_hit_mod(weapon_name, p)
+        m_specials = bestiary[monster_id].get("special", [])
+        if "flying" in m_specials and not self._buff_active("Fly", "Levitate"):
+            penalty -= 2
+        if "invisible" in m_specials:
+            penalty -= 4
+        res = self.resolve_attack(weapon_name, ac, penalty=penalty, player=p)
+        if res["hit"]:
+            ckey = f"{room_id}|{monster_name}"
+            if ckey not in self.combat_state:
+                self.combat_state[ckey] = bestiary[monster_id].get("hp", 10)
+            dealt = res["damage"] * self._encounter_damage_multiplier(room_id, monster_name)
+            self.combat_state[ckey] -= dealt
+            res["damage"] = dealt
+        return res
+
+    def resolve_free_monster_attack(self, monster_name, player=None):
+        """A free swing at the player - used when they swap weapons mid-fight
+        (the change of posture costs the turn). Resolves the monster's attack
+        AND applies the damage / poison to the target, returning a result the
+        driver can display. Returns {"player_dead": bool, ...}."""
+        p = player if player is not None else self.player
+        m_res = self.resolve_monster_attack(monster_name, player=p)
+        if m_res.get("hit"):
+            m_res["target"].update_hp(-m_res["damage"])
+        m_res["player_dead"] = p.is_down()
+        return m_res
 
     def _roll_poison_save(self, dc=10, player=None):
         p = player if player is not None else self.player
@@ -4861,7 +4952,12 @@ class GameEngine:
             elif p_charmed_now:
                 p_res["message"] = "You are charmed and cannot attack the %s." % monster_name
             else:
-                p_res = self.resolve_attack(player_weapon, bestiary[monster_id]["ac"], penalty=attack_penalty)
+                # v0.4.0: a ranged weapon fires at a situational modifier
+                # (-2 indoors, +1 long bow outdoors, crossbow ignores the
+                # indoor penalty) on top of darkness / flying / invisible.
+                ranged_mod = self._ranged_to_hit_mod(player_weapon)
+                p_res = self.resolve_attack(player_weapon, bestiary[monster_id]["ac"],
+                                            penalty=attack_penalty + ranged_mod)
                 if p_res["hit"]:
                     dealt = p_res["damage"] * dmg_mult
                     self.combat_state[ckey] -= dealt

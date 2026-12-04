@@ -745,6 +745,47 @@ class Game:
                 "use <item> / cast (mix reagents) / inv / status\n"
                 "(any other words are offered as a parley attempt - spend insight "
                 "to talk, bribe or hide your way out)")
+        # ---- v0.4.0: opening ranged volley ----
+        # A ranged weapon lets loose a bonus volley before the regular turn
+        # loop: a short bow fires twice, everything else once. The player may
+        # decline. If the volley kills the (first) monster, combat resolves
+        # before the regular loop begins.
+        weapon_stats = self.eng._weapon_stats(weapon)
+        if weapon_stats.get("type") == "ranged":
+            shots = self.eng._ranged_volley_shots(weapon)
+            ui.warn(f"Ranged Weapons Fire! You have {weapon} drawn - "
+                    f"{shots} shot{"s" if shots != 1 else ""} before the fight closes.")
+            try:
+                volley_choice = ui.prompt("Loose the volley? (y/n) > ").strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                volley_choice = "n"
+            if volley_choice in ("y", "yes", ""):
+                for _ in range(shots):
+                    if monster not in self.eng._encounter_list():
+                        break
+                    m_hp, _ = self._monster_hp(monster)
+                    shot = self.eng.resolve_ranged_shot(monster, weapon)
+                    if shot.get("hit"):
+                        ui.say(f"Your {weapon} strikes the {monster} for "
+                              f"{shot['damage']} damage! (roll {shot.get('roll')})")
+                    else:
+                        ui.say(f"Your {weapon} misses the {monster}. (roll {shot.get('roll')})")
+                    m_hp, _ = self._monster_hp(monster)
+                    if m_hp <= 0:
+                        ui.say(f"The {monster} falls before it can close! Virtue +2.")
+                        self.eng.notify_kill(monster)
+                        self.eng._clear_room_monster(self._room_id(), monster)
+                        remaining = self.eng._encounter_list()
+                        if not remaining:
+                            return "won"
+                        monster = remaining[0]
+                        m_hp, m_data = self._monster_hp(monster)
+                        m_max = m_data.get("hp", 10)
+                        ui.warn(f"Another turns on you: {monster} (HP {m_hp}/{m_max})")
+                        break
+            else:
+                ui.say("You hold your fire and let the fight begin.")
         while True:
             # v0.3.26: an asleep player can't act - only 'flee' is recognised,
             # any other input (including empty) becomes a passive turn.
@@ -800,6 +841,36 @@ class Game:
                 if isinstance(use_res, dict) and not use_res.get("success"):
                     continue
                 player_action = "none"
+            elif verb in ("equip", "swap", "wield", "e"):
+                # v0.4.0: changing weapons mid-fight costs the turn - the
+                # creature gets a free swing at you while your guard is down.
+                target = " ".join(parts[1:])
+                if not target:
+                    ui.warn("Switch to what? (e.g. 'equip sword')")
+                    continue
+                before = p["equipped"].get("weapon")
+                eq = self.eng.player.equip_item(target)
+                ui.say(eq.get("message", str(eq)) if isinstance(eq, dict) else str(eq))
+                if not (isinstance(eq, dict) and eq.get("success")):
+                    continue
+                after = p["equipped"].get("weapon")
+                if after == before:
+                    continue  # nothing actually changed - no free attack
+                weapon = after
+                ui.warn(f"You slip {before or 'your empty hand'} and take up {after} - "
+                        f"the opening costs you your guard!")
+                free = self.eng.resolve_free_monster_attack(monster)
+                if free.get("message"):
+                    (ui.bad if free.get("hit") else ui.say)(free["message"])
+                p = self.eng.player.data
+                if free.get("player_dead"):
+                    ui.bad("You have perished - the High Priestess drags your soul "
+                          "back to the Temple of Radiance.")
+                    self._respawn()
+                    ui.show_room(self.eng, exits_line=self._exits_line())
+                    return "dead"
+                ui.warn(f"You: {p['hp']}/{p['max_hp']}   {monster}: {max(0, m_hp)}/{m_max}")
+                continue
             elif verb in ("c", "cast", "mix", "m"):
                 cast_formula = self._reagent_menu()
                 if cast_formula is None:
@@ -824,7 +895,7 @@ class Game:
                 continue
             else:
                 ui.warn("In combat: attack, flee, parley <what you try>, "
-                        "use <item>, cast, inv, status")
+                        "use <item>, cast, equip <weapon>, inv, status")
                 continue
             # monster AI: mostly fights, sometimes uses a special trait
             specials = m_data.get("special", [])
