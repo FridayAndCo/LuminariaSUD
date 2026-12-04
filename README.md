@@ -23,6 +23,15 @@ A quick tour of what's built in, by area. Everything below is playable today.
 - Containers, floor drops, and obstacles to clear; the Great Beacon and the
   city's dimming lamp set the mood.
 
+**Overworld & POIs**
+
+- Beyond the town gate is the **overworld** (z=11) — a wide, procedurally
+  generated expanse. Walk `Out` the Lantern Close and the open sky is on.
+- **Caves** are scattered across it: `enter` to step into one (its own
+  little room graph), `leave` or `up` to come back out where you found it.
+  **Towns** are placed too — a gate for now, the real town behind it
+  lands next.
+
 **Combat**
 
 - Combat auto-starts when something blocks your way: `attack`, `flee`, or
@@ -64,8 +73,18 @@ A quick tour of what's built in, by area. Everything below is playable today.
 
 **Web & terminal**
 
-- Terminal mode (no third-party packages) and a web shell with clickable
-  hotspots, a HUD, a paper-doll inventory, and per-role pack panels.
+- Terminal mode (no third-party packages) and a web shell you can play
+  almost entirely by **pointing and clicking**.
+- The web shell's **ACTIONS panel** is a unified control surface: every
+  action available in the current room is a clickable button — the compass
+  (move), `look`/`search`, `open`, `attack`/`parley`/`flee`, `shop`, quest
+  accept/decline/abandon/decide, `cast`, `sleep`, `improvise`, and more.
+  A button lights only when its action is available, so the panel always
+  mirrors the room. The obstacle button even relabels itself to the verb
+  the engine resolves for the way (jump / bash / improvise).
+- Clickable **hotspots** in the room panel (NPCs, monsters, containers,
+  traps, corpses, shrines), a HUD, a paper-doll inventory, and per-role
+  pack panels.
 - A live shared feed for every browser in the party.
 
 **Engine & LLM design**
@@ -74,6 +93,50 @@ A quick tour of what's built in, by area. Everything below is playable today.
 - The LLM is a bounded storyteller: it only calls existing engine tools, and
   each escalation costs an insight charge.
 - Content without code — the whole world lives in `data/*.json`.
+
+## The overworld (z=11): outline & goals
+
+The town has always sat beside a dungeon. v0.3.30 opens a third realm
+beyond the town gate: the **overworld**.
+
+**How it's built**
+
+- The overworld is a lazy, procedural grid at `z = 11`. Each tile is a
+  pure function of its coordinates and the world seed, so the expanse can
+  be "fairly huge" without living in memory — walk a tile and it
+  materializes.
+- Terrain is banded by a value-noise field: **Mountain Pass**, **Hills**,
+  **Forest**, **Plains**, and **Marsh**, each with its own look and mood.
+- **Points of interest (POIs)** — small **caves** and **towns** — are
+  placed deterministically across the grid. Each POI is a self-contained
+  room graph entered through a *coordinate-frame switch*: `enter` flips
+  you into the POI's local space (a cave is a handful of rooms with an
+  `Up` way back out; a town is a gate for now), and `leave` / `up` returns
+  you to the overworld tile where you found it.
+- The town and the overworld meet at the **gate**: the Lantern Close
+  carries an `Out` exit to the gate tile, and the gate tile carries an
+  `In` exit back into the town.
+
+**Where it's going (the goals)**
+
+The overworld is the frame for a bigger map. It's built in phases:
+
+- **Phase 1 (done)** — the foundation: the overworld grid, the POI
+  registry, the coordinate-frame switch, a deterministic cave generator,
+  and the town↔overworld gate.
+- **Phase 2** — real procedural **towns** (a room graph + a shop roster,
+  in size tiers — a town's size is its shop count), plus overworld terrain
+  polish, Poisson-disk density tuning, and NPCs in POIs.
+- **Phase 3** — **roads** (A* paths weighted by terrain cost) and a
+  movement rhythm that makes the overworld feel like distance, not a maze.
+- **Phase 4** — **encounters** on the open road (random + a rest chance)
+  and **merchants** who travel the overworld.
+- **Phase 5** — a **second town** and **landmarks** — named places that
+  give the expanse a shape and a reason to cross it.
+
+The through-line: the overworld turns the game from "a town and a
+dungeon" into "a world you can cross," with towns as the places to rest
+and caves as the things to clear along the way.
 
 ## Just here to play it? Start here.
 
