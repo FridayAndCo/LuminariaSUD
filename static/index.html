@@ -373,7 +373,7 @@ function renderActions(s){
   h += '<div class="actcluster"><div class="clabel">Magic</div><div class="actrow">'
      + abtnHtml('cast','Cast',acts) + '</div></div>';
   h += '<div class="actcluster"><div class="clabel">Trade</div><div class="actrow">'
-     + abtnHtml('browse','Browse',acts) + '</div></div>';
+     + abtnHtml('browse','Browse',acts) + abtnHtml('buy','Buy',acts) + abtnHtml('sell','Sell',acts) + '</div></div>';
   // --- QUEST ---
   h += '<div class="actcluster"><div class="clabel">Quest</div><div class="actrow">'
      + abtnHtml('quest_report','Report',acts)
@@ -586,6 +586,16 @@ document.addEventListener('click', e=>{
     const amt = parseInt(n,10);
     if(!amt || amt <= 0){ addLine({level:'warn',text:'(give a positive amount)'}); return; }
     send('alms ' + amt); return;
+  }
+  // special: buy / sell -> prompt for the item (and optional qty), then fire.
+  // The engine resolves the item name and quantity; an empty prompt cancels.
+  if(key === 'buy' || key === 'sell'){
+    const verb = key;
+    const what = window.prompt((verb==='buy'?'Buy which item? (e.g. Rations, Preserved 2)':'Sell which item? (e.g. Monster Meat)'),'');
+    if(what === null) return;
+    const item = what.trim();
+    if(!item){ addLine({level:'warn',text:'(name an item to '+verb+')'}); return; }
+    send(verb + ' ' + item); return;
   }
   // special: abandoning the active quest (Virtue -5)
   if(key === 'quest_abandon'){

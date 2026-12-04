@@ -2270,10 +2270,14 @@ class Game:
             acts["attack"] = "attack"
         # --- MAGIC: casting is always on the table.
         acts["cast"] = "cast"
-        # --- TRADE: a merchant is present and open for business.
+        # --- TRADE: a merchant is present and open for business. "shop"
+        # lists the wares; "buy"/"sell" take an item (the web shell prompts
+        # for it, the way the alms button does), so they light with the shop.
         _shop_name, _shop_data = self.eng._get_current_shop()
         if _shop_data:
             acts["browse"] = "shop"
+            acts["buy"] = "buy"
+            acts["sell"] = "sell"
         # --- QUEST: the desk (bare 'quest') is always on the table; accept /
         # decline act on a pending offer; abandon gives up the active quest.
         acts["quest_report"] = "quest"
@@ -2324,11 +2328,13 @@ class Game:
                           "name": ob.get("name", "obstacle")})
 
         hotspots = []
-        npc = E.NPC_REGISTRY.get(room_id)
-        if npc is not None:
-            # Every hotspot carries a label + (optional) cmd: the web shell
-            # renders cmd-carrying chips as buttons whose click fires that
-            # exact engine command. The terminal path never sees this.
+        # Every NPC present in the room gets a clickable chip - the same
+        # union the narration uses (_npcs_in_room: legacy single-NPC placement
+        # + the room's "npcs" list), so a narrated NPC is always clickable.
+        # Every hotspot carries a label + (optional) cmd: the web shell
+        # renders cmd-carrying chips as buttons whose click fires that
+        # exact engine command. The terminal path never sees this.
+        for npc in self.eng._npcs_in_room(room_id):
             hotspots.append({"type": "npc", "name": npc.name,
                              "label": npc.name, "cmd": "talk"})
         enc = room.get("encounter", "None")
