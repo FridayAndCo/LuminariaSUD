@@ -116,6 +116,14 @@ beyond the town gate: the **overworld**.
 - The town and the overworld meet at the **gate**: the Lantern Close
   carries an `Out` exit to the gate tile, and the gate tile carries an
   `In` exit back into the town.
+- **The open road is dangerous.** Moving across the overworld can spring
+  a **wild encounter** (terrain-keyed, a "level 4 zone"); **roads are
+  safer** - a lower chance, and a road table of lone bandits and small
+  bands. **Camping** (sleep with a bedroll) on the open ground is a
+  1-in-6 chance of drawing an encounter.
+- **Traveling merchants** are rare: a sparse grid, each pitching a
+  **limited pack** of assorted goods on the open ground. Find one and
+  `shop` to trade.
 
 **Where it's going (the goals)**
 
@@ -124,13 +132,12 @@ The overworld is the frame for a bigger map. It's built in phases:
 - **Phase 1 (done)** — the foundation: the overworld grid, the POI
   registry, the coordinate-frame switch, a deterministic cave generator,
   and the town↔overworld gate.
-- **Phase 2** — real procedural **towns** (a room graph + a shop roster,
-  in size tiers — a town's size is its shop count), plus overworld terrain
-  polish, Poisson-disk density tuning, and NPCs in POIs.
-- **Phase 3** — **roads** (A* paths weighted by terrain cost) and a
-  movement rhythm that makes the overworld feel like distance, not a maze.
-- **Phase 4** — **encounters** on the open road (random + a rest chance)
-  and **merchants** who travel the overworld.
+- **Phase 2 (done)** — real procedural **towns** (a room graph + a shop
+  roster, in size tiers — a town's size is its shop count).
+- **Phase 3 (done)** — **roads** (A* paths weighted by terrain cost) and
+  a movement rhythm that makes the overworld feel like distance, not a maze.
+- **Phase 4 (done)** — **encounters** on the open road (random + a rest
+  chance) and **merchants** who travel the overworld.
 - **Phase 5** — a **second town** and **landmarks** — named places that
   give the expanse a shape and a reason to cross it.
 

@@ -67,6 +67,15 @@ TOWN_SIZES = [
 TOWN_SIZE_WEIGHTS = [40, 30, 20, 10]   # hamlet most common, city rarest
 TOWN_GATE_TILE = (0, -2)   # the overworld tile just outside the Lantern Close
 
+# ---- Overworld merchants (Phase 4) ----
+# Traveling merchants are RARE: they sit on a sparser coarse grid than POIs
+# (a larger cell + a much lower per-cell chance), and each stocks only a
+# LIMITED pack of assorted goods - never a full shop's worth. Finding one on
+# the road is a small fortune.
+MERCHANT_SPACING = 20      # coarse-grid cell for merchant placement (sparser than POIs)
+MERCHANT_DENSITY = 0.012   # fraction of merchant cells that host one (POIs are 0.03)
+MERCHANT_WARES_COUNT = 5   # how many distinct items a merchant stocks (limited pack)
+
 # ---- Overworld movement cost (satiety per step), by terrain ----
 # A standard step across flat ground (Plains) is 25 satiety at a normal
 # pace. Rough ground (Hills, Forest, Marsh) doubles it to 50; a Mountain
@@ -525,6 +534,7 @@ class DungeonGenerator:
     def _load_data(self):
         self.bestiary = _load_json("bestiary.json", {})
         self.encounters = _load_json("encounter_tables.json", {})
+        self.overworld_encounters = _load_json("overworld_encounters.json", {})
 
     def generate_floor(self, z):
         random.seed(f"{self.seed}_{z}")
@@ -816,6 +826,31 @@ class DungeonGenerator:
         if isinstance(entry, (list, tuple)):
             return random.choice(list(entry)) if entry else "Goblin"
         return entry
+
+    def _stock_overworld_encounter(self, terrain, on_road):
+        """Pick an overworld encounter (Phase 4). The overworld is a "level 4
+        zone": wild encounters draw from data/overworld_encounters.json (a
+        terrain-keyed table of level-1-to-4 monsters / small groups). A road
+        tile is SAFER - it draws from the road table (lone low-level monsters
+        and bandits). Returns the entry as-is (a string or a group list),
+        which _normalize_encounter handles on the combat side."""
+        data = self.overworld_encounters or {}
+        if on_road:
+            road = data.get("road", {})
+            table = road.get("default") or ["Human, Bandit", "Goblin"]
+            return random.choice(table)
+        wild = data.get("wild", {})
+        table = wild.get(terrain) or wild.get("Plains") or ["Goblin"]
+        return random.choice(table)
+
+    def _overworld_encounter_chance(self, terrain, on_road):
+        """The per-step probability of a wild overworld encounter. Roads are
+        safer (the chance modifier is < 1). Returns a float in [0, 1)."""
+        data = (self.overworld_encounters or {}).get("chance", {})
+        base = data.get(terrain, data.get("default", 0.10))
+        if on_road:
+            base *= data.get("road_chance_modifier", 0.5)
+        return base
 
     def _stock_loot(self, z, high_value=False):
         depth = abs(z)
@@ -1612,6 +1647,13 @@ class WorldMap:
             room["poi_type"] = poi["type"]
             room["description"] += (f"  A {poi['type']} is here - "
                                     f"try 'enter' to go inside.")
+        # A rare traveling merchant may be on this tile (not on a POI tile -
+        # merchants pitch their own spot in the open).
+        merchant = self._merchant_at(x, y)
+        if merchant and not poi:
+            room["merchant"] = merchant["id"]
+            room["description"] += ("  A traveling merchant has pitched their "
+                                    "wares here - try 'shop' to trade.")
         if (x, y) == TOWN_GATE_TILE:
             room["exits"]["In"] = "0_-2_0"   # back into the Lantern Close
             room["description"] += "  The town gate stands open to the east."
@@ -1650,6 +1692,60 @@ class WorldMap:
             self.pois[pid] = rec
             self.save()
         return self.pois[pid]
+
+    # Curated pool of goods a traveling merchant might stock - assorted,
+    # practical road-trade, never a full shop's worth. A merchant picks a
+    # LIMITED, deterministic handful from this.
+    _MERCHANT_GOODS = [
+        "Rations, Preserved", "Torches (6)", "Monster Meat",
+        "Arrows (20)", "Sling Stones (20)",
+        "Rope, 50 ft", "Bedroll", "Tent", "Flint and Steel",
+        "Oil (Lantern, 1 pint)", "Sack",
+        "Sword, Short", "Axe, Hand", "Club", "Dagger", "Spear",
+        "Leather Armor", "Small Wooden Shield",
+    ]
+
+    def _merchant_wares(self, seed):
+        """A limited, deterministic pack of assorted goods for a merchant.
+        Picks MERCHANT_WARES_COUNT distinct items from the curated traveling-
+        goods pool, seeded so the same merchant always stocks the same wares.
+        Returns a list of {"item": name, "qty": n} (most goods are single or a
+        small stack)."""
+        rng = random.Random(f"{self.seed}:merchant:wares:{seed}")
+        pool = list(self._MERCHANT_GOODS)
+        rng.shuffle(pool)
+        count = min(MERCHANT_WARES_COUNT, len(pool))
+        wares = []
+        for name in pool[:count]:
+            # Bundles / consumables come in modest stacks; gear is single.
+            qty = 2 if name in ("Rations, Preserved", "Monster Meat") else 1
+            wares.append({"item": name, "qty": qty})
+        return wares
+
+    def _merchant_at(self, x, y):
+        """The traveling merchant at overworld (x, y), or None. Merchants are
+        RARE: a sparser coarse grid than POIs (MERCHANT_SPACING cells, a much
+        lower per-cell chance), each anchored to a deterministic tile and
+        stocking a limited pack. The town gate is never a merchant's pitch."""
+        if (x, y) == TOWN_GATE_TILE:
+            return None
+        cell = (x // MERCHANT_SPACING, y // MERCHANT_SPACING)
+        key = f"{self.seed}:merchant:{cell[0]}:{cell[1]}"
+        h = int(hashlib.md5(key.encode()).hexdigest(), 16)
+        if (h % 1000) / 1000.0 > MERCHANT_DENSITY:
+            return None
+        # Anchor inside the cell (deterministic offset).
+        ax = cell[0] * MERCHANT_SPACING + (h // 1000) % MERCHANT_SPACING
+        ay = cell[1] * MERCHANT_SPACING + (h // 1000000) % MERCHANT_SPACING
+        if (ax, ay) == TOWN_GATE_TILE:
+            return None
+        if (x, y) != (ax, ay):
+            return None   # only the anchor tile hosts the merchant
+        mseed = (h // 10000000) % 100000
+        mid = f"merchant_{ax}_{ay}"
+        rec = {"id": mid, "seed": mseed, "anchor": [ax, ay],
+               "wares": self._merchant_wares(mseed)}
+        return rec
 
     def _get_poi(self, pid):
         """Ensure a POI's room graph exists (generated deterministically from
@@ -2497,6 +2593,30 @@ class GameEngine:
             "lore_grounding": NARRATIVE_CONTEXT,
         }
 
+    def _roll_overworld_encounter(self, x, y, terrain):
+        """Phase 4: roll for a wild encounter on an overworld tile. Returns a
+        small info dict when an encounter springs ({"monster": entry, "on_road":
+        bool}) or None when the ground stays quiet. A tile that already holds a
+        POI, the town gate, or another encounter is left alone - the open road
+        is where things find you, not the places you stop at."""
+        world = self.world
+        rid = f"{x}_{y}_{OVERWORLD_Z}"
+        tile = world.rooms.get(rid) or world._ow_tile(x, y)
+        # Don't stack an ambush on a place of interest or the town gate.
+        if tile.get("poi_ref") or (x, y) == TOWN_GATE_TILE:
+            return None
+        # Don't re-roll a tile that already has something in it.
+        if self._normalize_encounter(tile.get("encounter")):
+            return None
+        on_road = bool(tile.get("road")) or world._is_road(x, y)
+        chance = self.world.generator._overworld_encounter_chance(terrain, on_road)
+        if random.random() >= chance:
+            return None
+        entry = self.world.generator._stock_overworld_encounter(terrain, on_road)
+        tile["encounter"] = entry
+        world.save()
+        return {"monster": entry, "on_road": on_road}
+
     # --- movement ---
     def move_player(self, direction):
         self.turn_count += 1
@@ -2597,6 +2717,19 @@ class GameEngine:
                 cost = OVERWORLD_MOVE_COST.get(terrain, OVERWORLD_DEFAULT_COST)
                 res["move_cost"] = cost
                 self.player.update_satiety(-cost)
+                # Phase 4: a wild encounter may spring on the open ground.
+                # Roads are safer (a lower chance). The encounter is placed on
+                # the destination tile so the driver's normal move->combat flow
+                # picks it up; a tile that already holds something (a POI, the
+                # town gate) is left alone.
+                ow_enc = self._roll_overworld_encounter(
+                    dest.get("x", 0), dest.get("y", 0), terrain)
+                if ow_enc:
+                    res["overworld_encounter"] = ow_enc
+                    # Refresh the room copy so the encounter is visible to the
+                    # driver's move narration + combat trigger.
+                    res["room"] = self.world.get_room(
+                        dest.get("x", 0), dest.get("y", 0), OVERWORLD_Z)
             else:
                 self.player.update_satiety(-1)
             if self.player.data["satiety"] <= 0:
@@ -2723,6 +2856,24 @@ class GameEngine:
                 return {"success": False,
                         "message": f"You were ambushed in your sleep! A {monster} strikes you for {attack['damage']} damage before you can even react!",
                         "ambush": True, "monster": monster}
+        # Phase 4: camping on the open overworld is a 1-in-6 chance of drawing
+        # an encounter (roads a touch safer, via the overworld table). The
+        # encounter is placed on the tile so the driver can spring it.
+        if z == OVERWORLD_Z:
+            terrain = self.world._ow_terrain(pos["x"], pos["y"])
+            on_road = bool((self.world.rooms.get(rid) or {}).get("road"))
+            rest_chance = 1.0 / 6.0
+            if on_road:
+                rest_chance *= 0.5   # a camp on the road is a little safer
+            if random.random() < rest_chance:
+                entry = self.world.generator._stock_overworld_encounter(terrain, on_road)
+                room = self.world.rooms.get(rid) or self.world._ow_tile(pos["x"], pos["y"])
+                if room is not None:
+                    room["encounter"] = entry
+                    self.world.save()
+                return {"success": False,
+                        "message": "You barely settle into your bedroll when movement in the dark stirs - something has found your camp.",
+                        "ambush": True, "monster": entry, "overworld_camp": True}
         self.player.data["light_fuel"]["torch"] = 0
         self.player.data["satiety"] = max(0, self.player.data["satiety"] - satiety_cost)
         lost_hp = self.player.data["max_hp"] - self.player.data["hp"]
@@ -3027,6 +3178,14 @@ class GameEngine:
         pos = self.player.data["position"]
         room_id = f"{pos['x']}_{pos['y']}_{pos['z']}"
         room = self.world.get_room(pos["x"], pos["y"], pos["z"])
+        # Phase 4: a rare traveling merchant on an overworld tile is a shop in
+        # its own right - a limited pack of assorted goods. Checked first so a
+        # merchant always takes precedence over whatever else is on the tile.
+        if pos.get("z") == OVERWORLD_Z and room.get("merchant"):
+            merchant = self.world._merchant_at(pos["x"], pos["y"])
+            if merchant:
+                wares = [w["item"] for w in merchant.get("wares", [])]
+                return "A traveling merchant", {"merchant": True, "wares": wares}
         inventories = _load_json("shop_inventory.json", {})
         # A dedicated shop room is keyed by its own name...
         shop_name = room.get("name")
@@ -3056,14 +3215,25 @@ class GameEngine:
         if not shop_data:
             return {"success": False, "message": "There is no merchant here to trade with."}
         ledger = getattr(self.world, "ledger", {})
+        # A traveling merchant stocks a LIMITED pack: only the wares they carry
+        # can be bought (and they'll buy anything sellable, as a trader would).
+        is_merchant = bool(shop_data.get("merchant"))
+        merchant_wares = shop_data.get("wares", []) if is_merchant else []
         shop_category = None
         for label, key in shop_data.items():
-            if item_name in ledger.get(key, {}):
+            if isinstance(key, str) and item_name in ledger.get(key, {}):
                 shop_category = key
                 break
         price = LEDGER_DATA.get(item_name)
         if action == "buy":
-            if price is None or shop_category is None:
+            if is_merchant and item_name not in merchant_wares:
+                return {"success": False,
+                        "message": f"The merchant doesn't have any {item_name} to sell."}
+            if not is_merchant and shop_category is None:
+                # Fall back: a merchant-style wares list keyed directly.
+                shop_category = next((k for k in ledger
+                                      if item_name in ledger.get(k, {})), None)
+            if price is None or (shop_category is None and not is_merchant):
                 return {"success": False, "message": f"{shop_name} doesn't deal in {item_name}."}
             ledger_info = ledger.get(shop_category, {}).get(item_name)
             if isinstance(ledger_info, dict) and ledger_info.get("tradeable", True) is False:
@@ -4912,8 +5082,11 @@ class GameEngine:
                 return {"success": False, "message": "You are too hungry to sleep properly; you need more food."}
             res = self._bedroll_sleep()
             if res.get("ambush"):
-                return {"success": False, "message": res["message"],
-                        "ambush": True, "monster": res["monster"]}
+                out = {"success": False, "message": res["message"],
+                       "ambush": True, "monster": res["monster"]}
+                if res.get("overworld_camp"):
+                    out["overworld_camp"] = True
+                return out
             return res
 
     def _pick_monster_target(self):

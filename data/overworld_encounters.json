@@ -1,0 +1,150 @@
+{
+ "_comment": "Overworld encounter tables (Phase 4). The overworld is calibrated to a 'level 4 zone': wild encounters draw from dungeon levels 1-4 (the same stacking pattern - a group stacks lower-level monsters). Roads are SAFER: smaller groups, lower-level monsters, and a lower chance of an encounter at all. 'chance' is the per-step probability of a wild encounter on that terrain; 'road_chance_modifier' multiplies it on a road tile. Tweak these freely - they are the pacing knobs.",
+ "wild": {
+  "Plains": [
+   "Goblin",
+   [
+    "Goblin",
+    "Goblin"
+   ],
+   [
+    "Orc",
+    "Goblin"
+   ],
+   "Human, Bandit",
+   [
+    "Human, Bandit",
+    "Human, Bandit"
+   ],
+   [
+    "Hell Hound",
+    "Hell Hound"
+   ],
+   "Orc",
+   [
+    "Orc",
+    "Orc"
+   ],
+   [
+    "Giant Beetle",
+    "Poisonous Centipede"
+   ]
+  ],
+  "Forest": [
+   "Goblin",
+   "Kobold",
+   [
+    "Goblin",
+    "Kobold"
+   ],
+   "Spider, Giant",
+   [
+    "Spider, Giant",
+    "Spider, Giant"
+   ],
+   "Human, Bandit",
+   [
+    "Orc",
+    "Goblin",
+    "Kobold"
+   ],
+   "Lizardmen",
+   [
+    "Harpy"
+   ],
+   [
+    "Giant Centipede",
+    "Poisonous Centipede"
+   ]
+  ],
+  "Hills": [
+   "Orc",
+   [
+    "Orc",
+    "Goblin"
+   ],
+   "Hobgoblin",
+   [
+    "Hell Hound",
+    "Hell Hound"
+   ],
+   "Giant Beetle",
+   [
+    "Giant Beetle",
+    "Giant Beetle"
+   ],
+   "Human, Bandit",
+   [
+    "Orc",
+    "Human, Bandit"
+   ],
+   "Bugbear"
+  ],
+  "Marsh": [
+   "Poisonous Centipede",
+   [
+    "Giant Beetle",
+    "Poisonous Centipede"
+   ],
+   "Zombie",
+   "Lizardmen",
+   [
+    "Lizardmen",
+    "Zombie"
+   ],
+   "Spider, Giant",
+   [
+    "Spider, Giant",
+    "Giant Beetle"
+   ],
+   "Ghoul"
+  ],
+  "Mountain Pass": [
+   "Orc",
+   [
+    "Orc",
+    "Orc"
+   ],
+   "Gargoyle",
+   "Bugbear",
+   [
+    "Hell Hound",
+    "Hell Hound"
+   ],
+   "Hobgoblin",
+   [
+    "Orc",
+    "Human, Bandit"
+   ],
+   "Manticore",
+   "Dark Elf"
+  ]
+ },
+ "road": {
+  "_comment": "Roads are patrolled / well-travelled: mostly lone low-level monsters or small bands, and bandits (who prefer the prey of the road).",
+  "default": [
+   "Human, Bandit",
+   [
+    "Human, Bandit",
+    "Human, Bandit"
+   ],
+   "Goblin",
+   [
+    "Goblin",
+    "Goblin"
+   ],
+   "Orc",
+   "Kobold"
+  ]
+ },
+ "chance": {
+  "_comment": "Per-step wild-encounter chance by terrain. Plains are open and exposed; forest and marsh breed things; a mountain pass is dangerous ground. A road tile multiplies this by road_chance_modifier (roads are safer).",
+  "Plains": 0.1,
+  "Forest": 0.14,
+  "Hills": 0.12,
+  "Marsh": 0.14,
+  "Mountain Pass": 0.16,
+  "default": 0.1,
+  "road_chance_modifier": 0.5
+ }
+}

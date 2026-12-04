@@ -1870,6 +1870,11 @@ class Game:
             ui.warn(f"You feel renewed. Insight restored ({self.insight}/{self.insight_max}).")
         else:
             ui.warn("You did not truly rest - insight unchanged.")
+            # Phase 4: a camp on the open overworld can be found (1-in-6).
+            # Spring the encounter the same way a noise-drawn ambush is.
+            if res.get("ambush") and res.get("monster"):
+                self._combat(res["monster"])
+                self.cmd_look()
 
     def cmd_time(self):
         label = self.eng.time_label()
@@ -1926,8 +1931,13 @@ class Game:
         if not shop_data:
             ui.warn("There is no merchant here to trade with.")
             return
-        inv = self.eng.get_shop_inventory(shop_name)
         api = ui._is_api()
+        # Phase 4: a traveling merchant stocks a LIMITED pack - show just those
+        # wares (with their ledger prices), not a full shop's inventory.
+        if shop_data.get("merchant"):
+            self._show_merchant_wares(shop_name, shop_data.get("wares", []))
+            return
+        inv = self.eng.get_shop_inventory(shop_name)
         if api:
             ui.say(f"{shop_name} deals in:  (buy <item> [qty] / sell <item> [qty])")
         elif ui.RICH:
@@ -1947,6 +1957,33 @@ class Game:
                 ui.console.print(f"  [cyan]{label}:[/cyan] {escape(listing)}")
             else:
                 print(f"  {label}: {listing}")
+
+    def _show_merchant_wares(self, shop_name, wares):
+        """List a traveling merchant's limited pack (Phase 4) with ledger prices."""
+        api = ui._is_api()
+        header = f"{shop_name} has limited wares:  (buy <item> [qty] / sell <item> [qty])"
+        if api:
+            ui.say(header)
+        elif ui.RICH:
+            from rich.markup import escape
+            ui.console.print(f"[bold]{escape(shop_name)}[/bold] has limited wares:  "
+                             "(buy <item> \\[qty] / sell <item> \\[qty])")
+        else:
+            print(f"{shop_name} has limited wares:  (buy <item> [qty] / sell <item> [qty])")
+        ledger = getattr(self.eng.world, "ledger", {})
+        lines = []
+        for name in wares:
+            price = E.LEDGER_DATA.get(name)
+            price_s = f"{price}g" if price is not None else "?g"
+            lines.append(f"{name} ({price_s})")
+        listing = ", ".join(lines) if lines else "(nothing - the pack is empty)"
+        if api:
+            ui.say(f"  wares: {listing}")
+        elif ui.RICH:
+            from rich.markup import escape
+            ui.console.print(f"  [cyan]wares:[/cyan] {escape(listing)}")
+        else:
+            print(f"  wares: {listing}")
 
     def _cmd_trade(self, action, arg):
         shop_name, shop_data = self.eng._get_current_shop()
