@@ -1232,6 +1232,75 @@ def generate_town_name(seed, poi_id):
     return f"{pre}{suf}"
 
 
+# ---- Procedural town shopkeepers (Phase 2) ----
+# Each shop archetype in the catalog gets a small roster of keepers; a
+# town's shop draws its keeper deterministically from (world_seed, poi_id,
+# shop_name), so the same shop in the same town always has the same face.
+# The keeper is a plain dict (serialisable onto the room) materialised by
+# _npcs_in_room when the player is inside the POI - they are NOT in the
+# global NPC_REGISTRY, which is built once from npcs.json.
+_SHOPKEEPER_FIRST = ["Marta", "Odessa", "Corin", "Hesta", "Baelin",
+                     "Yora", "Tem", "Cassia", "Dorn", "Vela", "Gerrit",
+                     "Nissa", "Hob", "Aldric", "Sefa", "Bran", "Olia",
+                     "Sten", "Mira", "Coady"]
+_SHOPKEEPER_LAST = ["Ashcombe", "Blackfen", "Copperpot", "Dunmarrow",
+                    "Emberlyn", "Fallow", "Grimsby", "Holloway", "Ironwood",
+                    "Kestrel", "Larkspur", "Mirefold", "Nettlebed",
+                    "Oakhart", "Pewter", "Quill", "Rookwood", "Stableford",
+                    "Thistlewood", "Underbriar"]
+# Archetype -> (description, traits). Keyed by the shop's primary trade.
+_SHOPKEEPER_ARCHETYPES = {
+    "The Iron Anvil Blacksmith": (
+        "A broad-shouldered keeper with a burn-scarred forearm and the calm of someone who has never once rushed a fold.",
+        ["Steady", "Blunt", "Respects good steel", "Measures you by your hands"]),
+    "The Hearth & Harvest": (
+        "A flour-dusted keeper who treats the counter like a hearth and hands you bread like it is advice.",
+        ["Warm", "Busy", "Speaks in bread", "Feeds strangers on principle"]),
+    "The Wayfarer's Kit": (
+        "A lean keeper who has clearly walked every road they sell supplies for, and checks each pack twice.",
+        ["Practical", "Watchful", "Trusts their own gear", "Sells what survives the road"]),
+    "The Royal Stables": (
+        "A keeper who smells of hay and leather and listens to horses better than people.",
+        ["Gruff around people", "Soft around animals", "Knows every beast by name", "Talks to the horses, not you"]),
+    "Slippery Pete's Stash": (
+        "A keeper in a cloak that has seen three owners, who has never once stood still long enough to be looked at directly.",
+        ["Shifty", "Fast-talking", "Honest about being dishonest", "Sells to everyone once"]),
+    "The Gilded Flagon Inn": (
+        "A keeper with eyelids like closing shutters and a lantern that is never quite full, because the back counter never closes.",
+        ["Sleep-deprived", "Polite to a fault", "Knows every regular by their cough", "Keeps a shelf of mugs"]),
+    "The Black Candle": (
+        "A keeper with stained fingers and a scorched apron, who has not slept since the last explosion and is not sorry.",
+        ["Eccentric", "Obsessed with purity", "Convinced the water is going bad", "Talks faster than they distill"]),
+    "The Mortar & Pestle": (
+        "A keeper who grinds by hand and watches you watch, because a remedy said aloud is a remedy watched.",
+        ["Precise", "Guarded", "Reads the room before the room", "Sells the cure, not the story"]),
+    "The Bowyer's Loft": (
+        "A quiet keeper with a lens strapped to their forehead who has measured the same feather four times and found it wanting.",
+        ["Meticulous", "Quiet", "Obsessive about the fall of an arrow", "Proud, and quietly so"]),
+}
+_SHOPKEEPER_DEFAULT = (
+    "A keeper who has made this counter their whole trade and expects you to know it.",
+    ["Businesslike", "Wary of strangers", "Knows their stock cold", "Prices by the look of you"])
+
+
+def generate_shopkeeper(seed, poi_id, shop_name):
+    """A deterministic shopkeeper NPC dict for a town's shop. The face is
+    drawn from (seed, poi_id, shop_name); the archetype from the shop's
+    trade. Returns a plain dict suitable for room["npc_obj"]."""
+    h = int(hashlib.md5(f"{seed}:keeper:{poi_id}:{shop_name}".encode()).hexdigest(), 16)
+    first = _SHOPKEEPER_FIRST[h % len(_SHOPKEEPER_FIRST)]
+    last = _SHOPKEEPER_LAST[(h // len(_SHOPKEEPER_FIRST)) % len(_SHOPKEEPER_LAST)]
+    desc, traits = _SHOPKEEPER_ARCHETYPES.get(shop_name, _SHOPKEEPER_DEFAULT)
+    return {
+        "name": f"{first} {last}",
+        "description": desc,
+        "traits": list(traits),
+        "hints": {},
+        "shop": shop_name,
+        "shift": "all",
+    }
+
+
 def time_of_day_description(room, phase_idx, z):
     """Pick the time-of-day description variant for a room.
 
@@ -1673,6 +1742,17 @@ class WorldMap:
                     f"shutters are open and the wares are on display.")
                 room["visual_tags"] = ["shopfront", "ware crates", "trading house"]
                 room["shop"] = shop_name
+                # A deterministic shopkeeper stands behind the counter. The
+                # keeper is a plain dict on the room (serialisable, so it
+                # round-trips through poi_rooms); _npcs_in_room materialises
+                # it when the player is inside the POI. The room["npcs"] list
+                # carries the keeper's synthetic key so the placement is
+                # visible to anything that scans for NPCs.
+                keeper = generate_shopkeeper(self.seed, rec["id"], shop_name)
+                keeper_key = f"poi_npc_{rec['id']}_{shop_i}"
+                room["npc_obj"] = keeper
+                room["npcs"] = [keeper_key]
+                room["_npc_keys"] = {keeper_key: keeper}
             else:  # home
                 hn = random.choice(home_names)
                 room["name"] = hn.capitalize()
@@ -4714,13 +4794,24 @@ class GameEngine:
         return result
 
     def _npcs_in_room(self, room_id=None):
-        """NPC objects present in a room (current room by default). The union of
-        the legacy placement (an NPC whose registry key IS the room_id) and the
-        new multi-NPC placement (registry keys listed in room['npcs'])."""
+        """NPC objects present in a room (current room by default). The union
+        of three placements:
+          - the legacy single-NPC placement (an NPC whose registry key IS the
+            room_id),
+          - the multi-NPC placement (registry keys listed in room["npcs"]),
+          - procedural-town keepers (a plain npc dict on the room under
+            "_npc_keys", keyed by the synthetic key in room["npcs"]).
+        POI-aware: inside a POI the room resolves through the POI's local
+        frame (the same routing get_room uses), so a town shopkeeper is found
+        exactly where the player stands."""
         if room_id is None:
             room_id = self._room_id()
         keys = set()
-        if room_id in NPC_REGISTRY:
+        # The legacy single-NPC placement (registry key IS the room_id) only
+        # applies OUTSIDE a POI. Inside a POI the coordinate frame is local,
+        # so a local room_id like "0_1_0" must NOT pull in the town map's
+        # "0_1_0" NPC - only the POI room's own npcs/_npc_keys count.
+        if not self.world.active_poi and room_id in NPC_REGISTRY:
             keys.add(room_id)
         room = self._authoritative_room(room_id)
         for k in (room or {}).get("npcs") or []:
@@ -4729,8 +4820,22 @@ class GameEngine:
         # their shift. Day-shift staff take the night off; 24h necessities
         # ("all") are always present.
         phase = self.current_phase_name()
-        return [NPC_REGISTRY[k] for k in keys
-                if k in NPC_REGISTRY and NPC_REGISTRY[k].present_in_phase(phase)]
+        out = [NPC_REGISTRY[k] for k in keys
+               if k in NPC_REGISTRY and NPC_REGISTRY[k].present_in_phase(phase)]
+        # Procedural-town keepers: materialise the npc dicts stored on the
+        # room (they are not in the global NPC_REGISTRY). Shift-gate them too.
+        npc_keys = (room or {}).get("_npc_keys") or {}
+        for k in keys:
+            data = npc_keys.get(k)
+            if not data:
+                continue
+            npc = NPC(data.get("name", ""), data.get("description", ""),
+                      data.get("traits", []), data.get("hints"),
+                      location_id=room_id, shop=data.get("shop"),
+                      shift=data.get("shift", "all"))
+            if npc.present_in_phase(phase):
+                out.append(npc)
+        return out
 
     def talk_to_npc(self, name=None):
         room_id = self._room_id()
@@ -4804,8 +4909,16 @@ class GameEngine:
                       "carcass", "carcasses", "husk")
 
     def _authoritative_room(self, room_id):
-        """The live room dict (not the copy get_room() hands out), dungeon
-        first, then the town map."""
+        """The live room dict (not the copy get_room() hands out). POI-aware:
+        inside a POI the room resolves through the POI's local frame (the
+        same routing get_room uses); otherwise dungeon first, then the town
+        map."""
+        if self.world.active_poi:
+            poi_rooms = self.world._get_poi(self.world.active_poi)
+            room = poi_rooms.get(room_id)
+            if room is not None:
+                return room
+            return None
         for store in (self.world.rooms, getattr(self.world, "town_rooms", {})):
             room = store.get(room_id)
             if room is not None:
