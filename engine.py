@@ -50,6 +50,11 @@ OVERWORLD_Z = 11
 POI_SPACING = 12        # Poisson-disk exclusion radius for POI placement
 POI_DENSITY = 0.03      # fraction of tiles eligible to host a POI
 CAVE_SIZE = (5, 10)     # room-count range for a small cave / dungeon
+TOWN_POI_CHANCE = 10    # percent of POIs that are towns. Towns are a rare,
+                        # high-value discovery, so they stay uncommon; the
+                        # remaining ~90% are "cave", the procedural catch-all
+                        # for any POI type not yet developed (and the
+                        # occasional intended cave).
 TOWN_GATE_TILE = (0, -2)   # the overworld tile just outside the Lantern Close
 
 # ---- play modes: "single" (one character, the classic run) and "multi"
@@ -1459,7 +1464,7 @@ class WorldMap:
         ay = cell[1] * POI_SPACING + (h // 1000000) % POI_SPACING
         if (ax, ay) == TOWN_GATE_TILE:
             return None
-        ptype = "town" if ((h // 100000) % 100) < 30 else "cave"
+        ptype = "town" if ((h // 100000) % 100) < TOWN_POI_CHANCE else "cave"
         pseed = (h // 10000000) % 100000
         pid = f"poi_{ax}_{ay}"
         rec = {"id": pid, "type": ptype, "seed": pseed,
