@@ -766,6 +766,10 @@ class Game:
                         break
                     m_hp, _ = self._monster_hp(monster)
                     shot = self.eng.resolve_ranged_shot(monster, weapon)
+                    if shot.get("out_of_ammo"):
+                        ui.warn(f"You reach for ammunition and find none - "
+                                f"the {weapon} stays unstrung.")
+                        break
                     if shot.get("hit"):
                         ui.say(f"Your {weapon} strikes the {monster} for "
                               f"{shot['damage']} damage! (roll {shot.get('roll')})")

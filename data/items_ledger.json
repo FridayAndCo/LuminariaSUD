@@ -202,7 +202,8 @@
    "slots": 1,
    "hands": 2,
    "range": 210,
-   "type": "ranged"
+   "type": "ranged",
+   "ammo": "Arrows"
   },
   "Bow, Short": {
    "die": 6,
@@ -211,7 +212,8 @@
    "slots": 1,
    "hands": 2,
    "range": 150,
-   "type": "ranged"
+   "type": "ranged",
+   "ammo": "Arrows"
   },
   "Crossbow": {
    "die": 6,
@@ -220,7 +222,8 @@
    "slots": 1,
    "hands": 2,
    "range": 180,
-   "type": "ranged"
+   "type": "ranged",
+   "ammo": "Bolts"
   },
   "Sling": {
    "die": 6,
@@ -229,7 +232,8 @@
    "slots": 1,
    "hands": 1,
    "range": 90,
-   "type": "ranged"
+   "type": "ranged",
+   "ammo": "Sling Stones"
   }
  },
  "ammunition": {

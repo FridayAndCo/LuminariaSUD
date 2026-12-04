@@ -3419,12 +3419,47 @@ class GameEngine:
         """How many shots a weapon looses in the opening ranged volley."""
         return RANGED_VOLLEY_SHOTS.get(weapon_name, RANGED_VOLLEY_DEFAULT)
 
+    def _weapon_ammo(self, weapon_name):
+        """The inventory unit a ranged weapon consumes per shot (e.g. a long
+        bow -> "Arrows"). Returns None for a melee weapon or a ranged weapon
+        with no ammo field (which fires freely)."""
+        stats = self._weapon_stats(weapon_name)
+        if stats.get("type") != "ranged":
+            return None
+        return stats.get("ammo")
+
+    def _has_ammo(self, weapon_name, player=None):
+        """True if the actor can fire this weapon - i.e. it is melee / needs no
+        ammo, or they carry at least one round of the right ammunition."""
+        p = player if player is not None else self.player
+        ammo = self._weapon_ammo(weapon_name)
+        if not ammo:
+            return True
+        return p.data["inventory"].get(ammo, 0) > 0
+
+    def _consume_ammo(self, weapon_name, player=None):
+        """Spend one round of ammunition for a ranged shot. Returns True if a
+        round was consumed (or none was needed), False if the actor is out of
+        ammo (the shot should not fire)."""
+        p = player if player is not None else self.player
+        ammo = self._weapon_ammo(weapon_name)
+        if not ammo:
+            return True
+        if p.data["inventory"].get(ammo, 0) <= 0:
+            return False
+        p.remove_item(ammo, 1)
+        return True
+
     def resolve_ranged_shot(self, monster_name, weapon_name, player=None):
         """One shot of the opening ranged volley against a monster. Applies
         the weapon's situational to-hit mod (indoor / outdoor) on top of the
-        usual attack roll. Returns a result dict like resolve_attack plus
-        the damage actually dealt to the monster's combat state."""
+        usual attack roll, and spends one round of ammunition. Returns a
+        result dict like resolve_attack plus the damage actually dealt to the
+        monster's combat state; {"out_of_ammo": True} if there is none."""
         p = player if player is not None else self.player
+        if not self._consume_ammo(weapon_name, p):
+            return {"hit": False, "damage": 0, "roll": None, "message": "",
+                    "out_of_ammo": True}
         room_id = self._room_id()
         monster_id = self._find_monster(monster_name)
         bestiary = self.world.generator.bestiary
@@ -4954,14 +4989,20 @@ class GameEngine:
             else:
                 # v0.4.0: a ranged weapon fires at a situational modifier
                 # (-2 indoors, +1 long bow outdoors, crossbow ignores the
-                # indoor penalty) on top of darkness / flying / invisible.
-                ranged_mod = self._ranged_to_hit_mod(player_weapon)
-                p_res = self.resolve_attack(player_weapon, bestiary[monster_id]["ac"],
-                                            penalty=attack_penalty + ranged_mod)
-                if p_res["hit"]:
-                    dealt = p_res["damage"] * dmg_mult
-                    self.combat_state[ckey] -= dealt
-                    p_res["damage"] = dealt
+                # indoor penalty) on top of darkness / flying / invisible, and
+                # spends one round of ammunition per shot.
+                if not self._consume_ammo(player_weapon):
+                    p_res["message"] = ("You reach for ammunition and find "
+                                        "none - the %s stays unstrung." % player_weapon)
+                    p_res["out_of_ammo"] = True
+                else:
+                    ranged_mod = self._ranged_to_hit_mod(player_weapon)
+                    p_res = self.resolve_attack(player_weapon, bestiary[monster_id]["ac"],
+                                                penalty=attack_penalty + ranged_mod)
+                    if p_res["hit"]:
+                        dealt = p_res["damage"] * dmg_mult
+                        self.combat_state[ckey] -= dealt
+                        p_res["damage"] = dealt
         elif player_action == "mix" and formula:
             spell_res = self.mix_reagents(formula)
             p_res["message"] = spell_res.get("message", "The mixture fizzles.")
@@ -4980,13 +5021,20 @@ class GameEngine:
                     s_res = {"hit": False, "damage": 0, "roll": None,
                              "message": "%s is charmed and cannot attack the %s." % (sat.slot, monster_name)}
                 else:
-                    s_res = self.resolve_attack(
-                        sat.data["equipped"].get("weapon"), bestiary[monster_id]["ac"],
-                        penalty=attack_penalty, player=sat)
-                    if s_res["hit"]:
-                        dealt = s_res["damage"] * dmg_mult
-                        self.combat_state[ckey] -= dealt
-                        s_res["damage"] = dealt
+                    sat_weapon = sat.data["equipped"].get("weapon")
+                    if not self._consume_ammo(sat_weapon, sat):
+                        s_res = {"hit": False, "damage": 0, "roll": None,
+                                 "message": "%s is out of ammunition." % sat.slot,
+                                 "out_of_ammo": True}
+                    else:
+                        sat_ranged = self._ranged_to_hit_mod(sat_weapon, sat)
+                        s_res = self.resolve_attack(
+                            sat_weapon, bestiary[monster_id]["ac"],
+                            penalty=attack_penalty + sat_ranged, player=sat)
+                        if s_res["hit"]:
+                            dealt = s_res["damage"] * dmg_mult
+                            self.combat_state[ckey] -= dealt
+                            s_res["damage"] = dealt
                 sat_results.append({"slot": sat.slot, "hit": s_res["hit"],
                                     "damage": s_res["damage"], "roll": s_res.get("roll"),
                                     "message": s_res.get("message", "")})
