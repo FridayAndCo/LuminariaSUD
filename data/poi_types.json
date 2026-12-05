@@ -1,0 +1,231 @@
+{
+ "_comment": "Phase 5: the weighted POI type table. Each entry is a point of interest that can sit on an overworld tile. 'kind' is 'surface' (a searchable spot on the tile, no interior) or 'interior' (you 'enter' a local room graph). 'weight' is the relative draw weight (tune freely). 'terrain' restricts placement to a terrain band (null = anywhere). 'search' describes what searching yields (surface POIs): 'item' + 'dice' (e.g. '2d4') + optional 'once' (one-time find). Interior POIs carry a 'gen' hint for the generator. Terrain-locked types only place on matching tiles; if no matching tile, the cell falls back to 'cave'.",
+ "town": {
+  "kind": "interior",
+  "weight": 6,
+  "terrain": null,
+  "gen": "town",
+  "label": "town"
+ },
+ "cave": {
+  "kind": "interior",
+  "weight": 18,
+  "terrain": null,
+  "gen": "cave",
+  "label": "cave",
+  "terrain_bias": {
+   "Plains": 0.5,
+   "Hills": 1.4,
+   "Mountain Pass": 1.5,
+   "Forest": 1.0,
+   "Marsh": 1.0
+  }
+ },
+ "ruins": {
+  "kind": "surface",
+  "weight": 9,
+  "terrain": null,
+  "label": "ruins",
+  "encounter_level": 4,
+  "search": {
+   "chance": 0.5,
+   "table": [
+    [
+     "Gold Coins",
+     "1d6"
+    ],
+    [
+     "Rations, Preserved",
+     "1d4"
+    ],
+    [
+     "Torch",
+     "1d4"
+    ],
+    [
+     "Rope, 50 ft",
+     "1"
+    ],
+    [
+     "None",
+     "1d2"
+    ]
+   ],
+   "flavor": "Crumbling walls and a collapsed roof - someone built here long ago, and left something behind."
+  }
+ },
+ "scorched_earth": {
+  "kind": "surface",
+  "weight": 7,
+  "terrain": null,
+  "label": "scorched earth",
+  "search": {
+   "item": "Charcoal",
+   "dice": "2d4",
+   "once": true,
+   "flavor": "Blackened stumps and ash to the knee. Whatever fire passed here was hot and recent."
+  }
+ },
+ "sulfur_springs": {
+  "kind": "surface",
+  "weight": 7,
+  "terrain": null,
+  "label": "sulfur springs",
+  "search": {
+   "item": "Sulfur",
+   "dice": "2d4",
+   "once": true,
+   "flavor": "Roiling, yellow-stained pools breathe a sharp, acrid steam."
+  }
+ },
+ "bioluminescent_forest": {
+  "kind": "surface",
+  "weight": 6,
+  "terrain": "Forest",
+  "label": "bioluminescent forest",
+  "search": {
+   "item": "Phosphor-Moss",
+   "dice": "1d4",
+   "once": true,
+   "flavor": "Every trunk and frond glows with a soft, cold light. The moss here clings and shines."
+  }
+ },
+ "ichor_swamp": {
+  "kind": "surface",
+  "weight": 6,
+  "terrain": "Marsh",
+  "label": "ichor swamp",
+  "encounter_multiplier": 1.5,
+  "search": {
+   "item": "Nightshade",
+   "dice": "1d4",
+   "once": true,
+   "flavor": "The water here is thick and dark, and the air is heavy with a sweetish poison."
+  }
+ },
+ "luminous_field": {
+  "kind": "surface",
+  "weight": 5,
+  "terrain": "Plains",
+  "label": "luminous field",
+  "night_only": true,
+  "search": {
+   "item": "Luminous Petal",
+   "dice": "2d4",
+   "once": true,
+   "flavor": "By daylight it is an ordinary meadow - but after dark the blooms here glow like scattered stars."
+  }
+ },
+ "abandoned_house": {
+  "kind": "surface",
+  "weight": 7,
+  "terrain": null,
+  "label": "abandoned house",
+  "search": {
+   "chance": 0.7,
+   "table": [
+    [
+     "Rations, Preserved",
+     "1d4"
+    ],
+    [
+     "Torch",
+     "1d4"
+    ],
+    [
+     "Cloth Armor",
+     "1"
+    ],
+    [
+     "Rope, 50 ft",
+     "1"
+    ],
+    [
+     "Gold Coins",
+     "1d6"
+    ],
+    [
+     "None",
+     "1d2"
+    ]
+   ],
+   "flavor": "A leaning house with a caved-in roof. Someone left in a hurry, and not everything went with them."
+  }
+ },
+ "destroyed_wagon": {
+  "kind": "surface",
+  "weight": 2,
+  "terrain": null,
+  "road_only": true,
+  "label": "destroyed wagon",
+  "search": {
+   "chance": 0.6,
+   "table": [
+    [
+     "Rations, Preserved",
+     "1d4"
+    ],
+    [
+     "Torch",
+     "1d4"
+    ],
+    [
+     "Sling Stones (20)",
+     "1"
+    ],
+    [
+     "Gold Coins",
+     "1d6"
+    ],
+    [
+     "Potion of Healing",
+     "1"
+    ],
+    [
+     "None",
+     "1d2"
+    ]
+   ],
+   "flavor": "A wagon split in half at the axle, its cargo spilled and half-burned. Something came through here fast."
+  }
+ },
+ "shrine": {
+  "kind": "surface",
+  "weight": 5,
+  "terrain": "Mountain Pass",
+  "label": "Pilgrim's Shine",
+  "shrine": true,
+  "pilgrims_shine": {
+   "first_visit_virtue": 10,
+   "subsequent": "shrine"
+  },
+  "search": {
+   "flavor": "A weathered shrine to some old saint of the peaks - the Pilgrim's Shine. Offerings of coin and ribbon catch in the cracks, and the air above it feels... attentive."
+  }
+ },
+ "flavor": {
+  "kind": "surface",
+  "weight": 16,
+  "terrain": null,
+  "label": "strange landmark",
+  "flavor_pool": true,
+  "search": {
+   "flavor": "Nothing here but the landmark itself - and the quiet of open country."
+  }
+ },
+ "mine": {
+  "kind": "interior",
+  "weight": 6,
+  "terrain": null,
+  "gen": "mine",
+  "label": "abandoned mine"
+ },
+ "dungeon": {
+  "kind": "interior",
+  "weight": 1,
+  "terrain": null,
+  "gen": "dungeon",
+  "label": "dungeon",
+  "levels": 8
+ }
+}

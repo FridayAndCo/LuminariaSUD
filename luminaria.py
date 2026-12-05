@@ -1410,6 +1410,17 @@ class Game:
                 and (arg or any(not c.get("searched") for c in corpses)):
             ui.say(str(self.eng.search_corpse(arg)))
             return
+        # Phase 5: on an overworld tile hosting a surface POI, "search" hunts
+        # that spot (a one-time find) rather than the dungeon trap-check.
+        poi, _tile = self.eng._surface_poi_here()
+        if poi:
+            ui.say(str(self.eng.search_overworld_poi()))
+            return
+        # Phase 5: inside an Abandoned Mine, "search" works the face for its
+        # mineral drop (a one-time find per room).
+        if room.get("theme") == "Mine" and room.get("mine_drop"):
+            ui.say(str(self.eng.search_mine_room()))
+            return
         if room.get("type") == "Discovery" and room.get("discovery"):
             ui.say(str(self.eng.discovery_search()))
         else:
@@ -1425,9 +1436,21 @@ class Game:
     def cmd_meditate(self):
         """At a town shrine (the Temple of Radiance), meditate trades 50 Virtue
         for a permanent +1 to a chosen attribute. Dungeon Holy Altars keep their
-        own discovery behavior (cure disease + Virtue)."""
+        own discovery behavior (cure disease + Virtue). The Pilgrim's Shine (a
+        mountain shrine POI) grants a one-time +10 Virtue on the first visit,
+        then works like a normal shrine thereafter."""
         pos = self.eng.player.data["position"]
         room = self.eng.world.get_room(pos["x"], pos["y"], pos["z"])
+        # Phase 5: the Pilgrim's Shine - a mountain shrine POI on the overworld.
+        # First meditation grants a big one-time +10 Virtue; after that it is a
+        # normal shrine (trade 50 Virtue for a stat).
+        shine = self.eng.pilgrims_shine()
+        if shine is not None:
+            if shine.get("first_visit"):
+                ui.say(shine.get("message", ""))
+                return
+            # Already used the one-time boost: fall through to the normal shrine
+            # (trade virtue for a stat) below.
         # Dungeon altar/discovery rooms keep the old altar behavior.
         if room and room.get("type") == "Discovery":
             self.cmd_discovery("discovery_meditate", "meditate")

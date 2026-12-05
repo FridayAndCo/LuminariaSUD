@@ -49,6 +49,7 @@ SAVE_VERSION_BASE = 1
 OVERWORLD_Z = 11
 POI_SPACING = 12        # Poisson-disk exclusion radius for POI placement
 POI_DENSITY = 0.03      # fraction of tiles eligible to host a POI
+DUNGEON_SPACING_CELLS = 10   # dungeons must be at least this many coarse cells apart
 CAVE_SIZE = (5, 10)     # room-count range for a small cave / dungeon
 TOWN_POI_CHANCE = 10    # percent of POIs that are towns. Towns are a rare,
                         # high-value discovery, so they stay uncommon; the
@@ -297,6 +298,26 @@ OBSTACLE_DEPTH_BANDS = {
 }
 FLOOR_THEMES = _load_json("floor_themes.json", {})
 DISCOVERY_DATA = _load_json("discoveries.json", {})
+# Phase 5: the weighted POI type table (data/poi_types.json). Each entry is a
+# point of interest that can sit on an overworld tile - surface (searchable
+# spot) or interior (entered via a local room graph). Loaded once; the _comment
+# key is skipped when drawing.
+POI_TYPES = _load_json("poi_types.json", {})
+
+# Phase 5: a pool of pure-flavor landmarks (no mechanic, just life to the map).
+# A "flavor" POI draws one of these deterministically by its seed.
+FLAVOR_LANDMARKS = [
+    "a formation of wind-worn rocks, stacked into shapes that almost look deliberate",
+    "a lone tree, gnarled and funny-looking, growing straight out of a boulder",
+    "a ring of mossy standing stones, open to the sky",
+    "a huge boulder, half-buried and furred with lichen",
+    "a cairn of stacked stones, tended by no one, toppling a little each winter",
+    "a split boulder with a vein of quartz running through it, catching the light",
+    "a dead tree hollowed by age, its cavity just wide enough to shelter from rain",
+    "a shallow sinkhole, green and damp, swallowing the runoff of the hillside",
+    "a cluster of petrified stumps, turned to stone where a forest once stood",
+    "a natural stone arch, weathered thin, framing a slice of sky",
+]
 VIRTUE_DATA = _load_json("virtue.json", {})
 SPELL_DATA = _load_json("spells.json", {})
 MAGIC_DATA = _load_json("magic.json", {})
@@ -971,10 +992,37 @@ class PlayerState:
     def die(self):
         if self.engine:
             self.engine.death_message = DEATH_MESSAGE
-            self.engine.world.wipe_floors(self.data["position"]["z"])
+            # Phase 5 death rule: dying on level D of ANY dungeon resets levels
+            # D+deeper on ALL dungeons (main + every Dungeon POI). Compute the
+            # death depth from where the player fell; only dungeon deaths trigger
+            # a reset (a death in town / the overworld / a cave / a mine does not
+            # regenerate the dungeons).
+            pos = self.data["position"]
+            death_z = pos["z"]
+            in_dungeon = False
+            if death_z < 0:
+                # A negative z is a dungeon floor. It is the main dungeon unless
+                # the player is inside a Dungeon POI (active_poi of type dungeon).
+                active = self.engine.world.active_poi
+                rec = self.engine.world.pois.get(active) if active else None
+                if rec is not None and rec.get("type") == "dungeon":
+                    in_dungeon = True
+                elif rec is None:
+                    # Not inside any POI -> the main dungeon.
+                    in_dungeon = True
+            if in_dungeon and death_z < 0:
+                self.engine.world.reset_dungeons_at_depth(abs(death_z))
+            # A non-dungeon death (town / overworld / cave / mine) does NOT
+            # regenerate the dungeons - the player is simply dragged back to the
+            # Temple of Radiance. (The old behavior of wipe_floors(death_z) here
+            # wrongly wiped the main dungeon on a town death, since wipe_floors(0)
+            # clears every z<=0 floor.)
             self.data["inventory"] = {"Cloth Robe": 1}
             self.data["equipped"] = {"weapon": None, "armor": "Cloth Robe", "shield": None}
             self.data["position"] = {"x": -1, "y": 1, "z": 0}
+            # The player is dragged back to the Temple of Radiance (town), so
+            # they are no longer inside any POI frame.
+            self.engine.world.active_poi = None
             self.data["status_effects"] = []
             self.data["poison_duration"] = 0
             self.data["satiety"] = self.data["max_satiety"]
@@ -1449,6 +1497,7 @@ class WorldMap:
         self.pois = {}          # poi_id -> {id,type,seed,anchor,size,generated}
         self.poi_rooms = {}     # poi_id -> {local_room_id: room}
         self.active_poi = None  # poi_id of the POI frame the player is in
+        self.deepest_death = 0  # deepest dungeon depth the player has died on
         self.ledger = {}
         self.save_version = SAVE_VERSION
         self.generator = DungeonGenerator(self.seed)
@@ -1464,9 +1513,16 @@ class WorldMap:
             self._migrate_world(raw)
             self._migrate_ways()
             if isinstance(raw, dict):
+                # The world seed is PERSISTED so the overworld/POI layout is
+                # stable across launches (continuity). A new seed is rolled only
+                # by a full reset (reset_game), never by a normal load or a death.
+                if raw.get("seed") is not None:
+                    self.seed = raw["seed"]
+                    self.generator = DungeonGenerator(self.seed)
                 self.pois = raw.get("pois", {}) or {}
                 self.poi_rooms = raw.get("poi_rooms", {}) or {}
                 self.active_poi = raw.get("active_poi", None)
+                self.deepest_death = int(raw.get("deepest_death", 0) or 0)
         self.town_rooms = _load_json("town_map.json", {})
         # The town gate is always open to the overworld: the Lantern Close
         # (0_-2_0) carries an 'Out' exit to the gate tile (0_-2_11). Added
@@ -1571,9 +1627,11 @@ class WorldMap:
 
     def save(self):
         with open(WORLD_FILE, "w") as f:
-            json.dump({"save_version": SAVE_VERSION, "rooms": self.rooms,
-                       "pois": self.pois, "poi_rooms": self.poi_rooms,
-                       "active_poi": self.active_poi},
+            json.dump({"save_version": SAVE_VERSION, "seed": self.seed,
+                       "rooms": self.rooms, "pois": self.pois,
+                       "poi_rooms": self.poi_rooms,
+                       "active_poi": self.active_poi,
+                       "deepest_death": getattr(self, "deepest_death", 0)},
                       f, indent=4)
 
     # ---- Overworld (z=11) + POI machinery ----
@@ -1645,8 +1703,33 @@ class WorldMap:
         if poi:
             room["poi_ref"] = poi["id"]
             room["poi_type"] = poi["type"]
-            room["description"] += (f"  A {poi['type']} is here - "
-                                    f"try 'enter' to go inside.")
+            room["poi_kind"] = poi.get("kind", "surface")
+            spec = POI_TYPES.get(poi["type"], {})
+            label = poi.get("label", poi["type"])
+            if poi.get("kind") == "interior":
+                # A cave / town / mine / dungeon: you ENTER it.
+                room["description"] += (f"  A {label} is here - "
+                                        f"try 'enter' to go inside.")
+            elif spec.get("night_only"):
+                # A night-only spot (a luminous field) is invisible by day; the
+                # reveal is appended at look-time in get_room once it is dark.
+                room["poi_night_only"] = True
+            elif poi["type"] == "flavor":
+                # A pure-flavor landmark: atmosphere, described in place.
+                room["description"] += (f"  Before you stands {poi.get('landmark', 'a strange landmark')}.")
+            elif spec.get("shrine"):
+                # The Pilgrim's Shine: a mountain shrine. Meditate here for a
+                # one-time +10 Virtue, then it works like a normal shrine. Mark
+                # the tile as a shrine so the meditation flow recognises it.
+                room["shrine"] = True
+                room["searchable_poi"] = poi["type"]
+                room["description"] += (f"  {label} stands here - "
+                                        f"try 'meditate' to pay your respects.")
+            else:
+                # A searchable surface spot (ruins, springs, a wreck, ...).
+                room["searchable_poi"] = poi["type"]
+                room["description"] += (f"  A {label} is here - "
+                                        f"try 'search' to pick the place clean.")
         # A rare traveling merchant may be on this tile (not on a POI tile -
         # merchants pitch their own spot in the open).
         merchant = self._merchant_at(x, y)
@@ -1667,10 +1750,62 @@ class WorldMap:
         self.save()
         return room
 
-    def _poi_at(self, x, y):
+    def _poi_type_draw(self, ax, ay, on_road, road_check=True):
+        """Draw a POI type for the tile (ax, ay) from the weighted table, honoring
+        terrain locks, terrain bias, and the road-only flag. Deterministic: the
+        draw is seeded by the tile coords + world seed, so the same tile always
+        yields the same type. Falls back to "cave" if nothing valid remains."""
+        terrain = self._ow_terrain(ax, ay)
+        rng = random.Random(f"{self.seed}:poitype:{ax}:{ay}")
+        candidates = []
+        weights = []
+        for ptype, spec in POI_TYPES.items():
+            if ptype.startswith("_"):
+                continue
+            # Terrain lock: a type with a "terrain" only places on that band.
+            lock = spec.get("terrain")
+            if lock and lock != terrain:
+                continue
+            # Road-only types (e.g. a destroyed wagon) need a road tile. When
+            # road_check is off (the road network probing for towns), they are
+            # simply ineligible - this also breaks the _is_road recursion.
+            if spec.get("road_only") and (not road_check or not on_road):
+                continue
+            w = float(spec.get("weight", 1))
+            # Terrain bias scales the weight (caves favour hills/mountains).
+            bias = spec.get("terrain_bias") or {}
+            w *= float(bias.get(terrain, 1.0))
+            if w <= 0:
+                continue
+            candidates.append(ptype)
+            weights.append(w)
+        if not candidates:
+            return "cave"
+        return rng.choices(candidates, weights=weights, k=1)[0]
+
+    def _dungeon_too_close(self, ax, ay):
+        """Phase 5: True if a dungeon POI already exists within
+        DUNGEON_SPACING_CELLS coarse cells of (ax, ay). Used to keep dungeons
+        rare AND spaced. Scans the cached POI registry (dungeons placed so
+        far); cell distance is the Chebyshev distance in coarse-cell units."""
+        cell = (ax // POI_SPACING, ay // POI_SPACING)
+        for rec in self.pois.values():
+            if rec.get("type") != "dungeon":
+                continue
+            anchor = rec.get("anchor")
+            if not anchor or len(anchor) < 2:
+                continue
+            dcell = (anchor[0] // POI_SPACING, anchor[1] // POI_SPACING)
+            dist = max(abs(cell[0] - dcell[0]), abs(cell[1] - dcell[1]))
+            if dist < DUNGEON_SPACING_CELLS:
+                return True
+        return False
+
+    def _poi_at(self, x, y, road_check=True):
         """The POI record at overworld (x, y), or None. Placement is a pure
         function of the world seed: a coarse grid, each cell a fixed chance to
-        host a POI (cave or town), the town-gate cell always reserved."""
+        host a POI. The POI's TYPE is drawn from the weighted table (terrain-
+        aware); the town-gate cell is always reserved."""
         if (x, y) == TOWN_GATE_TILE:
             return None
         cell = (x // POI_SPACING, y // POI_SPACING)
@@ -1678,20 +1813,36 @@ class WorldMap:
         h = int(hashlib.md5(key.encode()).hexdigest(), 16)
         if (h % 1000) / 1000.0 > POI_DENSITY:
             return None
-        # Anchor inside the cell (deterministic offset), typed by a 2nd hash.
+        # Anchor inside the cell (deterministic offset).
         ax = cell[0] * POI_SPACING + (h // 1000) % POI_SPACING
         ay = cell[1] * POI_SPACING + (h // 1000000) % POI_SPACING
         if (ax, ay) == TOWN_GATE_TILE:
             return None
-        ptype = "town" if ((h // 100000) % 100) < TOWN_POI_CHANCE else "cave"
-        pseed = (h // 10000000) % 100000
         pid = f"poi_{ax}_{ay}"
+        if pid in self.pois:
+            return self.pois[pid]
+        # Draw the type (terrain-aware, deterministic) and stamp the record.
+        # road_check=False (used by the road network probing for towns) skips
+        # the _is_road call entirely, breaking the _is_road <-> _poi_at recursion.
+        on_road = self._is_road(ax, ay) if road_check else False
+        ptype = self._poi_type_draw(ax, ay, on_road, road_check=road_check)
+        # Phase 5: dungeons are rare AND spaced - no two within
+        # DUNGEON_SPACING_CELLS coarse cells. If this cell drew a dungeon but a
+        # nearby one already exists, downgrade it to a cave (a safe fallback).
+        if ptype == "dungeon" and self._dungeon_too_close(ax, ay):
+            ptype = "cave"
+        spec = POI_TYPES.get(ptype, {})
+        pseed = (h // 10000000) % 100000
         rec = {"id": pid, "type": ptype, "seed": pseed,
-               "anchor": [ax, ay], "size": "small", "generated": False}
-        if pid not in self.pois:
-            self.pois[pid] = rec
-            self.save()
-        return self.pois[pid]
+               "anchor": [ax, ay], "size": "small", "generated": False,
+               "kind": spec.get("kind", "surface"),
+               "label": spec.get("label", ptype)}
+        # Flavor POIs draw a specific landmark (deterministic by seed).
+        if ptype == "flavor":
+            rec["landmark"] = FLAVOR_LANDMARKS[pseed % len(FLAVOR_LANDMARKS)]
+        self.pois[pid] = rec
+        self.save()
+        return rec
 
     # Curated pool of goods a traveling merchant might stock - assorted,
     # practical road-trade, never a full shop's worth. A merchant picks a
@@ -1759,12 +1910,91 @@ class WorldMap:
             rooms = self._gen_cave(rec)
         elif rec["type"] == "town":
             rooms = self._gen_town(rec)
+        elif rec["type"] == "mine":
+            rooms = self._gen_mine(rec)
+        elif rec["type"] == "dungeon":
+            rooms = self._gen_dungeon(rec)
         else:
             rooms = {}
         self.poi_rooms[pid] = rooms
         rec["generated"] = True
         self.save()
         return rooms
+
+    def _ensure_poi_floor(self, pid, z):
+        """Phase 5: generate one floor of a Dungeon POI on demand (if missing).
+        Dungeon POIs keep their floors in poi_rooms[pid]; a death can delete the
+        deep floors so they regenerate fresh, while shallower floors keep their
+        state. Only dungeon POIs have multiple on-demand floors; cave/town/mine
+        are fully generated up front. Returns the floor dict (possibly empty)."""
+        rec = self.pois.get(pid)
+        if rec is None or rec.get("type") != "dungeon":
+            return {}
+        rooms = self.poi_rooms.setdefault(pid, {})
+        floor_id = f"0_0_{z}"
+        gen = DungeonGenerator(f"{self.seed}:{rec['id']}:dungeon")
+        # Generate this floor plus its immediate neighbours so the vertical
+        # shaft stays connected in both directions (a player descending after a
+        # death never meets an ungenerated floor between two cached ones).
+        for zz in (z, z + 1, z - 1):
+            if abs(zz) > self.DUNGEON_LEVELS:
+                continue
+            if any(rid.endswith(f"_{zz}") for rid in rooms):
+                continue
+            fl = gen.generate_floor(zz)
+            if fl:
+                rooms.update(fl)
+        floor = rooms  # re-stitch below uses the merged rooms
+        # Re-stitch the clean vertical shaft for this floor: link up to the
+        # previous level (or the mouth) and down to the next.
+        depth = abs(z)
+        ent = rooms.get(floor_id)
+        if ent is not None:
+            ent["exits"]["Up"] = f"0_0_{-(depth - 1)}"
+            ent["stairs_up"] = True
+            if depth < self.DUNGEON_LEVELS and any(
+                    rid.endswith(f"_{z - 1}") for rid in rooms):
+                ent["exits"]["Down"] = f"0_0_{z - 1}"
+                ent["stairs_down"] = True
+            prev = rooms.get(f"0_0_{-(depth - 1)}")
+            if prev is not None:
+                prev["exits"]["Down"] = floor_id
+                prev["stairs_down"] = True
+            if z == 0:
+                # The mouth links down to level 1 if present.
+                ent["exits"]["Up"] = "OVERWORLD"
+                if any(rid.endswith("_-1") for rid in rooms):
+                    ent["exits"]["Down"] = "0_0_-1"
+                    ent["stairs_down"] = True
+        self.save()
+        return rooms
+
+    def reset_dungeons_at_depth(self, depth):
+        """Phase 5 death rule: dying on level D of ANY dungeon resets levels D
+        and deeper on ALL dungeons (the main dungeon + every Dungeon POI).
+        Shallower floors keep their state. Returns the number of dungeon POIs
+        reset."""
+        # The main dungeon: wipe floors at depth >= `depth` (z <= -depth).
+        if depth >= 1:
+            self.wipe_floors(-depth)
+        # Every Dungeon POI: delete its cached floors at depth >= `depth` so they
+        # regenerate fresh on the next visit (via _ensure_poi_floor).
+        reset_pois = 0
+        for pid, rec in self.pois.items():
+            if rec.get("type") != "dungeon":
+                continue
+            rooms = self.poi_rooms.get(pid)
+            if not rooms:
+                continue
+            keys = [rid for rid in rooms if int(rid.split("_")[-1]) <= -depth]
+            if keys:
+                for k in keys:
+                    del rooms[k]
+                reset_pois += 1
+        # Track the deepest death (for continuity / future use).
+        self.deepest_death = max(getattr(self, "deepest_death", 0), depth)
+        self.save()
+        return reset_pois
 
     # ---- Overworld roads (Phase 3) ----
     # A deterministic road network radiating from the town gate, routed
@@ -1803,7 +2033,8 @@ class WorldMap:
                        gx // POI_SPACING + self.ROAD_SCAN_CELLS + 1):
             for cy in range(gy // POI_SPACING - self.ROAD_SCAN_CELLS,
                            gy // POI_SPACING + self.ROAD_SCAN_CELLS + 1):
-                rec = self._poi_at(cx * POI_SPACING, cy * POI_SPACING)
+                rec = self._poi_at(cx * POI_SPACING, cy * POI_SPACING,
+                                   road_check=False)
                 if not rec or rec["type"] != "town":
                     continue
                 tier = town_size_tier(self.seed, rec["id"])
@@ -2005,6 +2236,185 @@ class WorldMap:
         entrance["visual_tags"].append("the cave mouth, overworld above")
         return rooms
 
+    # ---- Phase 5: the Abandoned Mine (a 3-level interior POI) -----------
+    # Like a cave - a small network of rooms per level - but it goes DOWN three
+    # levels, carries dungeon-style encounters, and has NO traps or puzzles.
+    # Levels 1-2: each room has a 25% chance to hold 1d4 Crushed Quartz or
+    # 1d4 Silver Dust. Level 3: Mercury-Dew or Obsidian Shard. Deterministic
+    # per (world_seed, poi_id).
+    MINE_LEVELS = 3
+    MINE_ROOMS_PER_LEVEL = (4, 7)
+
+    def _mine_mineral_drop(self, depth):
+        """The mineral a mine room yields at a given depth, or None. Levels 1-2:
+        25% chance of 1d4 Crushed Quartz or 1d4 Silver Dust. Level 3: Mercury-Dew
+        or Obsidian Shard. Returns {item, qty} or None."""
+        if depth <= 2:
+            if random.random() < 0.25:
+                item = random.choice(["Crushed Quartz", "Silver Dust"])
+                return {"item": item, "qty": random.randint(1, 4)}
+            return None
+        # Level 3: the rare minerals.
+        item = random.choice(["Mercury-Dew", "Obsidian Shard"])
+        return {"item": item, "qty": 1}
+
+    def _gen_mine_level(self, rec, depth, rng):
+        """One level of the mine: a small cave-like cluster of rooms at local
+        z=-depth. No traps/puzzles; dungeon encounters scaled by depth; a chance
+        of a mineral drop per room. Returns {local_room_id: room}."""
+        z = -depth
+        n = rng.randint(*self.MINE_ROOMS_PER_LEVEL)
+        cells = [(0, 0)]
+        seen = {(0, 0)}
+        while len(cells) < n:
+            cx, cy = rng.choice(cells)
+            dx, dy = rng.choice([(1, 0), (-1, 0), (0, 1), (0, -1)])
+            nx, ny = cx + dx, cy + dy
+            if (nx, ny) not in seen:
+                cells.append((nx, ny))
+                seen.add((nx, ny))
+        cell_by_grid = {}
+        rooms = {}
+        for i, (cx, cy) in enumerate(cells):
+            room_id = f"{cx}_{cy}_{z}"
+            cell_by_grid[(cx, cy)] = room_id
+            if (cx, cy) == (0, 0):
+                rtype, name = "Corridor", f"Mine Level {depth}"
+            else:
+                rtype = rng.choices(["Combat", "Loot", "Empty"],
+                                    weights=[45, 25, 30])[0]
+                name = f"Mine Level {depth} - Worked Face {i}"
+            lit = rng.random() < 0.4
+            room = {
+                "name": name, "type": rtype,
+                "encounter": self.generator._stock_encounter(z) if rtype == "Combat" else "None",
+                "loot": self.generator._stock_loot(z) if rtype == "Loot" else None,
+                "container": "Chest" if rtype == "Loot" else None,
+                "trap": False, "trap_type": None,
+                "locked_room": False, "secret": False, "chest": None,
+                "visual_tags": (["mine timbers", "damp air", "lantern light"] if lit
+                                else ["mine timbers", "damp air", "oppressive darkness"]),
+                "exits": {}, "doors": {}, "obstacles": {},
+                "theme": "Mine", "atmosphere": "the close smell of old stone and dust",
+            }
+            # Mineral drop chance (levels 1-2 common minerals, level 3 rare).
+            drop = self._mine_mineral_drop(depth)
+            if drop:
+                room["mine_drop"] = drop
+            rooms[room_id] = room
+        # Link cardinal adjacencies both ways.
+        for (cx, cy), room_id in cell_by_grid.items():
+            for dx, dy, direction in [(1, 0, "East"), (-1, 0, "West"),
+                                      (0, 1, "North"), (0, -1, "South")]:
+                nb = (cx + dx, cy + dy)
+                if nb in cell_by_grid:
+                    rooms[room_id]["exits"][direction] = cell_by_grid[nb]
+        return rooms
+
+    def _gen_mine(self, rec):
+        """The Abandoned Mine: a 3-level interior POI. The entrance (0,0,0) is
+        the mine mouth (Up to the overworld) with a shaft down through levels
+        1-3. Deterministic per (world_seed, poi_id)."""
+        rng = random.Random(f"{self.seed}:{rec['id']}:mine")
+        rooms = {}
+        # The mine mouth (surface entrance).
+        rooms["0_0_0"] = {
+            "name": "Mine Entrance", "type": "Corridor",
+            "encounter": "None", "loot": None, "container": None,
+            "trap": False, "trap_type": None, "locked_room": False,
+            "secret": False, "chest": None,
+            "visual_tags": ["the mine mouth", "timber frame", "daylight behind"],
+            "exits": {"Up": "OVERWORLD"}, "doors": {}, "obstacles": {},
+            "stairs_up": True, "stairs_down": True,
+            "theme": "Mine", "atmosphere": "the close smell of old stone and dust",
+            "description": ("The mouth of an abandoned mine gapes below a rickety "
+                            "timber frame. A shaft drops into darkness - 'up' to step "
+                            "back into the light.")
+        }
+        # Generate each level and stitch them with stairs.
+        prev_entrance_id = "0_0_0"
+        for depth in range(1, self.MINE_LEVELS + 1):
+            level = self._gen_mine_level(rec, depth, rng)
+            rooms.update(level)
+            # The level entrance (0,0,-depth) links up to the previous level's
+            # entrance.
+            up_id = f"0_0_{-(depth - 1)}"
+            level_entrance = rooms[f"0_0_{-depth}"]
+            level_entrance["exits"]["Up"] = up_id
+            level_entrance["stairs_up"] = True
+            # Link the previous level's entrance down to this one.
+            prev = rooms[prev_entrance_id]
+            prev["exits"]["Down"] = f"0_0_{-depth}"
+            prev["stairs_down"] = True
+            prev_entrance_id = f"0_0_{-depth}"
+        return rooms
+
+    # ---- Phase 5: the Dungeon (a full 8-level interior POI) ---------------
+    # Functions like the main dungeon - full procedural floors of combat / loot
+    # / trap / puzzle / shrine / discovery rooms, encounters and loot scaled by
+    # depth - but it is a SEPARATE dungeon reached from the overworld, seeded by
+    # its own POI seed so its floors differ from the main dungeon's. RARE and
+    # spaced (a low draw weight); a high-value find and a future quest spot.
+    DUNGEON_LEVELS = 8
+
+    def _gen_dungeon(self, rec):
+        """The Dungeon: a full 8-level interior POI. The entrance (0,0,0) is the
+        dungeon mouth (Up to the overworld); a clean vertical shaft descends
+        through levels 1-8 (local z=-1..-8). Each level is a full procedural
+        floor from a POI-seeded generator. Deterministic per (world_seed,
+        poi_id)."""
+        # A POI-seeded generator so these floors differ from the main dungeon's.
+        gen = DungeonGenerator(f"{self.seed}:{rec['id']}:dungeon")
+        rooms = {}
+        # The dungeon mouth (surface entrance).
+        rooms["0_0_0"] = {
+            "name": "Dungeon Entrance", "type": "Corridor",
+            "encounter": "None", "loot": None, "container": None,
+            "trap": False, "trap_type": None, "locked_room": False,
+            "secret": False, "chest": None,
+            "visual_tags": ["the dungeon mouth", "cut stone", "daylight behind"],
+            "exits": {"Up": "OVERWORLD"}, "doors": {}, "obstacles": {},
+            "stairs_up": True, "stairs_down": True,
+            "theme": "Dungeon", "atmosphere": "cold, still air that has not moved in years",
+            "description": ("A ruined stair-house marks a dungeon mouth cut into the "
+                            "rock. A broad shaft drops into darkness - 'up' to return "
+                            "to the open air.")
+        }
+        # Generate each level and stitch a clean vertical shaft: the entrance of
+        # each floor links down to the next floor's entrance (and up to the last).
+        for depth in range(1, self.DUNGEON_LEVELS + 1):
+            z = -depth
+            floor = gen.generate_floor(z)
+            if not floor:
+                continue
+            rooms.update(floor)
+            entrance_id = f"0_0_{z}"
+            ent = rooms.get(entrance_id)
+            if ent is None:
+                continue
+            # Clean shaft: the entrance links UP to the previous level (or the
+            # mouth) and DOWN to the next level. Override generate_floor's
+            # scattered stairs_down so the descent is a single readable shaft.
+            up_id = f"0_0_{-(depth - 1)}"
+            ent["exits"]["Up"] = up_id
+            ent["stairs_up"] = True
+            if depth < self.DUNGEON_LEVELS:
+                ent["exits"]["Down"] = f"0_0_{z - 1}"
+                ent["stairs_down"] = True
+            # Link the previous level's entrance down to this one (if not the mouth).
+            if depth >= 2:
+                prev = rooms.get(f"0_0_{-(depth - 1)}")
+                if prev is not None:
+                    prev["exits"]["Down"] = entrance_id
+                    prev["stairs_down"] = True
+        # The mouth (0,0,0) links down to level 1 (0,0,-1).
+        mouth = rooms.get("0_0_0")
+        level1 = rooms.get("0_0_-1")
+        if mouth is not None and level1 is not None:
+            mouth["exits"]["Down"] = "0_0_-1"
+            mouth["stairs_down"] = True
+        return rooms
+
     def _gen_town(self, rec):
         """A real procedural town (Phase 2): a small room graph around a
         central plaza, with a shop roster whose size IS the town's size
@@ -2137,6 +2547,15 @@ class WorldMap:
         if self.active_poi:
             # Inside a POI: the coordinate frame is the POI's local space.
             poi_rooms = self._get_poi(self.active_poi)
+            # Phase 5: a Dungeon POI generates its floors on demand and keeps the
+            # vertical shaft re-stitched (so a death can wipe deep floors and
+            # they regenerate fresh on the next visit, while shallower floors keep
+            # their state). _ensure_poi_floor is idempotent: it regenerates any
+            # missing floor(s) and re-stitches this floor's entrance links, so it
+            # is safe to call on every room lookup inside a dungeon.
+            rec = self.pois.get(self.active_poi)
+            if rec is not None and rec.get("type") == "dungeon":
+                self._ensure_poi_floor(self.active_poi, z)
             base = poi_rooms.get(room_id)
             room = base.copy() if base else {
                 "name": "The Void", "type": "Void",
@@ -2163,6 +2582,15 @@ class WorldMap:
         tdesc = time_of_day_description(room, self.engine_phase, z)
         if tdesc:
             room["description"] = tdesc
+        # Phase 5: a night-only surface POI (a luminous field) is invisible by
+        # day; once it is dark (Evening/Night) the blooms reveal themselves. The
+        # cached tile stays plain, so the reveal is computed here at look-time.
+        if room.get("poi_night_only") and z == OVERWORLD_Z:
+            phase = int(self.engine_phase) % 4
+            if phase in (2, 3):   # Evening / Night
+                room["description"] += ("  After dark, the blooms here glow like "
+                                        "scattered stars - a luminous field. Try "
+                                        "'search' to gather the petals.")
         desc = room.get("description", "No description available.")
         tags = ", ".join(room.get("visual_tags", [])) if room.get("visual_tags") else "none"
         stairs_info = []
@@ -2455,6 +2883,14 @@ class GameEngine:
         self.world.engine_phase = 0
         self.player.refresh_derived_stats()
         self.player.save()
+        # A full reset rolls a NEW world seed, so the overworld + POI layout
+        # regenerate fresh (a brand-new world). Death does NOT do this - it keeps
+        # the seed so the overworld persists (continuity); only the dungeon
+        # floors at/below the death depth regenerate.
+        self.world.seed = random.randint(0, 1000000)
+        self.world.generator = DungeonGenerator(self.world.seed)
+        self.world.deepest_death = 0
+        self.world._road_tiles = None   # road network is seed-derived; rebuild
         self.world.rooms = {}
         self.world.pois = {}
         self.world.poi_rooms = {}
@@ -2484,6 +2920,13 @@ class GameEngine:
         poi = self.world._poi_at(pos["x"], pos["y"])
         if not poi:
             return {"success": False, "message": "There is nothing here to enter."}
+        # Phase 5: only INTERIOR POIs (cave/town/mine/dungeon) can be entered.
+        # Surface spots (ruins, springs, the Pilgrim's Shine, landmarks) are
+        # part of the open overworld - searched / meditated at, not entered.
+        if poi.get("kind") != "interior":
+            return {"success": False,
+                    "message": "There is nothing here to enter - this is open "
+                               "country. Try 'search' (or 'meditate' at a shrine)."}
         rooms = self.world._get_poi(poi["id"])
         if not rooms:
             return {"success": False, "message": "It is sealed shut - you cannot get in."}
@@ -6457,6 +6900,167 @@ class GameEngine:
                 "the smell of incense - and the Temple of Radiance closes around you "
                 "like a remembered sentence. (Virtue +1)"
                 + (f" It is {label}." if label else ""))
+
+    # ---- Phase 5: surface-POI searching --------------------------------
+    @staticmethod
+    def _roll_ndx(spec):
+        """Roll an "NdM" dice spec (e.g. "2d4" -> 2 four-sided dice). Returns
+        the total. A bare number ("3") is just that number. Used for the
+        surface-POI search yields in poi_types.json."""
+        spec = str(spec).strip().lower()
+        if "d" not in spec:
+            try:
+                return int(spec)
+            except ValueError:
+                return 1
+        count_s, sides_s = spec.split("d", 1)
+        count = int(count_s) if count_s else 1
+        sides = int(sides_s)
+        return sum(random.randint(1, sides) for _ in range(count))
+
+    def _surface_poi_here(self):
+        """(poi_record, tile) when standing on an overworld tile that hosts a
+        SURFACE poi (a searchable spot), else (None, None). Interior POIs
+        (cave/town/mine/dungeon) are entered, not searched, so they are
+        excluded here."""
+        pos = self.player.data["position"]
+        if pos.get("z") != OVERWORLD_Z:
+            return None, None
+        poi = self.world._poi_at(pos["x"], pos["y"])
+        if not poi or poi.get("kind") != "surface":
+            return None, None
+        tile = self.world.get_room(pos["x"], pos["y"], OVERWORLD_Z)
+        return poi, tile
+
+    def pilgrims_shine(self):
+        """Phase 5: the Pilgrim's Shine - a mountain shrine POI. The FIRST time
+        the player meditates here they receive a big one-time +10 Virtue (the
+        trip to the peaks is inherently risky). After that it works like a normal
+        shrine: trade 50 Virtue for a permanent +1 to a chosen attribute (handled
+        by the caller via meditate('town', stat)). Returns:
+          {"first_visit": True, "message": ...}   - the one-time boost was granted
+          {"first_visit": False}                   - already used; use the normal
+                                                     shrine (trade virtue for stat)
+          None                                      - not standing on the Shine
+        The one-time use is tracked per POI (rec['pilgrims_shine_used'])."""
+        poi, _tile = self._surface_poi_here()
+        if not poi:
+            return None
+        # The shrine flag lives on the POI type spec (not the rec).
+        spec = POI_TYPES.get(poi["type"], {})
+        if not spec.get("shrine"):
+            return None
+        if poi.get("pilgrims_shine_used"):
+            return {"first_visit": False}
+        # First visit: the big one-time virtue boost.
+        self.player.data["virtue"] = self.player.data.get("virtue", 0) + 10
+        self.player.refresh_derived_stats()
+        self.player.save()
+        poi["pilgrims_shine_used"] = True
+        self.world.save()
+        return {
+            "first_visit": True,
+            "message": ("You kneel at the Pilgrim's Shine and meditate on the long, "
+                        "cold climb to reach it. Something settles into you - the "
+                        "mountain has noticed your pilgrimage. (+10 Virtue)"),
+        }
+
+    def search_overworld_poi(self):
+        """Search the surface POI on the current overworld tile (Phase 5).
+        One-time per spot: a find is marked searched on the tile and persists.
+        Night-only spots (a luminous field) are invisible - and unsearchable -
+        until dark. Returns a message string."""
+        poi, tile = self._surface_poi_here()
+        if not poi:
+            return "There is nothing here worth searching."
+        spec = POI_TYPES.get(poi["type"], {})
+        search = spec.get("search", {})
+        label = poi.get("label", poi["type"])
+
+        # Night-only spots: invisible (and unsearchable) until Evening/Night.
+        if spec.get("night_only"):
+            phase = self.player.data.setdefault("time", {"phase": 0}).get("phase", 0)
+            if phase not in (2, 3):   # not Evening/Night
+                return (f"You pick your way across the {label}, but by daylight "
+                        f"there is nothing to see here. Perhaps after dark.")
+
+        # One-time find: already picked clean?
+        if tile.get("poi_searched"):
+            return f"You have already searched this {label} over. Nothing more here."
+
+        # A pure-flavor landmark (or a shrine with no yield): atmosphere only.
+        flavor = search.get("flavor", f"You search the {label}.")
+        pos = self.player.data["position"]
+        cache_id = f"{pos['x']}_{pos['y']}_{OVERWORLD_Z}"
+        cache = self.world.rooms.get(cache_id)
+        if "item" not in search and "table" not in search:
+            if cache is not None:
+                cache["poi_searched"] = True
+            self.world.save()
+            return flavor
+
+        # Resolve the yield: a direct item+dice, or a chance-weighted table.
+        gained = []
+        if "item" in search:
+            qty = self._roll_ndx(search.get("dice", "1"))
+            if qty > 0:
+                res = self.player.add_item(search["item"], qty)
+                if isinstance(res, dict) and not res.get("success"):
+                    gained.append(f"{search['item']} - but {res.get('message', '')}")
+                else:
+                    gained.append(f"{qty} x {search['item']}")
+        elif "table" in search:
+            chance = float(search.get("chance", 1.0))
+            if random.random() <= chance:
+                # The table is [[item, dice], ...]; "None" means an empty find.
+                roll = random.random()
+                acc = 0.0
+                # Weight each row by its own dice expectation is overkill; treat
+                # the table as an equal-weight list and pick one row.
+                row = random.choice(search["table"])
+                item, dice = row[0], row[1]
+                if item == "None":
+                    gained = []
+                else:
+                    qty = self._roll_ndx(dice)
+                    if qty > 0:
+                        res = self.player.add_item(item, qty)
+                        if isinstance(res, dict) and not res.get("success"):
+                            gained.append(f"{item} - but {res.get('message', '')}")
+                        else:
+                            gained.append(f"{qty} x {item}")
+
+        if cache is not None:
+            cache["poi_searched"] = True
+        self.world.save()
+        if gained:
+            return flavor + " You find: " + ", ".join(gained) + "."
+        return flavor + " But you find nothing of use."
+
+    def search_mine_room(self):
+        """Phase 5: search an Abandoned Mine room for its mineral drop. Each
+        room rolls a mineral at generation (mine_drop); searching collects it
+        once. Returns a message string."""
+        pos = self.player.data["position"]
+        room_id = f"{pos['x']}_{pos['y']}_{pos['z']}"
+        room = self.world.get_room(pos["x"], pos["y"], pos["z"])
+        drop = room.get("mine_drop")
+        if not drop:
+            return "You pick through the spoil and dust, but the seams here are worked clean."
+        # One-time per room: mark it taken on the authoritative room.
+        auth = self._authoritative_room(room_id)
+        if auth is not None and auth.get("mine_drop_taken"):
+            return "You have already worked this face over. The minerals are gone."
+        item = drop.get("item")
+        qty = drop.get("qty", 1)
+        res = self.player.add_item(item, qty)
+        if auth is not None:
+            auth["mine_drop_taken"] = True
+            self.world.save()
+        if isinstance(res, dict) and not res.get("success"):
+            return (f"Vein and pocket alike - you find {qty} x {item}, but "
+                    f"{res.get('message', '')}")
+        return f"Your pick finds good stone - {qty} x {item}."
 
     def search_traps(self, player=None):
         p = player if player is not None else self.player
