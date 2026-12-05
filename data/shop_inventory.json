@@ -1,13 +1,28 @@
 {
  "The Iron Anvil Blacksmith": {
   "weapons": "weapons",
-  "armor": "armor"
+  "armor": "armor",
+  "no_stock": [
+   "Fine Clothes",
+   "Old Clothes"
+  ]
  },
  "The Hearth & Harvest": {
-  "provisions": "provisions"
+  "provisions": "provisions",
+  "no_stock": [
+   "Exotic Spices"
+  ]
  },
  "The Wayfarer's Kit": {
-  "supplies": "general"
+  "supplies": "general",
+  "no_stock": [
+   "Bagpipes",
+   "Pipe Flute",
+   "Drum",
+   "Silver Candelabra",
+   "Wooden Spoon",
+   "Torn Fabric"
+  ]
  },
  "The Royal Stables": {
   "mounts": "transport"

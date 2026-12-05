@@ -2373,6 +2373,21 @@ class Game:
         for d in ("North", "South", "East", "West", "Up", "Down"):
             if any(x["dir"] == d for x in exits):
                 acts["move_" + d.lower()] = d.lower()
+        # --- POI TRANSITIONS: entering / leaving a point of interest. These
+        # are not cardinal moves, so the compass never lights them; without a
+        # button a web player would never discover them. "Out" leaves the POI
+        # you are standing inside; "Enter" steps into the POI on this tile.
+        if self.eng.world.active_poi:
+            acts["poi_leave"] = "leave"
+        if room.get("poi_ref"):
+            acts["poi_enter"] = "enter"
+        # --- NAMED NON-CARDINAL EXITS (the town gate's "Out" / the overworld
+        # gate tile's "In"). Like the POI transitions these are real exits that
+        # the compass cannot draw, so they get their own button or the player
+        # would never know the way through exists.
+        for d in ("Out", "In"):
+            if any(x["dir"] == d for x in exits):
+                acts["exit_" + d.lower()] = d.lower()
         # --- WORLD: always available.
         acts["look"] = "look"
         acts["wait"] = "a"

@@ -348,7 +348,19 @@ function renderActions(s){
     const title = esc(cell + (x.name?('\u2014 '+x.name):'') + (x.state?(' ['+x.state+']'):''));
     h += '<button class="'+cls+'" data-cmd="'+DIR_CMD[cell]+'" title="'+title+'">'+letter+note+'</button>';
   });
-  h += '</div></div>';
+  h += '</div>';
+  // Non-cardinal transitions (POI enter/leave, the town gate's Out/In) are not
+  // cardinal moves, so the compass cannot draw them; they get their own row
+  // under the compass or a web player would never discover the way through.
+  if(('poi_leave' in acts) || ('poi_enter' in acts) || ('exit_out' in acts) || ('exit_in' in acts)){
+    h += '<div class="actrow" style="margin-top:6px">'
+       + abtnHtml('exit_out','Out',acts,'exit')
+       + abtnHtml('exit_in','In',acts,'exit')
+       + abtnHtml('poi_leave','Leave',acts,'exit')
+       + abtnHtml('poi_enter','Enter',acts,'exit')
+       + '</div>';
+  }
+  h += '</div>';
   // --- WORLD ---
   h += '<div class="actcluster"><div class="clabel">World</div><div class="actrow">'
      + abtnHtml('look','Look',acts)

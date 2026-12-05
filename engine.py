@@ -67,6 +67,12 @@ TOWN_SIZES = [
 ]
 TOWN_SIZE_WEIGHTS = [40, 30, 20, 10]   # hamlet most common, city rarest
 TOWN_GATE_TILE = (0, -2)   # the overworld tile just outside the Lantern Close
+# The land around Luminaria is always gentle Plains: the player steps out of
+# the town gate onto easy ground, not a punishing Mountain Pass. Within this
+# many tiles (Chebyshev distance) of the gate tile, terrain is forced to
+# Plains regardless of the noise bands. A comfortable starting meadow that
+# still gives way to the wider, rougher world a few steps out.
+TOWN_PLAINS_RADIUS = 4
 
 # ---- Overworld merchants (Phase 4) ----
 # Traveling merchants are RARE: they sit on a sparser coarse grid than POIs
@@ -1649,7 +1655,12 @@ class WorldMap:
 
         Bands are tuned so Plains is the most common terrain (the easy ground
         roads and travel favour), with the others roughly balanced. The noise
-        is ~uniform on [0, 1), so the band widths set the shares directly."""
+        is ~uniform on [0, 1), so the band widths set the shares directly.
+        The land around Luminaria (within TOWN_PLAINS_RADIUS of the gate tile)
+        is always gentle Plains so the game does not open on a Mountain Pass."""
+        gx, gy = TOWN_GATE_TILE
+        if max(abs(x - gx), abs(y - gy)) <= TOWN_PLAINS_RADIUS:
+            return "Plains"
         n = self._ow_noise(x, y)
         if n < 0.18:
             return "Mountain Pass"
@@ -2158,15 +2169,37 @@ class WorldMap:
                     by_id[poi["id"]] = (dist, ax - x, ay - y, poi)
         found = sorted(by_id.values(), key=lambda r: r[0])
         signs = []
-        for dist, dx, dy, poi in found[:3]:
+        seen_text = set()
+        for dist, dx, dy, poi in found:
+            if len(signs) >= 3:
+                break
             direction = self._compass(dx, dy)
-            if poi["type"] == "town":
-                tier = town_size_tier(self.seed, poi["id"])
-                label = f"a {tier['name']}'s gate"
-            else:
-                label = "a cave"
-            signs.append(f"{label} lies to the {direction}")
+            text = f"{self._poi_signpost_label(poi)} lies to the {direction}"
+            # Two places of the same kind in the same direction would read as a
+            # duplicate signpost entry; keep the first sighting of each text.
+            if text in seen_text:
+                continue
+            seen_text.add(text)
+            signs.append(text)
         return signs
+
+    def _poi_signpost_label(self, poi):
+        """How a signpost names a POI: its real type, not a blanket "cave".
+        Phase 5 put many kinds of place on the map (ruins, springs, a mine, a
+        dungeon, ...); a signpost should point at the thing that is actually
+        there. Towns name their tier; flavor landmarks describe themselves."""
+        ptype = poi.get("type", "cave")
+        if ptype == "town":
+            tier = town_size_tier(self.seed, poi["id"])
+            return f"a {tier['name']}'s gate"
+        if ptype == "flavor":
+            landmark = poi.get("landmark")
+            if landmark:
+                return landmark
+            return "a strange landmark"
+        label = poi.get("label") or (POI_TYPES.get(ptype, {}) or {}).get("label") or ptype
+        # A light article that reads well for the common labels.
+        return f"a {label}" if label[:1].lower() in "bcdfgjklnpqstw" else f"an {label}"
 
     @staticmethod
     def _compass(dx, dy):
@@ -3597,12 +3630,22 @@ class GameEngine:
         shop_data = inventories[shop_name]
         detailed_inventory = {}
         ledger = self.world.ledger if hasattr(self.world, "ledger") else {}
+        # A shop may list items it will not SELL (but will still BUY) via a
+        # "no_stock" list - e.g. The Wayfarer's Kit does not vend the world's
+        # flavor items (Bagpipes, Drum, ...). Those are hidden from the wares
+        # and cannot be bought here, though the shop still takes them off your
+        # hands (the sell branch is unaffected).
+        no_stock = set(shop_data.get("no_stock", []) or [])
         for category_label, ledger_key in shop_data.items():
+            if category_label == "no_stock" or not isinstance(ledger_key, str):
+                continue
             table = ledger.get(ledger_key, {})
             category_list = []
             for item, info in table.items():
                 details = info if isinstance(info, dict) else {}
                 if details.get("tradeable", True) is False:
+                    continue
+                if item in no_stock:
                     continue
                 price = LEDGER_DATA.get(item, "Unknown Price")
                 category_list.append({"item": item, "price": price, "details": details})
@@ -3672,6 +3715,14 @@ class GameEngine:
             if is_merchant and item_name not in merchant_wares:
                 return {"success": False,
                         "message": f"The merchant doesn't have any {item_name} to sell."}
+            # A shop's "no_stock" list: items it will not SELL (though it will
+            # still BUY them). E.g. The Wayfarer's Kit does not vend the world's
+            # flavor items. Blocked here so the player cannot buy them, while the
+            # sell branch below still lets the shop take them off your hands.
+            _no_stock = set(shop_data.get("no_stock", []) or [])
+            if item_name in _no_stock:
+                return {"success": False,
+                        "message": f"{shop_name} doesn't have any {item_name} to sell."}
             if not is_merchant and shop_category is None:
                 # Fall back: a merchant-style wares list keyed directly.
                 shop_category = next((k for k in ledger
@@ -3712,6 +3763,14 @@ class GameEngine:
         owned = p.data["inventory"].get(item_name, 0)
         if owned <= 0:
             return {"success": False, "message": f"You don't have any {item_name} to sell."}
+        # A shop's "no_buy" list: items it will not BUY from the player (the
+        # mirror of "no_stock", which blocks selling TO the player). E.g. the
+        # Blacksmith deals in neither Fine nor Old Clothes. Checked before the
+        # trade_anywhere / category logic so the refusal is unambiguous.
+        _no_buy = set(shop_data.get("no_buy", []) or [])
+        if item_name in _no_buy:
+            return {"success": False,
+                    "message": f"{shop_name} won't take {item_name} off your hands."}
         # Compare normalized: an equipped "Torch" came from a "Torches (6)" key.
         worn = {normalize_item_name(v) for v in p.data["equipped"].values() if v}
         if normalize_item_name(item_name) in worn:
