@@ -29,7 +29,10 @@
    "High-Level Spells": "The great works want Phoenix-Ash, Stellar-Ichor, or Void-Pearls. The ratios are a secret, and I'm too tired to pretend otherwise. Bring the reagents; I'll do the arithmetic in my head.",
    "Meditation": "You may meditate at the Temple of Radiance. Fifty Virtue buys a permanent point in any attribute you like. Spend it sparingly - I'd rather not watch a city of saints.",
    "Memory Stone": "The artifact that held the world's memory - shattered, its fragments sunk beneath every town when the rifts opened. The underworld claimed them. I know what you are, Protector. You come from above even the gods. Descend to the eighth level of each town's dungeon. Collect the fragments. Bring them to me. Do you have this so-called 'Mountain Dew' you once spoke of? I'll take it as a sign of good faith.",
-   "Quest": "Each town connected by road has a dungeon entrance. The Memory Stone fragments are on the eighth level of each. Die with one in your pack and it returns to the dark where it belongs. I'll know when you've brought them all home. Probably sooner than you think - I'm that tired."
+   "Quest": "Each town connected by road has a dungeon entrance. The Memory Stone fragments are on the eighth level of each. Die with one in your pack and it returns to the dark where it belongs. I'll know when you've brought them all home. Probably sooner than you think - I'm that tired.",
+   "Dungeons": "Each town has a dungeon entrance - look for the iron door set into the earth. The Memory Stone fragments are on the eighth level. Bring a light, bring weapons, and bring a way out. The underworld does not give refunds.",
+   "Virtue": "Virtue is the city's last defense against forgetting itself entirely. Meditate at the temple (50 virtue for a stat point), complete quests for the Council, and report your deeds to Lord Raika. TheMemory Stone fragments are worth 50 virtue each - a hefty reward for a marathon.",
+   "Magic": "I teach the high arts, but I'm too tired for apprenticeship right now. Mix reagents into spells from what you carry. The great works want Phoenix-Ash, Stellar-Ichor, or Void-Pearls. Bring the reagents; I'll do the arithmetic in my head."
   },
   "location_id": "-1_1_0"
  },
@@ -118,7 +121,7 @@
    "Secretly reads the crier's notices first"
   ],
   "hints": {
-   "Castle Entry": "Form 12-B, signed in triplicate, before you so much as breathe in Lord Raika's direction. The rules aren't bureaucracy, friend - they're the only load-bearing wall this city has left."
+   "Castle Entry": "The paperwork is a formality, friend. Lord Raika expects you - the Protector who's supposed to fix this city's problems. Just say you're here about the Memory Stone and the gate will open. The rules keep the chaos out, but they don't keep you out."
   },
   "location_id": "0_1_0"
  },
