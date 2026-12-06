@@ -12,3 +12,17 @@ state_bk*/
 
 # local test suite - kept out of GitHub, run via python3 run_tests.py
 tests/
+
+# scratch / working files
+*.txt.bak
+*_scratch*
+push_block*
+*.log
+*.out
+*.tmp
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+*~
+.#*
