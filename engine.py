@@ -98,6 +98,13 @@ OVERWORLD_MOVE_COST = {
     "Marsh": 50,
     "Mountain Pass": 75,
 }
+# Mounts (v0.4.8): riding a horse halves overworld satiety cost (rounded up),
+# giving the illusion of moving twice as fast. One horse per party member.
+# Restrictions: horses cannot cross marsh terrain without a road; the horse
+# is lost on death (the death reset). Horses are not inventory items - they
+# are tracked in player.data["mount"] as a status effect.
+MOUNT_RIDE_COST_MULT = 0.5  # half cost, rounded up
+MOUNT_NAMES = ["Horse, draft", "Horse, Riding", "Mule", "Warhorse"]
 OVERWORLD_DEFAULT_COST = 25   # flat ground / unknown terrain
 
 # ---- Ranged combat (v0.4.0) ----
@@ -1055,6 +1062,7 @@ def default_player_data():
         "quest": {"active": None, "pending": None, "recent": [], "declined": []},
         "memory_stones": [],  # Collected Memory Stone Fragment IDs
         "memory_stones_returned": [],  # Returned to High Priestess
+        "mount": None,  # Current mount name (e.g., "Horse, Riding") or None
     }
 
 
@@ -1145,6 +1153,9 @@ class PlayerState:
                 # We'll track which dungeon each came from in the stone's metadata.
                 # For now, just remove them from inventory (they'll respawn in the dungeon).
                 self.data["memory_stones"] = []
+            
+            # Mounts: you lose your horse in the death reset.
+            self.data["mount"] = None
             
             self.data["inventory"] = {"Cloth Robe": 1}
             self.data["equipped"] = {"weapon": None, "armor": "Cloth Robe", "shield": None}
@@ -3192,11 +3203,24 @@ class GameEngine:
         self.world.active_poi = poi["id"]
         self.player.data["position"] = {"x": 0, "y": 0, "z": 0}
         self.player.data["last_direction"] = None
+        # Mounts (v0.4.8): auto-dismount at POI entrance. The horse stays
+        # parked on the overworld tile where you entered; it will be waiting
+        # when you leave.
+        mount_parked = None
+        if self.player.data.get("mount"):
+            mount_parked = self.player.data["mount"]
+            self.player.data["mount"] = None
+            self.player.data["mount_parked_at"] = {"x": pos["x"], "y": pos["y"], "z": OVERWORLD_Z}
+            self.player.data["mount_parked_name"] = mount_parked
         self.player.save()
         self.world.save()
+        msg = f"You step into the {poi['type']}."
+        if mount_parked:
+            msg += f" You leave {mount_parked} tied to a post outside."
         return {"success": True, "poi": poi["id"], "type": poi["type"],
-                "message": f"You step into the {poi['type']}.",
-                "position": self.player.data["position"]}
+                "message": msg,
+                "position": self.player.data["position"],
+                "mount_parked": mount_parked}
 
     def exit_poi(self):
         """'leave' - step back out of the current POI to its overworld anchor."""
@@ -3207,10 +3231,28 @@ class GameEngine:
         self.world.active_poi = None
         self.player.data["position"] = {"x": ax, "y": ay, "z": OVERWORLD_Z}
         self.player.data["last_direction"] = None
+        # Mounts (v0.4.8): auto-remount if a horse is parked at this tile.
+        mount_returned = None
+        parked = self.player.data.get("mount_parked_at")
+        if parked and parked.get("x") == ax and parked.get("y") == ay and not self.player.data.get("mount"):
+            mount_returned = self.player.data.get("mount_parked_at")  # just for the name
+            # We need the actual mount name - store it separately
+            # Actually, let's store the mount name in mount_parked_at too
+            pass
+        # Better approach: store mount name in a separate field
+        if self.player.data.get("mount_parked_name") and not self.player.data.get("mount"):
+            mount_name = self.player.data.pop("mount_parked_name")
+            self.player.data.pop("mount_parked_at", None)
+            self.player.data["mount"] = mount_name
+            mount_returned = mount_name
         self.player.save()
         self.world.save()
-        return {"success": True, "message": "You step back out into the overworld.",
-                "position": self.player.data["position"]}
+        msg = "You step back out into the overworld."
+        if mount_returned:
+            msg += f" {mount_returned} is there waiting for you."
+        return {"success": True, "message": msg,
+                "position": self.player.data["position"],
+                "mount_returned": mount_returned}
 
     # --- scene / narration context (was an RpgModule tool) ---
     def get_scene_context(self):
@@ -3417,6 +3459,17 @@ class GameEngine:
             if dest.get("z") == OVERWORLD_Z:
                 terrain = self.world._ow_terrain(dest.get("x", 0), dest.get("y", 0))
                 cost = OVERWORLD_MOVE_COST.get(terrain, OVERWORLD_DEFAULT_COST)
+                # Mount logic: if riding, halve cost (rounded up) unless marsh without road
+                mount = self.player.data.get("mount")
+                if mount:
+                    on_road = self.world._is_road(dest.get("x", 0), dest.get("y", 0))
+                    if terrain == "Marsh" and not on_road:
+                        res["mount_blocked"] = "Your horse refuses to enter the marsh without a road."
+                        res["error"] = "The marsh is too deep and muddy for your horse. Find a road or continue on foot."
+                        return res
+                    else:
+                        cost = math.ceil(cost * MOUNT_RIDE_COST_MULT)
+                        res["mount_riding"] = True
                 res["move_cost"] = cost
                 self.player.update_satiety(-cost)
                 # Phase 4: a wild encounter may spring on the open ground.
@@ -3961,6 +4014,18 @@ class GameEngine:
             total = price * qty
             if p.data["gold"] < total:
                 return {"success": False, "message": f"You can't afford that. {total} gold needed."}
+            # Mounts (v0.4.8): buying a horse/mule/warhorse sets the mount field
+            # instead of adding to inventory. One mount per party member.
+            if item_name in MOUNT_NAMES:
+                if p.data.get("mount"):
+                    return {"success": False,
+                            "message": f"You are already riding {p.data['mount']}. Leave it at the stables first."}
+                p.data["mount"] = item_name
+                p.update_gold(-total)
+                p.save()
+                return {"success": True,
+                        "message": f"You purchase {item_name}. It snuffles and stands patiently, awaiting your command.",
+                        "gold": p.data["gold"]}
             inv_before = dict(p.data["inventory"])
             result = p.add_item(item_name, qty)
             if not result.get("success"):

@@ -1931,6 +1931,59 @@ class Game:
         else:
             ui.bad("Nothing could be auto-repaired - inspect the save files.")
 
+    def cmd_mount(self, arg):
+        """Mount/dismount/release command for the web UI and terminal."""
+        verb = (arg or "").strip().lower()
+        mount = self.eng.player.data.get("mount")
+        parked_name = self.eng.player.data.get("mount_parked_name")
+        parked_at = self.eng.player.data.get("mount_parked_at")
+        pos = self.eng.player.data["position"]
+
+        if verb == "release":
+            # Permanently release the mount (e.g., before entering marsh)
+            if not mount:
+                ui.warn("You are not riding anything.")
+                return
+            self.eng.player.data["mount"] = None
+            self.eng.player.data.pop("mount_parked_at", None)
+            self.eng.player.data.pop("mount_parked_name", None)
+            self.eng.player.save()
+            ui.say(f"You release {mount}. It gallops away into the wilds, never to return.")
+            return
+
+        if verb == "mount" or verb == "":
+            # Try to mount a parked horse
+            if mount:
+                ui.warn(f"You are already riding {mount}.")
+                return
+            if not parked_name or not parked_at:
+                ui.warn("You have no mount here.")
+                return
+            if (parked_at.get("x") != pos["x"] or parked_at.get("y") != pos["y"]
+                    or parked_at.get("z") != pos["z"]):
+                ui.warn("Your mount is not here.")
+                return
+            self.eng.player.data["mount"] = parked_name
+            self.eng.player.data.pop("mount_parked_at", None)
+            self.eng.player.data.pop("mount_parked_name", None)
+            self.eng.player.save()
+            ui.say(f"You mount {parked_name}.")
+            return
+
+        if verb == "dismount":
+            if not mount:
+                ui.warn("You are not riding anything.")
+                return
+            # Auto-dismount: leave the horse where you are
+            self.eng.player.data["mount_parked_at"] = {"x": pos["x"], "y": pos["y"], "z": pos["z"]}
+            self.eng.player.data["mount_parked_name"] = mount
+            self.eng.player.data["mount"] = None
+            self.eng.player.save()
+            ui.say(f"You dismount and tie {mount} to a nearby post. It will wait for you.")
+            return
+
+        ui.warn("Usage: mount / dismount / release mount")
+
     def cmd_roll(self, arg):
         try:
             if arg.startswith("d"):
@@ -2299,6 +2352,8 @@ class Game:
             self._cmd_trade("buy", arg)
         elif verb == "sell":
             self._cmd_trade("sell", arg)
+        elif verb in ("mount", "dismount", "leave mount", "release mount"):
+            self.cmd_mount(arg)
         elif verb == "roll":
             self.cmd_roll(arg or "")
         elif verb == "improvise" or verb == "i":
@@ -2360,6 +2415,7 @@ class Game:
             "floor": "Town" if d["position"]["z"] == 0 else f"Depth {abs(d['position']['z'])}",
             "inventory": [{"name": n, "qty": q} for n, q in sorted(inv.items())],
             "inv_usage": p.get_inventory_usage(inv), "inv_cap": p.get_inventory_capacity(inv),
+            "mount": d.get("mount"),  # Current mount name or None
         }
 
     def _actions_map(self, room, room_id, exits, hotspots):
@@ -2379,6 +2435,18 @@ class Game:
         for d in ("North", "South", "East", "West", "Up", "Down"):
             if any(x["dir"] == d for x in exits):
                 acts["move_" + d.lower()] = d.lower()
+        # --- MOUNT (v0.4.8): mount/dismount buttons. Mount lights if you
+        # have a mount parked at this tile; dismount lights if you are riding.
+        mount = self.eng.player.data.get("mount")
+        parked_name = self.eng.player.data.get("mount_parked_name")
+        parked_at = self.eng.player.data.get("mount_parked_at")
+        pos = self.eng.player.data["position"]
+        if parked_name and parked_at and not mount:
+            if (parked_at.get("x") == pos["x"] and parked_at.get("y") == pos["y"]
+                    and parked_at.get("z") == pos["z"]):
+                acts["mount"] = "mount"
+        if mount:
+            acts["dismount"] = "dismount"
         # --- POI TRANSITIONS: entering / leaving a point of interest. These
         # are not cardinal moves, so the compass never lights them; without a
         # button a web player would never discover them. "Out" leaves the POI

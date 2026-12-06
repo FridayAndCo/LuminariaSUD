@@ -124,7 +124,8 @@ def render_hud(engine, last_narration=None, insight=None, insight_max=None):
         f"Stats: {_stat_line(p['stats'])}",
         f"Equip: {equip_str}   Light: {light_str}",
         f"Inv [{usage}/{cap}]: {inv_str}",
-        f"Pos: ({pos['x']},{pos['y']},{pos['z']}) [{floor}]   Status: {status}",
+        f"Pos: ({pos['x']},{pos['y']},{pos['z']}) [{floor}]   Status: {status}" +
+        (f"   Mount: {p['mount']}" if p.get("mount") else ""),
         f"Time: {time_str}",
     ]
     try:
