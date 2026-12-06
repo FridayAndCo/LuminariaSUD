@@ -1,0 +1,150 @@
+{
+ "Scroll of Protection from Poison": {
+  "price": 0,
+  "slots": 1,
+  "min_depth": 1,
+  "weight": 10,
+  "tradeable": false,
+  "kind": "scroll",
+  "spell": "Protection from Poison",
+  "consumes": true,
+  "flavor": "You break the seal and read the runes aloud. A clean, steady warmth settles over you - the poison in your blood loses its teeth."
+ },
+ "Scroll of Protection": {
+  "price": 0,
+  "slots": 1,
+  "min_depth": 1,
+  "weight": 10,
+  "tradeable": false,
+  "kind": "scroll",
+  "spell": "Protection",
+  "consumes": true,
+  "flavor": "You read the words and the air hardens around you. Your skin takes on a faint, protective sheen."
+ },
+ "Staff of Healing": {
+  "price": 0,
+  "slots": 2,
+  "min_depth": 3,
+  "weight": 6,
+  "tradeable": false,
+  "kind": "staff",
+  "heal": 4,
+  "charges": [
+   75,
+   100
+  ],
+  "flavor": "A staff of pale wood, warm to the touch, humming with a patient, healing light."
+ },
+ "Bag of Holding": {
+  "price": 0,
+  "slots": 1,
+  "min_depth": 3,
+  "weight": 6,
+  "tradeable": false,
+  "kind": "container",
+  "capacity_bonus": 100,
+  "flavor": "A sack that seems to have no bottom. It grows lighter the more you put into it."
+ },
+ "Chime of Opening": {
+  "price": 0,
+  "slots": 1,
+  "min_depth": 3,
+  "weight": 6,
+  "tradeable": false,
+  "kind": "chime",
+  "consumes": true,
+  "flavor": "A silver chime, thin as a whisper. One note, and every lock in the room answers it."
+ },
+ "Cloak of Invisibility": {
+  "price": 0,
+  "slots": 1,
+  "min_depth": 3,
+  "weight": 6,
+  "tradeable": false,
+  "kind": "cloak",
+  "ac_bonus": 1,
+  "charges": [
+   75,
+   100
+  ],
+  "flavor": "A cloak of shifting, light-bending cloth. Worn, it seems to fold you gently out of sight."
+ },
+ "Crystal Ball": {
+  "price": 0,
+  "slots": 1,
+  "min_depth": 4,
+  "weight": 5,
+  "tradeable": false,
+  "kind": "crystal_ball",
+  "spell": "Locate Object or Person",
+  "charges": [
+   75,
+   100
+  ],
+  "flavor": "A sphere of clear crystal, cool and depthless. Clouds drift across it when you would see far."
+ },
+ "Sword, Long +1": {
+  "price": 0,
+  "slots": 1,
+  "min_depth": 2,
+  "weight": 6,
+  "tradeable": false,
+  "kind": "weapon",
+  "bonus_atk": 1,
+  "bonus_dmg": 1,
+  "flavor": "The blade gleams with an inner light, singing softly as it cuts the air."
+ },
+ "Axe, Battle +1": {
+  "price": 0,
+  "slots": 1,
+  "min_depth": 3,
+  "weight": 5,
+  "tradeable": false,
+  "kind": "weapon",
+  "bonus_atk": 1,
+  "bonus_dmg": 1,
+  "flavor": "Cold to the touch, yet it bites deep. The weight seems to shift in your hand, seeking the gap in armor."
+ },
+ "Bow, Long +1": {
+  "price": 0,
+  "slots": 1,
+  "min_depth": 2,
+  "weight": 6,
+  "tradeable": false,
+  "kind": "weapon",
+  "bonus_atk": 1,
+  "bonus_dmg": 1,
+  "flavor": "The bowstring hums with barely-contained power. Each arrow flies true, guided by unseen hands."
+ },
+ "Chain Mail +1": {
+  "price": 0,
+  "slots": 2,
+  "min_depth": 2,
+  "weight": 8,
+  "tradeable": false,
+  "kind": "armor",
+  "ac_bonus": 1,
+  "flavor": "The rings are lighter than they should be, and turned aside a blow that should have bitten through."
+ },
+ "Plate Mail +1": {
+  "price": 0,
+  "slots": 3,
+  "min_depth": 4,
+  "weight": 4,
+  "tradeable": false,
+  "kind": "armor",
+  "ac_bonus": 2,
+  "flavor": "Plate that moves like leather and turns aside steel. The favor of some old champion seems to cling to it."
+ },
+ "Crossbow +1": {
+  "price": 0,
+  "slots": 1,
+  "min_depth": 3,
+  "weight": 5,
+  "tradeable": false,
+  "kind": "weapon",
+  "bonus_atk": 1,
+  "bonus_dmg": 1,
+  "flavor": "The mechanism is oiled and true. Each bolt flies with a purpose beyond the mechanical."
+ }
+}

@@ -1529,6 +1529,12 @@ class Game:
     def cmd_use(self, item):
         res = self.eng.use_item(item)
         if isinstance(res, dict):
+            # A Crystal Ball (or similar charged divination) needs a target
+            # before it resolves - prompt, then apply (spending the charge).
+            if res.get("needs_target") and res.get("item"):
+                ui.say(res.get("message", ""))
+                target = ui.prompt("What do you wish to see? > ").strip()
+                res = self.eng.crystal_ball_locate(res["item"], target)
             ui.say(res.get("message", str(res)))
         else:
             ui.say(str(res))

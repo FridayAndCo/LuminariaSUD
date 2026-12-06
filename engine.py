@@ -327,6 +327,17 @@ FLAVOR_LANDMARKS = [
 VIRTUE_DATA = _load_json("virtue.json", {})
 SPELL_DATA = _load_json("spells.json", {})
 MAGIC_DATA = _load_json("magic.json", {})
+MAGIC_ITEMS_DATA = _load_json("magic_items.json", {})
+
+
+def load_magic_items():
+    """(Re)load data/magic_items.json into MAGIC_ITEMS_DATA (the vault
+    treasure table). Called at import and by WorldMap.load()."""
+    global MAGIC_ITEMS_DATA
+    MAGIC_ITEMS_DATA = _load_json("magic_items.json", {})
+
+
+load_magic_items()
 
 NPC_REGISTRY = {}
 for _rid, _d in _load_json("npcs.json", {}).items():
@@ -608,10 +619,16 @@ class DungeonGenerator:
             else:
                 room_type = random.choices(
                     ["Combat", "Loot", "Empty", "Trap", "Shrine", "Puzzle",
-                     "Corridor", "Discovery"],
-                    weights=[28, 10, 22, 14, 4, 9, 4, 5],
+                     "Corridor", "Discovery", "MagicItem"],
+                    # MagicItem is deliberately vanishing: ~1% of rolls (1 in
+                    # ~100). Magic treasure is the reason to venture into the
+                    # dungeons - bigger, deadlier than any other POI - and it
+                    # appears in NO other room type (caves, mines, surface POIs).
+                    weights=[28, 10, 22, 14, 4, 9, 4, 5, 1],
                 )[0]
                 name = f"Floor {abs(z)} - Chamber {i + 1}"
+                if room_type == "MagicItem":
+                    name = f"Floor {abs(z)} - Vault of the Ancients"
 
             container_type = random.choice(
                 ["Chest", "Wooden Crate", "Iron Lockbox", "Ancient Urn", "Silk Pouch"]
@@ -651,6 +668,32 @@ class DungeonGenerator:
                 processed_rooms[room_id]["discovery"] = random.choice(
                     list(DISCOVERY_DATA.keys()) or ["Abandoned Campsite"])
                 processed_rooms[room_id]["discovery_state"] = {}
+
+            if room_type == "MagicItem":
+                # A magic treasure vault: ALWAYS a locked container holding a
+                # magic item, with a 50% chance the container is trapped. The
+                # room registers on detect magic (scan_magic reads the
+                # "magic_item" flag). The chest dict carries the loot (the
+                # open_container path), the flat "loot"/"container" keys feed
+                # room_features narration; the trap lives on the CONTAINER
+                # (room["trap"] stays False so the floor itself is safe).
+                item = self._stock_magic_item(z)
+                chest_traps = [n for n, t in TRAP_DATA.items()
+                               if t.get("location") == "Chest"] or ["Poison Needle"]
+                trapped = random.random() < 0.5
+                processed_rooms[room_id]["magic_item"] = item
+                processed_rooms[room_id]["loot"] = (
+                    {"item": item, "gold": random.randint(10, 50)} if item
+                    else {"item": None, "gold": random.randint(100, 300)})
+                processed_rooms[room_id]["container"] = container_type
+                processed_rooms[room_id]["chest"] = {
+                    "item": item, "locked": True,
+                    "gold": random.randint(10, 50) if item else random.randint(100, 300),
+                    "trapped": trapped,
+                    "trap_type": random.choice(chest_traps) if trapped else None,
+                }
+                processed_rooms[room_id]["visual_tags"].extend(
+                    ["a locked container", "an aura of quiet power"])
 
             if room_type == "Combat" and random.random() < 0.3:
                 processed_rooms[room_id]["loot"] = self._stock_loot(z)
@@ -696,6 +739,11 @@ class DungeonGenerator:
                                          ("chest", random.randint(1, 4))]:
             selected_rooms = random.sample(room_ids, min(count_roll, len(room_ids)))
             for r_id in selected_rooms:
+                # Magic vaults are sacred ground: the scatter pass never
+                # touches a MagicItem room (its locked chest, its ward, and
+                # its magic item are the whole point of the room).
+                if processed_rooms[r_id].get("type") == "MagicItem":
+                    continue
                 if feature_type == "secret":
                     processed_rooms[r_id]["secret"] = True
                     processed_rooms[r_id]["loot"] = self._stock_loot(z, high_value=True)
@@ -921,6 +969,69 @@ class DungeonGenerator:
         else:
             return {"item": None, "gold": random.randint(0, cap)}
 
+    def _stock_magic_item(self, z):
+        """Pick the magic item a MagicItem vault holds at depth z.
+
+        Data-driven off data/magic_items.json (Apollo is authoring the real
+        table): eligible entries are those whose "min_depth" is at or below
+        this floor's depth. Until the table grows, the "potions" category is
+        the eligible pool - a poor but possible draw. Returns the item NAME
+        (a string), or None if the table is empty (the vault then holds a
+        generous gold hoard instead, so the room is never hollow)."""
+        depth = abs(z)
+        pool = [name for name, info in MAGIC_ITEMS_DATA.items()
+                if (info or {}).get("min_depth", 1) <= depth]
+        if not pool:
+            return None
+        return random.choice(pool)
+
+    def ensure_magic_vaults(self, floor_rooms, z, count):
+        """Guarantee at least `count` MagicItem vault rooms on a generated floor.
+
+        generate_floor places vaults at a ~1% weight, which is too sparse for
+        the dungeon POI (Apollo wants 'a few' magic items in there). This pass
+        converts random non-entrance rooms into vaults until the floor has at
+        least `count` vaults, picking the item from the depth-eligible pool.
+        Idempotent: rooms that already carry a magic_item are left alone, and
+        calling again with the same count adds nothing. Returns the number of
+        vaults now on the floor."""
+        if not floor_rooms or count <= 0:
+            return sum(1 for r in floor_rooms.values() if r.get("magic_item"))
+        # Already have enough? Nothing to do.
+        existing = sum(1 for r in floor_rooms.values() if r.get("magic_item"))
+        if existing >= count:
+            return existing
+        # Collect candidate rooms (non-entrance, not already a vault).
+        candidates = [rid for rid, r in floor_rooms.items()
+                      if rid != "0_0_%d" % z and not r.get("magic_item")]
+        random.shuffle(candidates)
+        placed = 0
+        for rid in candidates:
+            if existing + placed >= count:
+                break
+            room = floor_rooms[rid]
+            item = self._stock_magic_item(z)
+            chest_traps = [n for n, t in TRAP_DATA.items()
+                           if t.get("location") == "Chest"] or ["Poison Needle"]
+            trapped = random.random() < 0.5
+            container_type = random.choice(
+                ["Chest", "Wooden Crate", "Iron Lockbox", "Ancient Urn", "Silk Pouch"])
+            room["magic_item"] = item
+            room["name"] = room.get("name", "Chamber") + " - Vault of the Ancients"
+            room["loot"] = ({"item": item, "gold": random.randint(10, 50)} if item
+                            else {"item": None, "gold": random.randint(100, 300)})
+            room["container"] = container_type
+            room["chest"] = {
+                "item": item, "locked": True,
+                "gold": random.randint(10, 50) if item else random.randint(100, 300),
+                "trapped": trapped,
+                "trap_type": random.choice(chest_traps) if trapped else None,
+            }
+            room.setdefault("visual_tags", []).extend(
+                ["a locked container", "an aura of quiet power"])
+            placed += 1
+        return sum(1 for r in floor_rooms.values() if r.get("magic_item"))
+
 
 # --------------------------------------------------------------------------- #
 # Player state
@@ -1105,6 +1216,13 @@ class PlayerState:
         pouch_slots = min(inventory.get("Reagent Pouch", 0), 2)
         sack_slots = min(inventory.get("Sack", 0), 2 - pouch_slots)
         capacity += sack_slots * 4
+        # A Bag of Holding adds its capacity bonus while carried.
+        for item, qty in inventory.items():
+            if qty <= 0:
+                continue
+            info = MAGIC_ITEMS_DATA.get(item) or {}
+            if info.get("kind") == "container":
+                capacity += int(info.get("capacity_bonus", 0))
         return capacity
 
     def get_inventory_usage(self, inventory):
@@ -1114,6 +1232,10 @@ class PlayerState:
         stackables = ["Gold", "Coin", "Gem"]
         for item, qty in inventory.items():
             if qty <= 0:
+                continue
+            # Magic items carry their own slot count (magic_items.json "slots").
+            if item in MAGIC_ITEMS_DATA:
+                usage += qty * int((MAGIC_ITEMS_DATA[item] or {}).get("slots", 1))
                 continue
             if item == "Arrows":
                 usage += 1 if has_quiver else qty
@@ -1182,6 +1304,16 @@ class PlayerState:
                         slot, canonical = "armor", akey
                     elif armor_type == "shield":
                         slot, canonical = "shield", akey
+                else:
+                    # Magic items (weapons / armor) are equipped by kind.
+                    info = MAGIC_ITEMS_DATA.get(inv_key) or {}
+                    mkind = info.get("kind")
+                    if mkind == "weapon":
+                        slot, canonical = "weapon", inv_key
+                    elif mkind == "armor":
+                        slot, canonical = "armor", inv_key
+                    elif mkind == "cloak":
+                        slot, canonical = "shield", inv_key  # cloak uses shield slot
         if slot is None:
             return {"success": False, "message": f"{inv_key} cannot be equipped."}
         self.data["equipped"][slot] = canonical
@@ -1482,7 +1614,10 @@ def room_features(room):
     if loot_present:
         cont = room.get("container") or (room.get("chest") or {}).get("item") or "chest"
         locked = bool((room.get("chest") or {}).get("locked")) or room.get("locked_room")
-        feats.append(f"a {cont}" + (" (locked)" if locked else ""))
+        if room.get("magic_item"):
+            feats.append(f"a {cont} (locked) that hums with quiet power")
+        else:
+            feats.append(f"a {cont}" + (" (locked)" if locked else ""))
     if room.get("trap") and not room.get("disarmed"):
         feats.append(f"a trap in the floor ({room.get('trap_type', 'a hidden trigger')})")
     if room.get("shrine") or room.get("type") == "Shrine":
@@ -1506,6 +1641,7 @@ class WorldMap:
         self.deepest_death = 0  # deepest dungeon depth the player has died on
         self.ledger = {}
         self.save_version = SAVE_VERSION
+        self._suppress_save = False  # scan mode: skip disk writes (tests)
         self.generator = DungeonGenerator(self.seed)
         self.load()
 
@@ -1537,6 +1673,7 @@ class WorldMap:
         if _lc is not None:
             _lc.setdefault("exits", {})["Out"] = f"0_-2_{OVERWORLD_Z}"
         load_ledger()
+        load_magic_items()
         self.ledger = LEDGER
 
     def _migrate_world(self, raw):
@@ -1632,6 +1769,8 @@ class WorldMap:
 
 
     def save(self):
+        if self._suppress_save:
+            return
         with open(WORLD_FILE, "w") as f:
             json.dump({"save_version": SAVE_VERSION, "seed": self.seed,
                        "rooms": self.rooms, "pois": self.pois,
@@ -1954,6 +2093,9 @@ class WorldMap:
                 continue
             fl = gen.generate_floor(zz)
             if fl:
+                # Guarantee a vault on deeper floors (matches _gen_dungeon).
+                if abs(zz) >= 3:
+                    gen.ensure_magic_vaults(fl, zz, 1)
                 rooms.update(fl)
         floor = rooms  # re-stitch below uses the merged rooms
         # Re-stitch the clean vertical shaft for this floor: link up to the
@@ -2420,6 +2562,12 @@ class WorldMap:
             floor = gen.generate_floor(z)
             if not floor:
                 continue
+            # Guarantee a magic-item vault on the deeper levels (the dungeon
+            # POI is the reason to venture deep - Apollo wants 'a few' magic
+            # items in there). Levels 3+ get one vault each; shallower levels
+            # rely on the rare natural roll.
+            if depth >= 3:
+                gen.ensure_magic_vaults(floor, z, 1)
             rooms.update(floor)
             entrance_id = f"0_0_{z}"
             ent = rooms.get(entrance_id)
@@ -4031,7 +4179,8 @@ class GameEngine:
         buff_ac = 0
         for b in p.data.get("buffs", []):
             buff_ac += b.get("tags", {}).get("ac_bonus", 0)
-        return armor_bonus + shield_bonus + dex + buff_ac
+        magic_ac = self._magic_ac_bonus(p)
+        return armor_bonus + shield_bonus + dex + buff_ac + magic_ac
 
     def _weapon_stats(self, weapon_name):
         """Stats for a weapon by name, from EITHER the melee or the ranged
@@ -4053,14 +4202,18 @@ class GameEngine:
         buff_atk = 0
         for b in p.data.get("buffs", []):
             buff_atk += b.get("tags", {}).get("attack_bonus", 0)
-        return (self.get_stat_bonus("DEX", p) if w_type == "ranged" else self.get_stat_bonus("STR", p)) + w_mod + buff_atk + cursed
+        magic_atk = self._magic_bonus_atk(weapon_name, p)
+        return (self.get_stat_bonus("DEX", p) if w_type == "ranged" else self.get_stat_bonus("STR", p)) + w_mod + buff_atk + magic_atk + cursed
 
     def resolve_attack(self, attacker_weapon, defender_ac, penalty=0, player=None):
         p = player if player is not None else self.player
         attack_roll = self.roll_dice(20, self.calculate_attack_bonus(attacker_weapon, p)) + penalty
         if attack_roll >= defender_ac:
             weapon_stats = self._weapon_stats(attacker_weapon) or {"die": 6, "mod": 0}
-            damage = random.randint(1, weapon_stats["die"]) + self.get_stat_bonus("STR", p) + weapon_stats.get("mod", 0)
+            magic_dmg = self._magic_bonus_dmg(attacker_weapon, p)
+            damage = (random.randint(1, weapon_stats["die"])
+                      + self.get_stat_bonus("STR", p)
+                      + weapon_stats.get("mod", 0) + magic_dmg)
             return {"hit": True, "damage": max(1, damage), "roll": attack_roll}
         return {"hit": False, "damage": 0, "roll": attack_roll}
 
@@ -4543,6 +4696,9 @@ class GameEngine:
         # Readables (pages/scraps/books) are read, not used - nothing is consumed.
         if item_name in READABLE_DATA:
             return self.read_item(item_name)
+        # Magic items (the vault treasure) have their own use dispatch.
+        if self.is_magic_item(item_name):
+            return self.use_magic_item(item_name)
         use_key = (item_name if item_name in usable_items
                    else find_table_key(item_name, usable_items))
         if not use_key:
@@ -4623,6 +4779,249 @@ class GameEngine:
         return {"success": True, "item": match, "kind": info.get("kind"),
                 "text": info.get("text", ""),
                 "message": info.get("text", f"The {match} holds no legible text.")}
+
+    # ---- Magic items (the magic-item vault) -------------------------------
+    # The vault holds items from data/magic_items.json. They are NOT in the
+    # ledger (so no shop sells them) and are not tradeable. Each carries a
+    # "kind" that decides how it is used, plus optional mechanical fields
+    # (bonus_atk/bonus_dmg/ac_bonus/heal/capacity_bonus/spell/charges).
+    # Charged items track remaining charges in player.data["magic_charges"]
+    # (a dict keyed by item name); the charge band is fixed at acquisition
+    # (75-100, uniform) and never refills.
+
+    def magic_item_info(self, item_name):
+        """The magic_items.json entry for an item, or None if it is not one."""
+        if not item_name:
+            return None
+        return MAGIC_ITEMS_DATA.get(item_name)
+
+    def is_magic_item(self, item_name):
+        return item_name in MAGIC_ITEMS_DATA
+
+    def _magic_charge_band(self):
+        """A fixed 75-100 charge band (uniform), rolled once per acquisition."""
+        return random.randint(75, 100)
+
+    def _magic_charge_remaining(self, item_name):
+        return int(self.player.data.get("magic_charges", {}).get(item_name, 0))
+
+    def _set_magic_charge(self, item_name, value):
+        charges = self.player.data.setdefault("magic_charges", {})
+        if value <= 0:
+            charges.pop(item_name, None)
+        else:
+            charges[item_name] = int(value)
+        self.player.save()
+
+    def _magic_item_slots(self, item_name):
+        """How many inventory slots one unit of a magic item occupies."""
+        info = self.magic_item_info(item_name) or {}
+        return int(info.get("slots", 1))
+
+    def _magic_item_kind(self, item_name):
+        info = self.magic_item_info(item_name) or {}
+        return info.get("kind", "")
+
+    def _magic_bonus_atk(self, weapon_name, player=None):
+        """The +N attack bonus a magic weapon grants (0 if not magic)."""
+        p = player if player is not None else self.player
+        info = self.magic_item_info(weapon_name) or {}
+        if info.get("kind") != "weapon":
+            return 0
+        return int(info.get("bonus_atk", 0))
+
+    def _magic_bonus_dmg(self, weapon_name, player=None):
+        """The +N damage bonus a magic weapon grants (0 if not magic)."""
+        p = player if player is not None else self.player
+        info = self.magic_item_info(weapon_name) or {}
+        if info.get("kind") != "weapon":
+            return 0
+        return int(info.get("bonus_dmg", 0))
+
+    def _magic_ac_bonus(self, player=None):
+        """The total AC bonus from worn magic gear (armor + cloak + shield)."""
+        p = player if player is not None else self.player
+        total = 0
+        for slot in ("armor", "shield"):
+            worn = p.data["equipped"].get(slot)
+            if worn:
+                info = self.magic_item_info(worn) or {}
+                total += int(info.get("ac_bonus", 0))
+        return total
+
+    def _magic_capacity_bonus(self, player=None):
+        """Extra inventory capacity from a carried Bag of Holding."""
+        p = player if player is not None else self.player
+        total = 0
+        for item, qty in p.data["inventory"].items():
+            if qty <= 0:
+                continue
+            info = self.magic_item_info(item) or {}
+            if info.get("kind") == "container":
+                total += int(info.get("capacity_bonus", 0))
+        return total
+
+    def use_magic_item(self, item_name, player=None):
+        """'use <magic item>' - dispatch by kind. Returns a result dict with
+        success/message (and any extra fields the driver should show)."""
+        p = player if player is not None else self.player
+        inv = p.data["inventory"]
+        match, ambiguous = resolve_item_name(item_name, [k for k, q in inv.items() if q > 0])
+        if ambiguous:
+            return {"success": False,
+                    "message": "Which one - " + " or ".join(ambiguous) + "?"}
+        if not match:
+            return {"success": False, "message": f"You don't have {item_name}."}
+        info = self.magic_item_info(match)
+        if info is None:
+            return {"success": False, "message": f"The {match} has no magic about it."}
+        kind = info.get("kind", "")
+        if kind == "scroll":
+            return self._use_magic_scroll(match, info, p)
+        if kind == "staff":
+            return self._use_magic_staff(match, info, p)
+        if kind == "chime":
+            return self._use_magic_chime(match, info, p)
+        if kind == "crystal_ball":
+            return self._use_magic_crystal_ball(match, info, p)
+        if kind in ("weapon", "armor", "container", "cloak"):
+            # Passive items: nothing to "use" - they work while carried/worn.
+            hint = {
+                "weapon": "It works when wielded - no need to 'use' it.",
+                "armor": "It works while worn - no need to 'use' it.",
+                "container": "It works while carried - no need to 'use' it.",
+                "cloak": "Draw it close and it folds you from sight while worn.",
+            }.get(kind, "There is no need to 'use' this - it works on its own.")
+            return {"success": False, "message": hint}
+        return {"success": False, "message": f"The {match} has no obvious use."}
+
+    def _use_magic_scroll(self, item_name, info, p):
+        """A scroll: cast its spell once, then the scroll is consumed."""
+        spell = info.get("spell", "")
+        if spell == "Protection from Poison":
+            if "Poisoned" not in p.data.get("status_effects", []):
+                return {"success": False,
+                        "message": "You are not poisoned - the scroll's warmth "
+                                   "fades without effect. (It is not consumed.)"}
+            self._clear_poison(p)
+            p.remove_item(item_name, 1)
+            return {"success": True, "consumed": True,
+                    "message": info.get("flavor", "The poison is purged.")
+                               + " The scroll crumbles to ash."}
+        if spell == "Protection":
+            self._apply_buff("Protection", turns=10, tags={"ac_bonus": 1})
+            p.remove_item(item_name, 1)
+            return {"success": True, "consumed": True,
+                    "message": info.get("flavor", "A protective sheen settles over you.")
+                               + " The scroll crumbles to ash. (AC +1, 10 rounds)"}
+        return {"success": False, "message": f"The scroll's spell ({spell}) is unknown."}
+
+    def _use_magic_staff(self, item_name, info, p):
+        """Staff of Healing: heal 1d4+1 (capped at max HP) per use, spending a
+        charge. Spent when charges reach 0."""
+        remaining = self._magic_charge_remaining(item_name)
+        if remaining <= 0:
+            return {"success": False,
+                    "message": f"The {item_name} is spent - its light has gone out."}
+        if p.data["hp"] >= p.data["max_hp"]:
+            return {"success": False,
+                    "message": "You are already at full health - the staff's "
+                               "light waits. (No charge spent.)"}
+        # 1d4 + the staff's base heal (4), capped at max HP.
+        heal = random.randint(1, 4) + int(info.get("heal", 4))
+        heal = min(heal, p.data["max_hp"] - p.data["hp"])
+        p.update_hp(heal)
+        self._set_magic_charge(item_name, remaining - 1)
+        left = self._magic_charge_remaining(item_name)
+        spent = " The staff's light gutters and is spent." if left <= 0 else ""
+        return {"success": True, "healed": heal, "charges_left": left,
+                "message": f"Warm light floods your wounds - you recover {heal} HP.{spent}"
+                           + (f" ({left} charge(s) left)" if left > 0 else "")}
+
+    def _use_magic_chime(self, item_name, info, p):
+        """Chime of Opening: one note unlocks every locked door + sealed
+        stairway in the current room, then the chime is consumed."""
+        pos = p.data["position"]
+        rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
+        room = self._authoritative_room(rid)
+        if room is None:
+            return {"success": False,
+                    "message": "You are in town - there is nothing here to open."}
+        unlocked = []
+        for d, door in room.get("doors", {}).items():
+            if door.get("state") == "locked":
+                door["state"] = "closed"
+                pair = self._edge_rooms(rid, d)
+                if pair:
+                    far, back = pair[1], pair[2]
+                    if back in far.get("doors", {}):
+                        far["doors"][back]["state"] = "closed"
+                unlocked.append(d)
+        stairs = []
+        if room.get("stairs_up_sealed"):
+            room["stairs_up_sealed"] = False
+            stairs.append("up")
+        if room.get("stairs_down_sealed"):
+            room["stairs_down_sealed"] = False
+            stairs.append("down")
+        if not unlocked and not stairs:
+            return {"success": False,
+                    "message": "You sound the chime, but no lock here answers it. "
+                               "(The chime is not consumed.)"}
+        self.world.save()
+        p.remove_item(item_name, 1)
+        parts = []
+        if unlocked:
+            parts.append("the lock(s) to the " + ", ".join(sorted(unlocked)) + " click open")
+        if stairs:
+            parts.append("the stairway " + " and ".join(stairs) + " unseals")
+        return {"success": True, "consumed": True,
+                "message": "A single silver note rings out - " + "; ".join(parts)
+                           + ". The chime falls silent, spent."}
+
+    def _use_magic_crystal_ball(self, item_name, info, p):
+        """Crystal Ball: cast Locate Object or Person (1 charge per use).
+        Returns needs_target so the driver can prompt, then _locate_apply."""
+        remaining = self._magic_charge_remaining(item_name)
+        if remaining <= 0:
+            return {"success": False,
+                    "message": f"The {item_name} is spent - the crystal is clouded "
+                               "and dark."}
+        return {"success": True, "spell": "Locate Object or Person",
+                "needs_target": True, "item": item_name,
+                "message": "You gaze into the crystal and it clouds, then clears - "
+                           "what do you wish to see? (an item or a person)"}
+
+    def crystal_ball_locate(self, item_name, target):
+        """Apply a Crystal Ball locate to a named target (charge spent here)."""
+        p = self.player
+        remaining = self._magic_charge_remaining(item_name)
+        if remaining <= 0:
+            return {"success": False, "spell": "Locate Object or Person",
+                    "message": f"The {item_name} is spent - the crystal is dark."}
+        self._set_magic_charge(item_name, remaining - 1)
+        res = self._locate_apply(target)
+        left = self._magic_charge_remaining(item_name)
+        if left <= 0:
+            res["message"] += " The crystal clouds over and is spent."
+        else:
+            res["message"] += f" ({left} charge(s) left)"
+        return res
+
+    def grant_magic_item(self, item_name, player=None):
+        """Add a magic item to a player's pack, rolling + fixing its charge band
+        (75-100) if it is a charged item. Returns a result dict."""
+        p = player if player is not None else self.player
+        info = self.magic_item_info(item_name)
+        if info is None:
+            return {"success": False, "message": f"The {item_name} is not a magic item."}
+        res = p.add_item(item_name, 1)
+        if not res.get("success"):
+            return res
+        if info.get("charges"):
+            self._set_magic_charge(item_name, self._magic_charge_band())
+        return {"success": True,
+                "message": res.get("message", f"You gain the {item_name}.")}
 
     def _eat_hot_meal(self):
         p = self.player.data
@@ -7252,11 +7651,20 @@ class GameEngine:
                                   "kind": "an animate working - it is not alive, "
                                            "or not only alive"})
 
-            cont = room.get("container") or (room.get("chest") or {}).get("item")
-            if cont and (room.get("loot") or room.get("chest")) and not room.get("loot_taken"):
-                auras.append({"source": f"the {room.get('container') or 'chest'}",
-                              "intensity": "faint",
-                              "kind": "a stored treasure, unopened, leaching a little magic"})
+            # A magic treasure vault registers strongly - the working is the
+            # point of the room. (The generic treasure aura below stays for
+            # ordinary loot; the vault gets its own, brighter reading.)
+            if room.get("magic_item") and not room.get("loot_taken"):
+                auras.append({"source": "the sealed container",
+                              "intensity": "strong",
+                              "kind": "a working bound in cold, patient " 
+                                      "enchantment - treasure, and not of this world"})
+            else:
+                cont = room.get("container") or (room.get("chest") or {}).get("item")
+                if cont and (room.get("loot") or room.get("chest")) and not room.get("loot_taken"):
+                    auras.append({"source": f"the {room.get('container') or 'chest'}",
+                                  "intensity": "faint",
+                                  "kind": "a stored treasure, unopened, leaching a little magic"})
 
             corpses = self._clear_all_corpses(rid)
             if any((not c.get("searched")) and ((int((c.get("loot") or {}).get("gold", 0) or 0) > 0
@@ -7812,8 +8220,18 @@ class GameEngine:
                 gold = loot_data.get("gold", 0)
             elif isinstance(loot_data, str):
                 item = loot_data
+            # A chest dict carries its own gold; prefer it over the flat
+            # loot dict so a magic vault pays out what it actually holds.
+            if chest_data and chest_data.get("gold"):
+                gold = chest_data.get("gold", 0)
             if item:
-                p.add_item(item)
+                # Magic items carry a fixed charge band (75-100) rolled once at
+                # acquisition - route them through grant_magic_item so the band
+                # is set. Ordinary items go through the plain add_item path.
+                if self.is_magic_item(item):
+                    self.grant_magic_item(item, p)
+                else:
+                    p.add_item(item)
             if gold > 0:
                 p.update_gold(gold)
             parts = []
@@ -7850,8 +8268,12 @@ class GameEngine:
             else:
                 return f"The {container_visual or 'container'} is locked. You'll need a key or a lockpick."
 
-        if room.get("trap"):
-            trap_type = room.get("trap_type")
+        # A container-borne trap (a magic vault's ward, a mimic's jaw) fires
+        # when the container is opened - whether it rode in on the room's
+        # flat trap fields or on the chest dict itself.
+        _chest_trap_type = (chest_data or {}).get("trap_type")
+        if _chest_trap_type or room.get("trap"):
+            trap_type = _chest_trap_type or room.get("trap_type")
             if TRAP_DATA.get(trap_type, {}).get("location") == "Chest":
                 res = self._resolve_trap(trap_type)
                 if res["triggered"]:
