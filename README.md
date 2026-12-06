@@ -5,60 +5,78 @@ and fork without fear. The rules run on a **deterministic engine**; a local
 LLM provides the voice: narration, NPC conversation, and improvised solutions.
 
 You are the Protector of Luminaria, a city of drifting memories and a dimming
-lamp. A town hub (temple, shops, tavern, eccentric citizens with errands for
-you) sits beside a dungeon of procedural floors. Explore, fight, trade, take
-quests, and report your deeds.
+lamp. Beyond the town gate lies a wide overworld of roads, wilds, caves,
+mines, and towns — and beneath them all, the dungeon floors where the
+world's shattered memories lie. Explore, fight, trade, take quests, and
+chip away at an overarching quest that takes months to finish.
 
 ---
 
 ## Gameplay features (what you can do)
-
-A quick tour of what's built in, by area. Everything below is playable today.
 
 **Exploration & town**
 
 - A town hub (temple, shops, tavern, housing districts, eccentric citizens)
   beside a dungeon of procedural floors.
 - `look` / `search` to re-read a room and hunt for traps and hidden things.
-- Containers, floor drops, and obstacles to clear; the Great Beacon and the
-  city's dimming lamp set the mood.
+- Containers, floor drops, obstacles, traps, and corpses to loot.
 
-**Overworld & POIs**
+**The overworld (z=11)**
 
-- Beyond the town gate is the **overworld** (z=11) — a wide, procedurally
-  generated expanse. Walk `Out` the Lantern Close and the open sky is on.
-- **Caves** are scattered across it: `enter` to step into one (its own
-  little room graph), `leave` or `up` to come back out where you found it.
-  **Towns** are placed too — a gate for now, the real town behind it
-  lands next.
+- Beyond the town gate is a wide, procedurally generated expanse: banded
+  terrain (Mountain Pass, Hills, Forest, Plains, Marsh), a deterministic
+  **road network** with signposts, and terrain-aware travel.
+- **Points of interest** are scattered across it: surface spots (ruins,
+  sulfur springs, standing stones, shrines, abandoned wagons) and interiors
+  you can enter — **caves**, **towns** (procedural, with shopkeepers),
+  **abandoned mines** (3 levels of mineral wealth), and full **dungeons**
+  (8 levels each).
+- **The open road is dangerous**: wild encounters by terrain, safer on
+  roads. Camping on the open ground risks an ambush. **Traveling merchants**
+  pitch limited packs of goods on the wilds.
+
+**The overarching quest: the Memory Stone**
+
+- The artifact that held the world's memory was shattered; its fragments sank
+  beneath every town when the rifts opened, and the underworld guards them.
+- Every town has a **dungeon entrance**. Descend to the **8th level**, find
+  the fragment in its ancient urn, and carry it back to the High Priestess —
+  a hefty **50 Virtue** awaits each one.
+- Die with a fragment and it returns to the dark where it belongs. There is
+  always another dungeon on the horizon: the quest is a marathon by design.
 
 **Combat**
 
 - Combat auto-starts when something blocks your way: `attack`, `flee`, or
-  `parley` your way out.
-- Traps (poison and curse glyphs), cursed items, and negative shrines to
-  mind.
-- Corpses to loot after a fight.
+  `parley` your way out. Multi-monster groups, monster specials, and
+  target-switching are all supported.
+- **Ranged combat**: bows, crossbows, and slings with DEX to-hit,
+  indoor/outdoor modifiers, opening volleys, and **ammo consumption**
+  (arrows, bolts, and stones are real supplies — the Bowyer's Loft sells them).
+- Traps, cursed items, and negative shrines to mind.
 
-**Magic & improvise**
+**Magic & items**
 
 - Mix reagents into spells from what you carry (`cast`) — damage, control,
   utility, and LLM-tool spells (Polymorph, Commune with the Dead,
   Telekinesis, Speak with Plants/Animals, Wish).
+- **Magic item vaults**: deep dungeon floors hold locked vaults with items
+  of power — enchanted weapons and armor (+N to hit, damage, and AC),
+  scrolls, staves, and curiosities. Charge bands are fixed at acquisition;
+  what you find is what you get.
 - `improvise` to try *anything else* — the GM resolves it (costs 1 insight).
 
 **Quests & social**
 
-- Citizens offer tasks in conversation — step-based: gather/bring, slay,
-  speak-with, visit, and multi-step quests that advance one step at a time.
-- Choice/decision quests with engine-validated consequences
-  (`quest decide <option>`).
-- Turn-in sometimes goes to a *different* NPC than the one who gave the task.
+- Citizens offer tasks in conversation — gather/bring, slay, speak-with,
+  visit, choice/decision quests (`quest decide <option>`), and multi-step
+  quests that advance one at a time.
 - `lore` for grounded world Q&A; `confer` to report deeds to Lord Raika.
 
 **Time & virtue**
 
-- Day phases, sleep, and inn stays — the town changes with the clock.
+- Day phases, sleep, inn stays, and shop hours — the town changes with the
+  clock (day shops close at night; the inn never does).
 - Two virtue channels: the soft one (discrete events, may drag negative) and
   the hard quest-complete award; deeds are tallied for `confer`.
 
@@ -79,12 +97,9 @@ A quick tour of what's built in, by area. Everything below is playable today.
   action available in the current room is a clickable button — the compass
   (move), `look`/`search`, `open`, `attack`/`parley`/`flee`, `shop`, quest
   accept/decline/abandon/decide, `cast`, `sleep`, `improvise`, and more.
-  A button lights only when its action is available, so the panel always
-  mirrors the room. The obstacle button even relabels itself to the verb
-  the engine resolves for the way (jump / bash / improvise).
+  A button lights only when its action is available.
 - Clickable **hotspots** in the room panel (NPCs, monsters, containers,
-  traps, corpses, shrines), a HUD, a paper-doll inventory, and per-role
-  pack panels.
+  traps, corpses, shrines), a HUD, inventory, and per-role pack panels.
 - A live shared feed for every browser in the party.
 
 **Engine & LLM design**
@@ -94,56 +109,7 @@ A quick tour of what's built in, by area. Everything below is playable today.
   each escalation costs an insight charge.
 - Content without code — the whole world lives in `data/*.json`.
 
-## The overworld (z=11): outline & goals
-
-The town has always sat beside a dungeon. v0.3.30 opens a third realm
-beyond the town gate: the **overworld**.
-
-**How it's built**
-
-- The overworld is a lazy, procedural grid at `z = 11`. Each tile is a
-  pure function of its coordinates and the world seed, so the expanse can
-  be "fairly huge" without living in memory — walk a tile and it
-  materializes.
-- Terrain is banded by a value-noise field: **Mountain Pass**, **Hills**,
-  **Forest**, **Plains**, and **Marsh**, each with its own look and mood.
-- **Points of interest (POIs)** — small **caves** and **towns** — are
-  placed deterministically across the grid. Each POI is a self-contained
-  room graph entered through a *coordinate-frame switch*: `enter` flips
-  you into the POI's local space (a cave is a handful of rooms with an
-  `Up` way back out; a town is a gate for now), and `leave` / `up` returns
-  you to the overworld tile where you found it.
-- The town and the overworld meet at the **gate**: the Lantern Close
-  carries an `Out` exit to the gate tile, and the gate tile carries an
-  `In` exit back into the town.
-- **The open road is dangerous.** Moving across the overworld can spring
-  a **wild encounter** (terrain-keyed, a "level 4 zone"); **roads are
-  safer** - a lower chance, and a road table of lone bandits and small
-  bands. **Camping** (sleep with a bedroll) on the open ground is a
-  1-in-6 chance of drawing an encounter.
-- **Traveling merchants** are rare: a sparse grid, each pitching a
-  **limited pack** of assorted goods on the open ground. Find one and
-  `shop` to trade.
-
-**Where it's going (the goals)**
-
-The overworld is the frame for a bigger map. It's built in phases:
-
-- **Phase 1 (done)** — the foundation: the overworld grid, the POI
-  registry, the coordinate-frame switch, a deterministic cave generator,
-  and the town↔overworld gate.
-- **Phase 2 (done)** — real procedural **towns** (a room graph + a shop
-  roster, in size tiers — a town's size is its shop count).
-- **Phase 3 (done)** — **roads** (A* paths weighted by terrain cost) and
-  a movement rhythm that makes the overworld feel like distance, not a maze.
-- **Phase 4 (done)** — **encounters** on the open road (random + a rest
-  chance) and **merchants** who travel the overworld.
-- **Phase 5** — a **second town** and **landmarks** — named places that
-  give the expanse a shape and a reason to cross it.
-
-The through-line: the overworld turns the game from "a town and a
-dungeon" into "a world you can cross," with towns as the places to rest
-and caves as the things to clear along the way.
+---
 
 ## Just here to play it? Start here.
 
@@ -152,9 +118,7 @@ somewhere reachable — koboldcpp, llama.cpp server, LM Studio, or a hosted API.
 The LLM is part of the *intended* experience (it voices the citizens and
 narrates your deeds), but the game still plays without one: movement, combat,
 loot, quests and shops are all resolved by the engine — only prose and free
-conversation go flat. If `config.json` still has the placeholder URL, the game
-opens by telling you that narration and improvise are unavailable — everything
-else plays as-is.
+conversation go flat.
 
 ```bash
 git clone https://github.com/FridayAndCo/LuminariaSUD.git
@@ -170,65 +134,50 @@ Edit `config.json` — point it at your model:
 }
 ```
 
-Then run it. **Terminal mode needs no third-party packages at all** — plain
-Python is enough:
+Then run it. **Terminal mode needs no third-party packages at all**:
 
 ```bash
-python3 luminaria.py     # or `python luminaria.py`, depending on your OS/environment
+python3 luminaria.py     # or `python luminaria.py`, depending on your OS
 ```
 
-(`rich` adds color and panels to the terminal if you already have it installed;
-the game plays fine without it.)
+(`rich` adds color and panels to the terminal if you already have it.)
 
-Web mode needs `fastapi` + `uvicorn`. The easiest way to get those is
-[uv](https://docs.astral.sh/uv/) — it creates its own virtualenv, installs the
-dependencies, and launches, with no PEP 668 headache on modern Debian/Ubuntu:
+Web mode needs `fastapi` + `uvicorn`. The easiest way is [uv](https://docs.astral.sh/uv/):
 
 ```bash
 uv run python api.py --port 8090    # -> browse http://127.0.0.1:8090
 ```
 
-Running terminal mode *through* uv works too, and is how you opt in to the
-optional color extra:
-
-```bash
-uv run python luminaria.py              # plain (no extras)
-uv run --extra rich python luminaria.py # with rich color
-```
-
 Prefer plain pip? `python3 -m venv .venv && source .venv/bin/activate &&
-pip install -r requirements.txt` (or `pip install -e ".[rich]"` for the
-color extra).
+pip install -r requirements.txt`.
 
-Saves live in `state/` and start empty on a fresh clone — the game creates
-your character on first run.
+Saves live in `state/` and start empty on a fresh clone.
 
 ### The commands you actually need
 
 | | |
 |---|---|
 | `n` `s` `e` `w` `u` `d` | move (north, south, …, up, down) |
+| `in` / `out` | town gate ↔ overworld |
+| `enter` / `leave` | step into / out of a cave, town, mine, or dungeon |
 | `look` / `search` | see the room again / hunt for traps and hidden things |
-| `talk` | free-flowing conversation with an NPC present (the LLM voices them) |
-| `quest` | your current task — `quest accept` / `quest decline` / `quest abandon` / `quest decide <option>` (a decision quest) |
+| `talk` | free-flowing conversation with an NPC present |
+| `quest` | your current task — `accept` / `decline` / `abandon` / `decide <option>` |
 | `inv` / `equip` / `use` | inventory is forgiving: *"equip torch"* finds *"Torches (6)"* |
-| `shop` / `buy` / `sell` | merchants are in the town (and some talk to you while selling) |
+| `shop` / `buy` / `sell` | merchants (town shops, traveling merchants) |
 | `cast` | mix reagents into spells from what you carry |
-| `sleep` | bedroll in the dungeon, or the inn — restores HP and insight |
-| `improvise` (or `i`) | try *anything else* — the GM resolves it (costs 1 insight). Bare `improvise`/`i` asks **"What do you want to do?"**; `improvise <what you try>` uses it directly |
+| `sleep` | bedroll in the dungeon or on the wilds, or the inn |
+| `improvise` (or `i`) | try *anything else* — the GM resolves it (costs 1 insight) |
 | `status` / `time` / `roll` | character panel / day & hour / ad-hoc die roll |
-| `lore` | ask the world grounded questions (the LLM voices the answer) |
-| `doctor` | validate + repair your save (reports issues and repairs) |
+| `lore` | ask the world grounded questions |
+| `meditate` | at a shrine: virtue, and sometimes more |
 | `narrate` | toggle LLM prose on/off (**on by default**) |
+| `doctor` | validate + repair your save |
 | `save` / `help` / `quit` / `reset` | exactly what they say |
 
-**When the parser doesn't recognise a line** (this is mode-aware):
-
-- **Singleplayer:** you get a menu — **(I)mprovise** or **(H)elp** for the
-  command list. Pick **I** and you're asked *"What do you want to do?"*, so
-  you can retype your idea into a clear improvise action (it costs 1 insight).
-- **Multiplayer:** the line is passed straight to the shared feed as **chat** —
-  the players talking to each other, not an improvise offer.
+**When the parser doesn't recognise a line** (mode-aware): in singleplayer
+you get a menu — **(I)mprovise** or **(H)elp**. In multiplayer the line goes
+to the shared feed as **chat**.
 
 Combat auto-starts when something blocks your way: `attack`, `flee`, or
 `parley` your way out.
@@ -237,148 +186,88 @@ Combat auto-starts when something blocks your way: `attack`, `flee`, or
 
 ## Multiplayer (the "Caller" model)
 
-Multiplayer is one shared world driven by a single player — the **Caller** —
-with up to three **satellites** standing at the Caller's side. There is no
-separate server to run or configure beyond the normal web mode above: everyone
-opens the same page and picks a role.
+One shared world driven by a single player — the **Caller** — with up to
+three **satellites** at the Caller's side. No separate server: everyone opens
+the same page and picks a role.
 
-**The model, in one line:** the Caller drives the whole game (move, fight,
-shop, quests, improvise) and is the one who decides *where the party goes*.
-Satellites are **full players** co-located with the Caller: they have their
-**own inventory, stats and gold**, they **lock in** their next-turn combat
-action (Fight or Pass), they can post a freeform **action** to resolve on the
-next turn (search, open, interact, scan — acting with *their own* gear), they
-**shop freely** on their own pack (immediate — no waiting for the Caller), and
-they **chat** to the party. A satellite cannot move the party — only the
-Caller steers where it goes. When both act, the **Caller's command resolves
-first, so conflicts resolve in the Caller's favor**. Loot and keys go to the
-Caller; a satellite at 0 HP is *down* for the session; if the Caller dies
-while a satellite is down, everyone respawns together, and the Caller revives
-a fallen satellite at the Temple of Radiance. NPCs know a party is present.
+The Caller drives the whole game and decides *where the party goes*.
+Satellites are **full players**: own inventory, stats and gold; they **lock
+in** their next-turn combat action, post freeform **actions** (search, open,
+interact, scan — with *their own* gear), **shop freely** on their own pack
+(immediate, no waiting), and **chat** to the party. A satellite cannot move
+the party. When both act, the **Caller resolves first**. Loot goes to the
+Caller; a satellite at 0 HP is *down* for the session; `revive` raises them
+at the Temple.
 
-### Starting a session
+**Starting:** open the web page → pick Single-player or Multiplayer → party
+size → your slot → Start. Each satellite just opens the same page and picks
+their slot — no invite, no key, no config. Satellites get a compact panel:
+Fight/Pass lock-in, a freeform action box, their own shop row, and party
+chat — plus their **own** Inventory and Character panels.
 
-Open the web page — the mode picker appears on load (and again after a reset).
-
-1. **How will you play?** → pick **Single-player** or **Multiplayer**.
-2. If **Multiplayer**:
-   - **how many players?** → 1 / 2 / 3 / 4 (the party size).
-   - **Who are you in this session?** → **Caller (P1)**, **Player 2**,
-     **Player 3**, or **Player 4**. (Your slot can't be larger than the party
-     size.)
-3. **Start.**
-
-### Joining (the satellites)
-
-Each satellite just opens the same page and picks **Multiplayer** → a party
-size → their slot (**Player 2 / 3 / 4**) → **Start**. That's it — no invite,
-no key, no config. The satellite lands at the Caller's side and gets a small
-panel *instead of* the command box:
-
-- **Lock in: Fight** / **Lock in: Pass** — set this satellite's next-turn
-  combat action. (No input = Pass, so the game never waits on a satellite.)
-- **what do you want to DO? …** + **Act** — post a freeform action to resolve
-  on the next turn. The satellite is a full player: it acts with its *own*
-  inventory, stats and gold (search, open a chest, interact with an obstacle,
-  scan for magic, discard an item…). It cannot move the party.
-- **shop (your own gold)** + **Buy** / **Sell** — trade with a merchant in the
-  current room on the satellite's *own* pack. This is **immediate** (not
-  buffered): a satellite shops freely with its own gold into its own
-  inventory, without waiting for the Caller's next turn.
-- **say something to the party…** — post a line to the shared feed (the big
-  chat window).
-
-Each satellite also sees its **own** Inventory and Character panels (HP,
-fullness, scores, AC, gold, virtue, equipped, pack) — just its own, not a
-party-wide roster. The Caller sees the Caller's; every browser renders its own
-pack.
-
-The **Caller (P1)** keeps the full command box and, on top of the normal
-commands, the satellite verbs: `sat` (roster), `lockin` (see who's ready),
-`sataction <slot> <what to do>` (queue a satellite's freeform action),
-`revive` (raise a down satellite at the Temple), and `transfer` / `give` /
-`hand` (move gear or gold between the Caller and a satellite).
-
-> The shared feed is the one place everyone writes. In multiplayer, anything
-> the Caller types that isn't a recognised command also lands there as chat —
-> so the big window is a real party channel, not a command box.
+The Caller keeps the command box plus satellite verbs: `sat` (roster),
+`lockin`, `sataction <slot> <what>`, `revive`, and `transfer` / `give` /
+`hand`.
 
 ---
 
 ## How the game works (a minute of theory)
 
 - **95% deterministic.** The engine (`engine.py`) resolves movement, combat,
-  traps, loot, time, and quests. Same seed, same world. You can audit it,
-  mod it, or diff it — no mystery dice.
+  traps, loot, time, and quests. Same seed, same world.
 - **The LLM is a bounded storyteller, not the referee.** It restyles outcomes
-  as prose, voices conversations, and inside weird rooms it may *escalate*
-  into a small tool-calling loop — but it can only call existing engine
-  tools, and each escalation costs an **insight charge** (restored by sleep).
-  The engine stays authoritative.
-- **Quests.** Citizens offer tasks in conversation — step-based: gather/bring,
-  slay, speak-with, visit, and multi-step quests that advance one step at a
-  time, plus choice/decision quests with engine-validated consequences. Some
-  turn in to a *different* NPC than the one who gave them. Completing one is
-  **+5 Virtue** and coin; one active quest at a time; abandoning costs −5
-  (but never drags negative virtue lower — Anti-Shrine runs are safe).
+  as prose, voices conversations, and may *escalate* into a small
+  tool-calling loop — but it can only call existing engine tools, and each
+  escalation costs an **insight charge** (restored by sleep).
+- **Death has teeth.** Dying in a dungeon resets that depth and deeper on
+  *every* dungeon — shallower floors keep their state. The world seed
+  persists; only a full `reset` reseeds.
 - **Virtue & confer.** Deeds are tallied; report to Lord Raika at the castle
   (`confer`) for a capped virtue boost, once per sleep.
-- **Time matters.** Day phases, sleep, inn stays, and quest offers keyed to
-  the day — the town changes with the clock.
 
 ---
 
 ## Build on it: content without code
 
-Almost everything about the world lives in `data/*.json`. Adding content is
-usually *adding a key to a file*, not editing Python:
+Almost everything about the world lives in `data/*.json`:
 
-| Want to add… | Edit… | What it looks like |
-|---|---|---|
-| **A room / area** | `data/town_map.json` | Rooms keyed by `"x_y_z"` with a `name`, `description`, and `exits` pointing at other keys. Add a key, stitch two exits together, done. (Town rooms are hand-authored here; dungeon floors are generated and persisted in `state/world_map.json`.) |
-| **An NPC** | `data/npcs.json` | Name, description, `traits` (voice), `hints` (what they know), optional `shop`. Keyed by the room they stand in. |
-| **A monster** | `data/bestiary.json` + `data/encounter_tables.json` | `{"ac": 15, "hp": 30, "atk": 6, "special": ["petrify"]}`, then put its name on a floor's encounter table. |
-| **An item** | `data/items_ledger.json` + `data/shop_inventory.json` | Category, price, rarity — then list it in whichever shop should stock it. |
-| **A quest** | `data/quests.json` | A template: giver (NPC name or `"any"`), archetype (`fetch`/`gather`/`kill`/`hunt`), objective, turn-in, gold. Settings control virtue reward, abandon penalty, and re-offer cooldown. |
-| **Flavor** | `discoveries.json`, `traps.json`, `obstacles.json`, `floor_themes.json`, `spells.json`, `narrative.json`, `virtue.json` | Weird rooms, hazards, dungeon atmospheres, spell recipes, prose fragments, virtue rules. |
+| Want to add… | Edit… |
+|---|---|
+| **A room / area** | `data/town_map.json` (hand-authored town rooms; dungeons generate) |
+| **An NPC** | `data/npcs.json` — name, description, `traits`, `hints`, optional `shop` |
+| **A monster** | `data/bestiary.json` + `data/encounter_tables.json` |
+| **An item** | `data/items_ledger.json` + `data/shop_inventory.json` |
+| **A magic item** | `data/magic_items.json` — name, kind, effect, charge band |
+| **A quest** | `data/quests.json` — giver, objective, turn-in, reward |
+| **A POI type** | `data/poi_types.json` — terrain weights, labels, search loot |
+| **Flavor** | `discoveries.json`, `traps.json`, `obstacles.json`, `floor_themes.json`, `spells.json`, `narrative.json`, `virtue.json` |
 
-Balance tweaks are JSON edits. The `state/` folder holds your save (gitignored)
-— delete it for a clean slate.
+Balance tweaks are JSON edits. The `state/` folder holds your save
+(gitignored) — delete it for a clean slate.
 
 ## Architecture (go deeper)
-
-The repo is deliberately shaped so the game can be lifted into other apps:
 
 ```
 engine.py     deterministic rules engine (stdlib only; reads data/, owns state/ saves)
 luminaria.py  CLI game layer: Game.process_command(raw) + Game.snapshot()
-io_layer.py    the seam: TerminalIO (classic REPL) or QueueIO (API-served)
-ui.py           all output routes through ui.SINK — swap the sink, keep the game
+io_layer.py   the seam: TerminalIO (classic REPL) or QueueIO (API-served)
+ui.py         all output routes through ui.SINK — swap the sink, keep the game
 api.py        FastAPI actor server: one Game, one worker thread, HTTP endpoints
 tools.py      the bounded tool list the LLM is allowed to call
 llm.py        OpenAI-compatible client
 data/*.json   the entire world
 ```
 
-- **`Game.process_command(raw)`** — drive the whole game one command-line at
-  a time from *anything*: a REPL, an HTTP request, a test harness, a Discord
-  bot.
-- **`Game.snapshot()`** — a JSON view of everything a UI needs:
-  room (with exits tagged `exit/door/obstacle/stairs` and hotspots tagged
-  `npc/monster/container/trap/corpse/shrine`), player stats, inventory,
-  position, insight, quest state, and pre-rendered HUD text. Any frontend can
-  paint this.
+- **`Game.process_command(raw)`** — drive the whole game one command at a
+  time from *anything*: a REPL, an HTTP request, a test harness, a bot.
+- **`Game.snapshot()`** — a JSON view of everything a UI needs: room (exits
+  tagged, hotspots tagged), player stats, inventory, position, quest state,
+  and pre-rendered HUD text. Any frontend can paint this.
 - **`api.py` endpoints** — `GET /api/state`, `GET /api/events?cursor=N`,
-  `POST /api/command {text}` (409 if busy), `POST /api/answer {text}` for
-  blocking prompts (combat, menus, conversation), `POST /api/reset`. Multiplayer
-  adds `POST /api/mode` (launch single/multi), `POST /api/lockin` (a satellite's
-  next-turn action), `POST /api/chat` (the shared feed), `POST /api/transfer`
-  (gear/gold to or from a satellite), `POST /api/action` (a satellite's freeform
-  action, resolved on the next turn with its own gear), `GET /api/roster`, and
-  `POST /api/claim`
-  / `POST /api/release` (which browser holds a slot). The blocking
-  conversation/combat loops survive HTTP: a command can pause on a prompt,
-  stream new lines to the client, then finish when answered.
+  `POST /api/command` (409 if busy), `POST /api/answer` for blocking prompts,
+  `POST /api/reset`. Multiplayer adds `/api/mode`, `/api/lockin`,
+  `/api/chat`, `/api/transfer`, `/api/action`, `/api/roster`, and
+  `/api/claim` / `/api/release`.
 
 ## License
 
