@@ -58,6 +58,7 @@ import luminaria as L
 try:
     from fastapi import FastAPI, HTTPException
     from fastapi.responses import HTMLResponse, JSONResponse
+    from fastapi.staticfiles import StaticFiles
     from pydantic import BaseModel
 except ImportError as _e:  # friendly hint instead of a raw traceback
     import sys
@@ -246,7 +247,13 @@ class ClaimReq(BaseModel):
 
 
 # ---- app ----
-app = FastAPI(title="LuminariaSUD API", version="0.4.7")
+app = FastAPI(title="LuminariaSUD API", version="0.5.0")
+
+# Serve generated images as static files (v0.4.9 image gen)
+from pathlib import Path as _Path
+_IMG_DIR = _Path("state/images")
+_IMG_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/images", StaticFiles(directory=str(_IMG_DIR)), name="images")
 
 
 @app.exception_handler(Exception)
@@ -275,6 +282,11 @@ def index(legacy: bool = False):
 
 @app.get("/api/state")
 def state():
+    # Check if image generation is enabled
+    import image_gen
+    img_cfg = image_gen.load_config()
+    img_enabled = img_cfg is not None
+    
     return JSONResponse({
         "snapshot": _snapshot_safe(),
         "busy": _busy,
@@ -282,12 +294,18 @@ def state():
         "prompt": QIO._prompt_text if QIO.awaiting_prompt else None,
         "mode": _GAME["mode"],
         "party_size": _GAME["party_size"],
+        "image_gen_enabled": img_enabled,
     })
 
 
 @app.get("/api/events")
 def events(cursor: int = 0):
     evs, new_cursor = QIO.poll(cursor)
+    # Check if image generation is enabled
+    import image_gen
+    img_cfg = image_gen.load_config()
+    img_enabled = img_cfg is not None
+    
     return JSONResponse({
         "events": evs,
         "cursor": new_cursor,
@@ -296,6 +314,7 @@ def events(cursor: int = 0):
         "prompt": QIO._prompt_text if QIO.awaiting_prompt else None,
         "mode": _GAME["mode"],
         "party_size": _GAME["party_size"],
+        "image_gen_enabled": img_enabled,
         # refresh panels once the command has finished
         "snapshot": None if _busy else _snapshot_safe(),
     })
@@ -498,6 +517,155 @@ def release(req: ClaimReq):
     if _claims.get(slot) == cid:
         _claims.pop(slot, None)
     return JSONResponse({"released": True, "slot": slot})
+
+
+# --- Image generation endpoints (v0.4.9, optional) ---
+
+class ImageGenReq(BaseModel):
+    prompt: str
+    type: str = "background"  # background, npc, monster, player
+    npc_name: str = ""
+    monster_name: str = ""
+    room_context: str = ""
+
+
+@app.get("/api/version")
+def get_version():
+    """Return API version for debugging."""
+    return {"version": "0.4.10-llm-prompts", "timestamp": "2026-12-06T13:20:00"}
+
+@app.post("/api/image/generate")
+def image_generate(req: ImageGenReq):
+    """Generate an image (background, NPC portrait, monster portrait, player portrait)."""
+    import image_gen
+    cfg = image_gen.load_config()
+    if not cfg:
+        return JSONResponse({"success": False, "error": "Image generation is disabled."})
+    
+    # Build the prompt based on type
+    if req.type == "background":
+        # Use LLM to generate a detailed environment description
+        if not req.prompt:
+            try:
+                from llm import LLMClient
+                import json as _json
+                game_cfg = _json.loads(_Path("config.json").read_text())
+                llm = LLMClient(api_url=game_cfg.get("api_url"), model=game_cfg.get("model"))
+                # Try to get room context from the request
+                room_context = getattr(req, "room_context", "") or ""
+                system_msg = "You are a prompt engineer for image generation. Create a detailed, natural language description for an image generator. Focus on atmosphere, lighting, architecture, and environmental details. Be specific and vivid. Do not use tag-style prompts. Output only the description, no preamble."
+                user_msg = f"Create a detailed visual description for a background environment. Context: {room_context or 'a medieval dark fantasy setting'}. Style: painterly, atmospheric, no characters or monsters."
+                reply = llm.chat([{"role": "system", "content": system_msg}, {"role": "user", "content": user_msg}], max_tokens=200)
+                if "error" not in reply and reply.get("content"):
+                    prompt = reply["content"].strip()
+                else:
+                    prompt = cfg["default_prompts"]["background"]
+            except Exception as e:
+                print(f"[image_gen] LLM background prompt failed: {e}")
+                prompt = cfg["default_prompts"]["background"]
+        else:
+            prompt = req.prompt
+        
+        neg = cfg["negative_prompts"]["background"]
+        res = cfg["resolution"]["background"]
+    elif req.type == "npc":
+        # Use LLM to generate a rich, detailed prompt from NPC data
+        npc_desc = ""
+        npc_traits = ""
+        npc_name = req.npc_name
+        try:
+            import json as _json
+            npcs_data = _json.loads(_Path("data/npcs.json").read_text())
+            target = npc_name.lower().strip()
+            for room_id, npc in npcs_data.items():
+                if npc.get("name", "").lower().strip() == target:
+                    npc_desc = npc.get("description", "")
+                    traits = npc.get("traits", [])
+                    if traits:
+                        npc_traits = ", ".join(traits)
+                    break
+        except Exception:
+            pass
+        
+        # Build a detailed prompt using LLM if we have description data
+        if npc_desc and not req.prompt:
+            try:
+                from llm import LLMClient
+                import json as _json
+                game_cfg = _json.loads(_Path("config.json").read_text())
+                llm = LLMClient(api_url=game_cfg.get("api_url"), model=game_cfg.get("model"))
+                system_msg = "You are a prompt engineer for image generation. Create a detailed, natural language description for an image generator. Focus on physical appearance, clothing, expression, and atmosphere. Be specific and vivid. Do not use tag-style prompts. Output only the description, no preamble."
+                user_msg = f"Create a detailed visual description for a character portrait: {npc_name}. Description: {npc_desc}. Personality traits: {npc_traits}. Style: dark fantasy, painterly, vertical portrait composition."
+                reply = llm.chat([{"role": "system", "content": system_msg}, {"role": "user", "content": user_msg}], max_tokens=200)
+                if "error" not in reply and reply.get("content"):
+                    prompt = reply["content"].strip()
+                else:
+                    prompt = f"{npc_desc}. {npc_name}. Dark fantasy portrait, painterly style."
+            except Exception as e:
+                print(f"[image_gen] LLM prompt generation failed: {e}")
+                prompt = f"{npc_desc}. {npc_name}. Dark fantasy portrait, painterly style."
+        else:
+            prompt = req.prompt or cfg["default_prompts"]["npc_portrait"]
+        
+        neg = cfg["negative_prompts"]["all"]
+        res = cfg["resolution"]["npc_portrait"]
+    elif req.type == "monster":
+        # Use LLM to generate a detailed monster description
+        if not req.prompt:
+            try:
+                from llm import LLMClient
+                import json as _json
+                game_cfg = _json.loads(_Path("config.json").read_text())
+                llm = LLMClient(api_url=game_cfg.get("api_url"), model=game_cfg.get("model"))
+                system_msg = "You are a prompt engineer for image generation. Create a detailed, natural language description for an image generator. Focus on physical appearance, anatomy, texture, and menacing atmosphere. Be specific and vivid. Do not use tag-style prompts. Output only the description, no preamble."
+                user_msg = f"Create a detailed visual description for a monster portrait: {req.monster_name}. Style: dark fantasy, painterly, vertical portrait composition, threatening atmosphere."
+                reply = llm.chat([{"role": "system", "content": system_msg}, {"role": "user", "content": user_msg}], max_tokens=200)
+                if "error" not in reply and reply.get("content"):
+                    prompt = reply["content"].strip()
+                else:
+                    prompt = f"A detailed depiction of a {req.monster_name}. Dark fantasy monster portrait, painterly style."
+            except Exception as e:
+                print(f"[image_gen] LLM monster prompt failed: {e}")
+                prompt = f"A detailed depiction of a {req.monster_name}. Dark fantasy monster portrait, painterly style."
+        else:
+            prompt = req.prompt
+        
+        neg = cfg["negative_prompts"]["all"]
+        res = cfg["resolution"]["monster_portrait"]
+    elif req.type == "player":
+        prompt = req.prompt or cfg["default_prompts"]["player_portrait"]
+        neg = cfg["negative_prompts"]["all"]
+        res = cfg["resolution"]["player_portrait"]
+    else:
+        return JSONResponse({"success": False, "error": f"Unknown image type: {req.type}"})
+    
+    # Log the prompt for debugging
+    print(f"[image_gen] type={req.type} prompt={prompt[:100]}...")
+    
+    result = image_gen.generate_image(prompt, neg, res, cfg["steps"], cfg["cfg_scale"])
+    if result.get("success") and result.get("image_path"):
+        # Convert filesystem path to URL path for the browser
+        fname = _Path(result["image_path"]).name
+        # Add timestamp to bust browser cache
+        import time
+        result["image_url"] = f"/images/{fname}?t={int(time.time())}"
+    return JSONResponse(result)
+
+
+@app.get("/api/image/cached")
+def image_cached(prompt: str):
+    """Check if an image is cached for this prompt."""
+    import image_gen
+    path = image_gen.get_cached_image(prompt)
+    return JSONResponse({"cached": path is not None, "path": path})
+
+
+@app.post("/api/image/clear")
+def image_clear():
+    """Clear all cached images."""
+    import image_gen
+    image_gen.clear_cache()
+    return JSONResponse({"success": True})
 
 
 def main():

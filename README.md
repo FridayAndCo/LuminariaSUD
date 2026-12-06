@@ -245,6 +245,55 @@ Almost everything about the world lives in `data/*.json`:
 Balance tweaks are JSON edits. The `state/` folder holds your save
 (gitignored) — delete it for a clean slate.
 
+## Image Generation (v0.5.0)
+
+LuminariaSUD can generate AI-powered images for backgrounds, NPC portraits, monster portraits, and player characters using a local Stable Diffusion API (A1111-compatible).
+
+### Setup
+
+1. **Enable image generation** in `data/image_gen_config.json`:
+   ```json
+   {
+     "enabled": true,
+     "api_url": "http://xxx.xxx.xxx.xxx:7860",
+     ...
+   }
+   ```
+   Set `enabled` to `true` and update `api_url` to point to your A1111 WebUI instance (default port 7860).
+
+2. **Configure the LLM for prompt generation** in `config.json`:
+   The game uses your configured LLM to generate rich, detailed prompts from NPC data, monster names, and room descriptions. Make sure `api_url` and `model` are set correctly.
+
+3. **Restart the API server** after making changes.
+
+### Usage
+
+In the web UI, click the image generation buttons:
+- **Generate Background** — creates an atmospheric environment image for the current room
+- **Generate NPC** — creates a portrait of an NPC in the current room (uses NPC description + traits from npcs.json)
+- **Generate Monster** — creates a monster portrait (uses LLM's knowledge of common fantasy creatures)
+- **Generate My Portrait** — creates a player character portrait (you provide the description)
+- **Clear Background** — removes the current background image
+- **Clear All Images** — wipes all cached images from the server
+
+### How It Works
+
+- **NPC portraits**: The game reads the NPC's `description` and `traits` from `data/npcs.json`, then uses the LLM to generate a detailed visual description optimized for image generation.
+- **Monster portraits**: The LLM generates a detailed description based on the monster name, leveraging its knowledge of common fantasy creatures.
+- **Backgrounds**: The game sends the current room's name and description to the LLM, which generates an atmospheric environment description.
+- **Caching**: Images are cached by prompt hash in `state/images/`. Use "Clear All Images" to force regeneration.
+
+### Configuration Options
+
+Edit `data/image_gen_config.json` to customize:
+- `api_url`: Your A1111 WebUI endpoint
+- `steps`, `cfg_scale`: Generation parameters
+- `resolution`: Image dimensions for each type (background, npc, monster, player)
+- `default_prompts`: Fallback prompts if LLM generation fails
+- `negative_prompts`: What to exclude from generated images
+
+---
+
 ## Architecture (go deeper)
 
 ```

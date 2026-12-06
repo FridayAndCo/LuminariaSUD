@@ -1,0 +1,34 @@
+{
+  "enabled": true,
+  "api_url": "http://xxx.xxx.xxx.xxx:7860",
+  "resolution": {
+    "background": [
+      1024,
+      576
+    ],
+    "npc_portrait": [
+      512,
+      768
+    ],
+    "monster_portrait": [
+      512,
+      768
+    ],
+    "player_portrait": [
+      768,
+      768
+    ]
+  },
+  "steps": 8,
+  "cfg_scale": 1.0,
+  "default_prompts": {
+    "background": "A medieval dark fantasy environment, atmospheric lighting, detailed architecture, no characters or monsters, painterly style. Dark and muted color palette.",
+    "npc_portrait": "A detailed character portrait in fantasy style, vertical composition, hand painted, neutral background.",
+    "monster_portrait": "A menacing, monstrous monster portrait in dark fantasy style, detailed and threatening, painterly rendering, dark background.",
+    "player_portrait": "A detailed character portrait in fantasy style, square composition, detailed face and medieval clothing, hand painted."
+  },
+  "negative_prompts": {
+    "background": "characters, people, monsters, text, watermark, logo",
+    "all": "blurry, low quality, distorted, deformed, ugly, text, watermark, logo"
+  }
+}
