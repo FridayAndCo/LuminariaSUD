@@ -247,13 +247,16 @@ class ClaimReq(BaseModel):
 
 
 # ---- app ----
-app = FastAPI(title="LuminariaSUD API", version="0.5.0")
+app = FastAPI(title="LuminariaSUD API", version="0.5.1")
 
 # Serve generated images as static files (v0.4.9 image gen)
 from pathlib import Path as _Path
 _IMG_DIR = _Path("state/images")
 _IMG_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/images", StaticFiles(directory=str(_IMG_DIR)), name="images")
+
+# Serve static assets (procedural music engine, v0.5.1)
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
 @app.exception_handler(Exception)

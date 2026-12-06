@@ -1270,6 +1270,9 @@ class Game:
                 break
             if not line:
                 continue
+            # Echo the player's words back into the chat window so history
+            # doesn't end with "you>" and disappear.
+            ui.say(f"  you: {line}")
             if line.lower() in ("farewell", "bye", "leave", "q", "quit", "exit"):
                 ui.say(f"  You part ways with {res['npc_name']}.")
                 break
@@ -1702,6 +1705,8 @@ class Game:
                 break
             if not line:
                 continue
+            # Echo the player's words back into the chat window.
+            ui.say(f"  you: {line}")
             if line.lower() in farewell:
                 ui.say("  The presence settles back into stillness.")
                 break
@@ -2524,6 +2529,59 @@ class Game:
         acts["roll"] = "roll"
         return acts
 
+    def _music_context(self, room, pos, ctx):
+        """Compact mood vector for the web music engine (procedural music).
+
+        static/music.js reads this block from the snapshot and renders an
+        ambient track entirely client-side (Web Audio). Pure derivation from
+        world state - the same room always yields the same context, so the
+        synth's seeded composition is stable per location. The terminal path
+        never calls this.
+        """
+        world = self.eng.world
+        z = pos["z"]
+        poi = world.pois.get(world.active_poi) if world.active_poi else None
+        poi_type = poi.get("type", "") if poi else None
+        if poi_type == "town":
+            plane = "town"
+        elif poi and poi.get("kind") == "interior":
+            plane = "dungeon"          # cave / mine / dungeon POIs
+        elif poi:
+            plane = "surface"          # ruins, springs, shrine, flavor, ...
+        elif z < 0:
+            plane = "dungeon"
+        elif z in (0, 1):
+            plane = "town"
+        elif z == E.OVERWORLD_Z:
+            plane = "overworld"
+        else:
+            plane = "dungeon"
+        shrine = bool(room.get("shrine")) or room.get("type") == "Shrine" \
+            or poi_type == "shrine"
+        tod = ctx.get("time_of_day") or ""
+        enc = room.get("encounter")
+        if isinstance(enc, (list, tuple)):
+            enc = enc[0] if enc else None
+        if enc in (None, "", "None"):
+            enc = None
+        depth = abs(z) if z < 0 else 0
+        room_id = f"{pos['x']}_{pos['y']}_{z}"
+        seed = (f"{plane}|{room.get('theme') or ''}|"
+                f"{poi.get('id') if poi else ''}|{room_id}|{depth}")
+        return {
+            "plane": plane,
+            "theme": room.get("theme"),
+            "poi": poi.get("id") if poi else None,
+            "poi_type": poi_type,
+            "depth": depth,
+            "shrine": shrine,
+            "combat": bool(self.eng.combat_state),
+            "monster": enc,
+            "night": "Night" in tod,
+            "dusk": "Evening" in tod,
+            "seed": seed,
+        }
+
     def snapshot(self):
         """Structured, JSON-serialisable view of the current state.
 
@@ -2620,6 +2678,7 @@ class Game:
                 "hotspots": hotspots,
                 "dropped_items": drop_list,
             },
+            "music": self._music_context(room, pos, ctx),
             "player": self._pack_view(self.eng.player),
             # per-role packs: every browser renders ITS OWN pack (the Caller's
             # pack under "P1", each satellite's pack under its slot). A
