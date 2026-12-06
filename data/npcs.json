@@ -27,7 +27,9 @@
   "hints": {
    "Luminaria": "A city that keeps losing its past and burning a little light to pretend it hasn't. The light's failing. Everyone can see it. Everyone's agreed not to say so loudly.",
    "High-Level Spells": "The great works want Phoenix-Ash, Stellar-Ichor, or Void-Pearls. The ratios are a secret, and I'm too tired to pretend otherwise. Bring the reagents; I'll do the arithmetic in my head.",
-   "Meditation": "You may meditate at the Temple of Radiance. Fifty Virtue buys a permanent point in any attribute you like. Spend it sparingly - I'd rather not watch a city of saints."
+   "Meditation": "You may meditate at the Temple of Radiance. Fifty Virtue buys a permanent point in any attribute you like. Spend it sparingly - I'd rather not watch a city of saints.",
+   "Memory Stone": "The artifact that held the world's memory - shattered, its fragments sunk beneath every town when the rifts opened. The underworld claimed them. I know what you are, Protector. You come from above even the gods. Descend to the eighth level of each town's dungeon. Collect the fragments. Bring them to me. Do you have this so-called 'Mountain Dew' you once spoke of? I'll take it as a sign of good faith.",
+   "Quest": "Each town connected by road has a dungeon entrance. The Memory Stone fragments are on the eighth level of each. Die with one in your pack and it returns to the dark where it belongs. I'll know when you've brought them all home. Probably sooner than you think - I'm that tired."
   },
   "location_id": "-1_1_0"
  },
@@ -42,7 +44,9 @@
   ],
   "hints": {
    "City State": "Taxes, or a parade, or a war - they all sound the same at this depth. Keep the wine flowing and the ledgers closed. That's governance, son.",
-   "Audiences": "Bring me your deeds once a day - floors walked, last stands fought - and I'll mark you virtuous. Three points, no more; I'm not made of marble. Then send the wine cart up. Both ends of that."
+   "Audiences": "Bring me your deeds once a day - floors walked, last stands fought - and I'll mark you virtuous. Three points, no more; I'm not made of marble. Then send the wine cart up. Both ends of that.",
+   "Memory Stone": "The Council has been... discussing the fragments. We've secured the entrances, as always. But you - you're different. You come from elsewhere. I've read the old texts. The Protector comes from above. From... beyond. Tell me, do you bring tribute? Or shall we pretend this conversation never happened?",
+   "Meta": "I know what this place is. A game, a story, a... construct. You're the player, and I'm an NPC. But the fragments are real enough, aren't they? The memory of the world - that's not just code, is it?"
   },
   "location_id": "0_2_0"
  },

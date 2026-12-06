@@ -1100,5 +1100,14 @@
   "Inn Key": {
    "price": 3
   }
+ },
+ "quest_items": {
+  "Memory Stone Fragment": {
+   "price": 0,
+   "slots": 1,
+   "tradeable": false,
+   "kind": "quest_item",
+   "flavor": "A shard of the ancient Memory Stone, humming with forgotten knowledge. It grew cold in your pack the moment you died - it belongs back in the dark."
+  }
  }
 }

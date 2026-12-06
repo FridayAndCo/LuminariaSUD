@@ -645,5 +645,26 @@
    "turn_in": "auto",
    "gold": 0
   }
- ]
+ ],
+ "memory_stones_main": {
+  "giver": "High Priestess",
+  "title": "The Shattered Memory",
+  "description": "The ancient artifact that held the world's memory was stolen and shattered. Great rifts opened beneath every town, and the underworld claimed the fragments. Descend to the eighth level of each town-connected dungeon. Collect the Memory Stone fragments. Return them to the High Priestess at the Temple of Radiance.",
+  "steps": [
+   {
+    "type": "collect",
+    "target": "Memory Stone Fragment",
+    "count": 1,
+    "description": "Find a Memory Stone Fragment on level 8 of a town dungeon"
+   }
+  ],
+  "turn_in": "auto",
+  "reward_gold": 0,
+  "reward_virtue": 50,
+  "repeatable": true,
+  "meta": {
+   "quest_type": "overarching",
+   "tracks_progress": true
+  }
+ }
 }

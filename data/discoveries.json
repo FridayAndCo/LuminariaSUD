@@ -33,5 +33,19 @@
   "flavor": "A corpse lies here in an attitude of exhaustion rather than violence. You turn it toward the light and the blood drains from your face: it is your own face.",
   "verbs": "try 'search' (or loot it, if you can bear to)",
   "search": "The body is yours, from some past life you cannot remember. It is armed and provisioned like someone who expected to come back."
+ },
+ "memory_stone_lore": {
+  "name": "The Shattered Memory",
+  "description": "Long ago, the gods crafted an artifact to hold the world's memory - every event, every name, every lesson. The Memory Stone. But it was stolen and shattered, and the fragments sank beneath the earth, opening great rifts. The underworld filled those spaces, and now guards its new prize. The Protector - you, from above even the gods - must collect the fragments and restore what was lost.",
+  "category": "lore",
+  "virtue_reward": 0,
+  "gold_reward": 0
+ },
+ "rift_lore": {
+  "name": "The Great Rifts",
+  "description": "When the Memory Stone shattered, the earth itself cracked open. Beneath every town, a rift opened to the underworld. The Council built walls and gates around the entrances, but the rifts run deep, and the underworld is patient. The fragments lie on the eighth level of each dungeon, guarded by things that have no business seeing sunlight.",
+  "category": "lore",
+  "virtue_reward": 0,
+  "gold_reward": 0
  }
 }

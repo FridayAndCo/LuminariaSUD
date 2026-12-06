@@ -1053,6 +1053,8 @@ def default_player_data():
         "inventory": {"Cloth Robe": 1},
         "equipped": {"weapon": None, "armor": "Cloth Robe", "shield": None},
         "quest": {"active": None, "pending": None, "recent": [], "declined": []},
+        "memory_stones": [],  # Collected Memory Stone Fragment IDs
+        "memory_stones_returned": [],  # Returned to High Priestess
     }
 
 
@@ -1134,6 +1136,16 @@ class PlayerState:
             # Temple of Radiance. (The old behavior of wipe_floors(death_z) here
             # wrongly wiped the main dungeon on a town death, since wipe_floors(0)
             # clears every z<=0 floor.)
+            # Memory Stone quest: dying with a fragment returns it to its dungeon.
+            # The fragment goes back to level 8 of the dungeon it was found in.
+            stones = self.data.get("memory_stones", [])
+            if stones:
+                # For each stone, we need to return it to its dungeon.
+                # The stone ID format is "Memory Stone Fragment - {town_name}"
+                # We'll track which dungeon each came from in the stone's metadata.
+                # For now, just remove them from inventory (they'll respawn in the dungeon).
+                self.data["memory_stones"] = []
+            
             self.data["inventory"] = {"Cloth Robe": 1}
             self.data["equipped"] = {"weapon": None, "armor": "Cloth Robe", "shield": None}
             self.data["position"] = {"x": -1, "y": 1, "z": 0}
@@ -2098,6 +2110,33 @@ class WorldMap:
                     gen.ensure_magic_vaults(fl, zz, 1)
                 rooms.update(fl)
         floor = rooms  # re-stitch below uses the merged rooms
+        
+        # Memory Stone quest: place the fragment on level 8 of each dungeon.
+        # The fragment is unique per dungeon (keyed by POI ID).
+        if z == -8:
+            # Find a suitable room on this floor (not the entrance, not a vault)
+            entrance_rid = "0_0_-8"
+            candidate_rids = [rid for rid in rooms.keys() 
+                              if rid.endswith("_-8") and rid != entrance_rid]
+            if candidate_rids:
+                # Pick a deterministic room (based on POI seed)
+                room_rid = candidate_rids[hash(rec["id"]) % len(candidate_rids)]
+                room = rooms[room_rid]
+                # Add the Memory Stone fragment as loot
+                fragment_name = f"Memory Stone Fragment - {rec.get('name', rec['id'])}"
+                room["memory_stone_fragment"] = fragment_name
+                room["loot"] = {"item": fragment_name, "gold": 0}
+                room["container"] = "Ancient Urn"
+                room["chest"] = {
+                    "item": fragment_name,
+                    "locked": True,
+                    "gold": 0,
+                    "trapped": False,
+                    "trap_type": None,
+                }
+                room.setdefault("visual_tags", []).extend(
+                    ["a locked container", "an aura of ancient power"])
+        
         # Re-stitch the clean vertical shaft for this floor: link up to the
         # previous level (or the mouth) and down to the next.
         depth = abs(z)
@@ -2706,6 +2745,45 @@ class WorldMap:
                     f"No one answers, and the door is not locked.")
                 room["visual_tags"] = ["dwelling", "shuttered windows", "quiet street"]
             rooms[rid] = room
+
+        # ---- add a dungeon entrance room (Memory Stone quest) ----
+        # Place it adjacent to the gate, with a "Down" exit to the dungeon.
+        # The entrance is a special room that leads to the town's dungeon POI.
+        gate_cell = cells[0]  # (0, 0)
+        # Find an adjacent cell that's not already used
+        dungeon_cell = None
+        for dx, dy in [(0, -1), (1, 0), (-1, 0), (0, 1)]:
+            nc = (gate_cell[0] + dx, gate_cell[1] + dy)
+            if nc not in seen:
+                dungeon_cell = nc
+                break
+        if dungeon_cell:
+            dungeon_rid = f"{dungeon_cell[0]}_{dungeon_cell[1]}_0"
+            dungeon_room = {
+                "type": "Town",
+                "name": f"{town_name} Dungeon Entrance",
+                "description": (
+                    f"A heavy iron door set into the earth, half-buried in "
+                    f"dirt and old stone. The air rising from the crack is "
+                    f"cold and smells of deep places. A rusted sign above the "
+                    f"door reads: 'By order of the Council - Keep Out.' "
+                    f"The lock is long since broken."),
+                "visual_tags": ["iron door", "stairs down", "cold air"],
+                "exits": {"Down": f"{dungeon_cell[0]}_{dungeon_cell[1]}_-1"},
+                "stairs_down": True,
+                "dungeon_entrance": True,  # Marker for the Memory Stone quest
+                "encounter": "None",
+                "npcs": [],
+            }
+            rooms[dungeon_rid] = dungeon_room
+            # Add to cell_by_grid so cardinal adjacency linking works
+            cell_by_grid[dungeon_cell] = dungeon_rid
+            seen.add(dungeon_cell)
+            # Link the gate to the dungeon entrance
+            gate_rid = cell_by_grid[gate_cell]
+            rooms[gate_rid]["exits"]["South"] = dungeon_rid
+            # Link the dungeon entrance back to the gate
+            dungeon_room["exits"]["North"] = gate_rid
 
         # ---- link cardinal adjacencies both ways ----
         for c, rid in cell_by_grid.items():
