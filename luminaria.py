@@ -567,7 +567,15 @@ class Game:
 
     def improvise(self, focus=None, confirm=True):
         """The Caller improvises (v0.3.13: the shared path, bound to the
-        Caller's own PlayerState)."""
+        Caller's own PlayerState).
+
+        `focus` is an OPTIONAL direction hint (e.g. "north" from the
+        obstacle button / 'improvise north'). It is NEVER the action itself:
+        the player is always asked what they want to do, and the hint is
+        passed to the LLM as specificity about WHICH way/obstacle they mean.
+        (Bug fix: 'improvise north' used to spend the charge and hand the LLM
+        the bare word "north" as the situation, so it just asked the player
+        what they wanted - wasting the charge.)"""
         if not self.llm_ready:
             ui.warn("No LLM endpoint configured - improvise needs one "
                     "(point config.json api_url at an OpenAI-compatible server).")
@@ -579,22 +587,31 @@ class Game:
                 f"  Improvise? costs 1 insight ({self.insight} left) [Y/n] "):
             ui.warn("You hold your course - no insight spent.")
             return
-        self._improvise_for(self.eng.player, focus)
-
-    def _improvise_prompt(self):
-        """Bare 'improvise'/'i' (or the single-player I-choice): ask what the
-        player wants to do, then improvise that. The prompt IS the explicit
-        go-ahead, so there is no redundant Y/n confirm before a charge is spent.
-        An empty answer aborts (no insight spent)."""
+        # ALWAYS ask what the player wants to do. The direction hint (if any)
+        # frames the question; an empty answer aborts with no charge spent.
+        lead = (f"What do you want to do (the way {focus})? " if focus
+                else "What do you want to do? ")
         try:
-            what = ui.prompt("What do you want to do? > ").strip()
+            what = ui.prompt(lead).strip()
         except (EOFError, KeyboardInterrupt):
             print()
             what = ""
         if not what:
             ui.warn("You hold your course - no insight spent.")
             return
-        self.improvise(what, confirm=False)
+        # Fold the direction hint into the situation so the LLM knows which
+        # way/obstacle the player means (the engine's obstacle tools take a
+        # 'direction' argument).
+        situation = what if not focus else f"{what} (the way {focus})"
+        self._improvise_for(self.eng.player, situation)
+
+    def _improvise_prompt(self):
+        """Bare 'improvise'/'i' (or the single-player I-choice): delegate to
+        improvise(), which asks what the player wants to do and spends the
+        charge only on a real answer. (The prompt lives in improvise() now so
+        the 'improvise <direction>' path prompts identically - no double
+        prompt, no charge spent on a bare direction.)"""
+        self.improvise(None, confirm=False)
 
     def _unrecognized(self, raw):
         """A line the parser did not recognise.
@@ -2371,7 +2388,10 @@ class Game:
         elif verb == "roll":
             self.cmd_roll(arg or "")
         elif verb == "improvise" or verb == "i":
-            self._improvise_prompt() if arg is None else self.improvise(arg, confirm=False)
+            # Both bare 'improvise' and 'improvise <direction>' prompt the
+            # player for the action; the direction (if given) is a hint to the
+            # LLM, not the action itself.
+            self.improvise(arg, confirm=False)
         elif verb == "narrate":
             self.narrate_on = not self.narrate_on
             ui.warn(f"LLM narration {'ON' if self.narrate_on else 'OFF'}.")
