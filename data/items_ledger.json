@@ -5,63 +5,63 @@
    "rarity": "Common"
   },
   "Sulfur": {
-   "price": 2,
+   "price": 1,
    "rarity": "Common"
   },
   "Dried Sage": {
-   "price": 3,
+   "price": 1,
    "rarity": "Common"
   },
   "Silver Dust": {
-   "price": 5,
+   "price": 2,
    "rarity": "Common"
   },
   "Phosphor-Moss": {
-   "price": 12,
+   "price": 6,
    "rarity": "Uncommon"
   },
   "Crushed Quartz": {
-   "price": 15,
+   "price": 7,
    "rarity": "Uncommon"
   },
   "Void-Salt": {
-   "price": 20,
+   "price": 10,
    "rarity": "Uncommon"
   },
   "Mercury-Dew": {
-   "price": 25,
+   "price": 12,
    "rarity": "Uncommon"
   },
   "Obsidian Shard": {
-   "price": 60,
+   "price": 30,
    "rarity": "Rare"
   },
   "Luminous Petal": {
-   "price": 75,
+   "price": 37,
    "rarity": "Rare"
   },
   "Nightshade": {
-   "price": 100,
+   "price": 50,
    "rarity": "Rare"
   },
   "Dried Mandrake Root": {
-   "price": 150,
+   "price": 75,
    "rarity": "Rare"
   },
   "Aether-Crystal": {
-   "price": 300,
+   "price": 150,
    "rarity": "Exotic"
   },
   "Void-Pearl": {
-   "price": 500,
+   "price": 250,
    "rarity": "Exotic"
   },
   "Phoenix-Ash": {
-   "price": 1000,
+   "price": 500,
    "rarity": "Exotic"
   },
   "Stellar-Ichor": {
-   "price": 2500,
+   "price": 1250,
    "rarity": "Exotic"
   },
   "Medical Herbs": {
