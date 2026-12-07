@@ -97,7 +97,11 @@ SYSTEM_IMPROV = (
     "every use is a loss - you judge which uses are spent and which are not. "
     "If the room has more than one obstacle, pass the 'direction' argument "
     "(north/south/east/west) to interact_environment and clear_obstacle so "
-    "you act on the way the player named."
+    "you act on the way the player named. The room's blocked ways "
+    "(obstacles) are listed in the CONTENTS line of the scene: if an obstacle "
+    "is listed there it EXISTS - never dismiss it as 'not recognized' or "
+    "'not there'. Resolve the player's idea against it with "
+    "interact_environment."
 )
 
 SYSTEM_IMPROV_SAT = (
@@ -117,8 +121,12 @@ SYSTEM_IMPROV_SAT = (
     "and the amount used - not every use is a loss, you judge. If the room "
     "has more than one obstacle, pass the 'direction' argument (north/south/"
     "east/west) to interact_environment and clear_obstacle so you act on the "
-    "way the satellite named. When resolved, reply in 1-3 sentences of "
-    "second-person prose from the satellite's perspective."
+    "way the satellite named. The room's blocked ways (obstacles) are listed "
+    "in the CONTENTS line of the scene: if an obstacle is listed there it "
+    "EXISTS - never dismiss it as 'not recognized' or 'not there'. Resolve the "
+    "satellite's idea against it with interact_environment. When resolved, "
+    "reply in 1-3 sentences of second-person prose from the satellite's "
+    "perspective."
 )
 
 SYSTEM_COMBAT_IMPROV = (

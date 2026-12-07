@@ -1640,9 +1640,16 @@ def time_of_day_description(room, phase_idx, z):
 def room_features(room):
     """Factual list of the unanimate features ACTUALLY present in a room right
     now, so narration never calls a treasure room 'empty'. This is deliberately
-    limited to objects (chest/loot, trap, shrine) - living actors (NPC, monster,
-    corpse) are reported separately in npc_presence, so the two lines complement
-    each other instead of duplicating. Returns a short sentence fragment."""
+    limited to objects and blocked ways (chest/loot, trap, shrine, obstacle) -
+    living actors (NPC, monster, corpse) are reported separately in
+    npc_presence, so the two lines complement each other instead of
+    duplicating. Returns a short sentence fragment.
+
+    Obstacles are included on purpose: the improvise LLM reads this line (via
+    get_scene_context / the scene prompt) to know what it can interact with.
+    Without them it is blind to a blocking obstacle that the HUD plainly shows
+    - it will conclude 'the engine doesn't recognize a bridge here' and waste
+    the player's insight charge (the Chamber 28 bug)."""
     feats = []
     loot_present = ((room.get("loot") or room.get("chest"))
                     and not room.get("loot_taken"))
@@ -1659,6 +1666,9 @@ def room_features(room):
         feats.append("a shrine/altar")
     if room.get("signpost"):
         feats.append("a signpost")
+    # Blocked ways: the improvise LLM needs to SEE the obstacle to engage it.
+    for d, ob in sorted((room.get("obstacles") or {}).items()):
+        feats.append(f"a {ob.get('name', 'obstacle')} blocks the {d.lower()} way")
     return "; ".join(feats) if feats else "nothing of note"
 
 # --------------------------------------------------------------------------- #
