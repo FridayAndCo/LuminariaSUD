@@ -295,10 +295,13 @@ class Game:
         # an axe bash is a very different sentence than a shoulder bash.
         weapon = ((self.eng.player.data.get("equipped") or {}).get("weapon")
                   or "bare hands")
+        sky = ctx.get("weather")
+        sky_line = f"SKY: {sky}\n" if sky else ""
         user = (f"LOCATION: {ctx['room_name']}\n"
                 f"SCENE: {ctx['description'][:300]}\n"
                 f"PRESENT: {ctx['npc_presence']}\n"
                 f"CONTENTS: {ctx.get('room_contents', 'nothing of note')}\n"
+                + sky_line +
                 f"WEAPON: {weapon}\n"
                 f"ENGINE OUTCOME: {event_text}")
         text, err = self.llm.narrate(SYSTEM_NARRATOR, user)
@@ -437,9 +440,12 @@ class Game:
         ctx = self.eng.get_scene_context()
         p = actor.data
         is_sat = actor is not self.eng.player
+        sky = ctx.get("weather")
+        sky_line = f"SKY: {sky}\n" if sky else ""
         user = (f"LOCATION: {ctx['room_name']} ({ctx['description'][:250]})\n"
                 f"PRESENT: {ctx['npc_presence']}\n"
                 f"CONTENTS: {ctx.get('room_contents', 'nothing of note')}\n"
+                + sky_line +
                 f"PARTY: {ctx.get('party', '')}\n"
                 f"ACTING PLAYER: {'a satellite (not the Caller)' if is_sat else 'the Caller'} "
                 f"HP {p['hp']}/{p['max_hp']}, AC {self.eng.calculate_ac(actor)}, "
@@ -1883,6 +1889,10 @@ class Game:
             if not in_combat and res.get("spell") == "Teleport" and res.get("needs_coords"):
                 ui.say(res.get("message", ""))
                 res = self.eng._teleport_apply(self._prompt_teleport_coords())
+            elif not in_combat and res.get("spell") == "Control Weather" and res.get("needs_weather"):
+                ui.say(res.get("message", ""))
+                choice = ui.prompt("Clear, cloudy, or rainy? > ").strip()
+                res = self.eng.set_weather(choice)
             elif not in_combat and res.get("spell") == "Locate Object or Person" and res.get("needs_target"):
                 ui.say(res.get("message", ""))
                 target = ui.prompt("What do you want to find? > ").strip()
@@ -2720,6 +2730,7 @@ class Game:
                 "npc_presence": ctx["npc_presence"],
                 "contents": ctx.get("room_contents", ""),
                 "discovery_hint": ctx.get("discovery_hint"),
+                "weather": ctx.get("weather"),
                 "theme": room.get("theme"),
                 "type": room.get("type"),
                 "time_of_day": ctx.get("time_of_day"),

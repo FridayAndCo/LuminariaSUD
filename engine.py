@@ -247,6 +247,27 @@ DARKNESS_DESCRIPTION = _narrative.get(
 # --- Time of day: four phases, each lasting PHASE_TICKS satiety ticks ---
 TIME_PHASES = ["Morning", "Day", "Evening", "Night"]
 PHASE_TICKS = 25
+
+# --- Weather (v0.6.0) -------------------------------------------------------
+# Three states only. Dawn rolls today's weather from yesterday's; phase
+# boundaries drift it within the day. Rain is the rarest and is hard-capped
+# at MAX_RAINY_STREAK consecutive days (the Control Weather spell overrides).
+WEATHER_CLEAR = "Clear"
+WEATHER_CLOUDY = "Cloudy"
+WEATHER_RAINY = "Rainy"
+DAWN_WEATHER_TABLE = {
+    WEATHER_CLEAR:  [(WEATHER_CLEAR, 65), (WEATHER_CLOUDY, 30), (WEATHER_RAINY, 5)],
+    WEATHER_CLOUDY: [(WEATHER_CLEAR, 35), (WEATHER_CLOUDY, 45), (WEATHER_RAINY, 20)],
+    WEATHER_RAINY:  [(WEATHER_CLEAR, 35), (WEATHER_CLOUDY, 50), (WEATHER_RAINY, 15)],
+}
+# Intra-day drift at each phase boundary: (from, to, percent chance).
+WEATHER_DRIFT = [
+    (WEATHER_CLEAR, WEATHER_CLOUDY, 15),
+    (WEATHER_CLOUDY, WEATHER_CLEAR, 10),
+    (WEATHER_CLOUDY, WEATHER_RAINY, 5),
+]
+WET_DRY_TICKS = 15       # world ticks (== satiety points) to dry off naturally
+MAX_RAINY_STREAK = 3     # hard cap: the storm always breaks after 3 rainy days
 # Disease recovery arc: the full malaise burns itself out over this many
 # world ticks (~4 in-game days). Rest, medicine and shrine-magic each shave
 # the arc short - see _tick_disease / _cure_disease.
@@ -1684,6 +1705,8 @@ class WorldMap:
         self.poi_rooms = {}     # poi_id -> {local_room_id: room}
         self.active_poi = None  # poi_id of the POI frame the player is in
         self.deepest_death = 0  # deepest dungeon depth the player has died on
+        self.weather = WEATHER_CLEAR   # Clear / Cloudy / Rainy (v0.6.0)
+        self.rainy_streak = 0          # consecutive rainy days at dawn
         self.ledger = {}
         self.save_version = SAVE_VERSION
         self._suppress_save = False  # scan mode: skip disk writes (tests)
@@ -1710,6 +1733,8 @@ class WorldMap:
                 self.poi_rooms = raw.get("poi_rooms", {}) or {}
                 self.active_poi = raw.get("active_poi", None)
                 self.deepest_death = int(raw.get("deepest_death", 0) or 0)
+                self.weather = raw.get("weather", WEATHER_CLEAR) or WEATHER_CLEAR
+                self.rainy_streak = int(raw.get("rainy_streak", 0) or 0)
         self.town_rooms = _load_json("town_map.json", {})
         # The town gate is always open to the overworld: the Lantern Close
         # (0_-2_0) carries an 'Out' exit to the gate tile (0_-2_11). Added
@@ -1821,7 +1846,9 @@ class WorldMap:
                        "rooms": self.rooms, "pois": self.pois,
                        "poi_rooms": self.poi_rooms,
                        "active_poi": self.active_poi,
-                       "deepest_death": getattr(self, "deepest_death", 0)},
+                       "deepest_death": getattr(self, "deepest_death", 0),
+                       "weather": self.weather,
+                       "rainy_streak": self.rainy_streak},
                       f, indent=4)
 
     # ---- Overworld (z=11) + POI machinery ----
@@ -3088,6 +3115,108 @@ class GameEngine:
         t = self.player.data.setdefault("time", {"day": 1, "phase": 0, "tick": 0})
         return TIME_PHASES[t["phase"] if idx is None else idx]
 
+    # ---- Weather (v0.6.0) --------------------------------------------------
+    def _roll_dawn_weather(self):
+        """A new day: roll today's weather from yesterday's state. The
+        rainy-streak cap (MAX_RAINY_STREAK) is a hard mechanical limit - after
+        that many consecutive rainy days the storm MUST break (the Control
+        Weather spell may override it; nature may not)."""
+        table = list(DAWN_WEATHER_TABLE.get(
+            self.world.weather, DAWN_WEATHER_TABLE[WEATHER_CLEAR]))
+        if self.world.rainy_streak >= MAX_RAINY_STREAK:
+            table = [(w, n) for w, n in table if w != WEATHER_RAINY]
+        total = sum(n for _, n in table)
+        roll = random.randint(1, total)
+        acc = 0
+        weather = table[-1][0]
+        for weather, weight in table:
+            acc += weight
+            if roll <= acc:
+                break
+        self.world.weather = weather
+        self.world.rainy_streak = (self.world.rainy_streak + 1
+                                   if weather == WEATHER_RAINY else 0)
+        self.world.save()
+        return weather
+
+    def _drift_weather(self):
+        """A phase boundary within the day: the sky may shift. Clear can turn
+        cloudy; cloudy can clear up or turn rainy. Rain holds until dawn."""
+        for from_w, to_w, chance in WEATHER_DRIFT:
+            if self.world.weather == from_w and random.randint(1, 100) <= chance:
+                self.world.weather = to_w
+                self.world.save()
+                return to_w
+        return self.world.weather
+
+    def _apply_wet(self, player=None):
+        """Soak an actor (wading a flooded passage, standing in the rain).
+        Returns True if Wet was newly gained."""
+        p = player if player is not None else self.player
+        effects = p.data.setdefault("status_effects", [])
+        p.data["wet_ticks"] = WET_DRY_TICKS
+        if "Wet" not in effects:
+            effects.append("Wet")
+            return True
+        return False
+
+    def _tick_wet(self, sheltered=False):
+        """Burn down (or refresh) the Wet arc. Standing in the rain refreshes
+        the drying timer; shelter (indoors, or a tent while camping) burns it
+        down. WET_DRY_TICKS world ticks to dry off naturally. Returns a message
+        when Wet is gained or lost, else None."""
+        p = self.player
+        effects = p.data.setdefault("status_effects", [])
+        if (not sheltered and self._is_outdoors()
+                and self.world.weather == WEATHER_RAINY):
+            p.data["wet_ticks"] = WET_DRY_TICKS
+            if "Wet" not in effects:
+                effects.append("Wet")
+                return ("The rain soaks you to the bone. "
+                        "(Wet: -1 to DEX checks until you dry off.)")
+            return None
+        if "Wet" in effects:
+            wet_ticks = int(p.data.get("wet_ticks", 0)) - 1
+            if wet_ticks <= 0:
+                effects.remove("Wet")
+                p.data.pop("wet_ticks", None)
+                return "You've dried off at last."
+            p.data["wet_ticks"] = wet_ticks
+        return None
+
+    def _wet_mod(self, stat, player=None):
+        """-1 to DEX checks while Wet (soaked fingers, a bowstring that won't
+        hold). Melee is unaffected - a wet axe still swings."""
+        p = player if player is not None else self.player
+        if stat == "DEX" and "Wet" in p.data.get("status_effects", []):
+            return -1
+        return 0
+
+    def set_weather(self, name):
+        """Apply a commanded weather (Control Weather). Bypasses the
+        rainy-streak cap - a spell may lawfully do what nature cannot."""
+        valid = {WEATHER_CLEAR.lower(): WEATHER_CLEAR,
+                 WEATHER_CLOUDY.lower(): WEATHER_CLOUDY,
+                 WEATHER_RAINY.lower(): WEATHER_RAINY}
+        key = (name or "").strip().lower()
+        if key not in valid:
+            return {"success": False, "spell": "Control Weather",
+                    "message": ("The skies do not answer that name. "
+                                "(The reagents are spent.)")}
+        self.world.weather = valid[key]
+        self.world.rainy_streak = 1 if self.world.weather == WEATHER_RAINY else 0
+        self.world.save()
+        return {"success": True, "spell": "Control Weather",
+                "message": f"The clouds obey. The sky turns {self.world.weather.lower()}."}
+
+    def _spell_control_weather(self):
+        """Control Weather: the reagents are mixed; now the player names the
+        sky. Returns needs_weather so the game layer can prompt, then call
+        set_weather(name)."""
+        return {"success": True, "spell": "Control Weather", "needs_weather": True,
+                "message": ("The mixture hums with the voice of the sky. What "
+                            "weather do you command? (clear, cloudy, or rainy)")}
+
     def advance_time(self, ticks=1):
         """Advance the world clock. One tick == one satiety point spent.
         Returns True if the clock rolled over into a new day."""
@@ -3101,6 +3230,9 @@ class GameEngine:
                 t["phase"] = 0
                 t["day"] += 1
                 rolled = True
+                self._roll_dawn_weather()
+            else:
+                self._drift_weather()
         self.world.engine_phase = t["phase"]
         # The party shares the Caller's clock; age each member's perishables.
         for member in self.party:
@@ -3112,6 +3244,11 @@ class GameEngine:
             msg = self._tick_disease()
             if msg:
                 self.pending_food_msgs.append(msg)
+        # The Wet arc burns down (or refreshes in the rain) with the clock.
+        for _ in range(int(ticks)):
+            msg = self._tick_wet()
+            if msg:
+                self.pending_food_msgs.append(msg)
         self._inn_tick()
         return rolled
 
@@ -3119,15 +3256,30 @@ class GameEngine:
         """Jump the clock forward by whole phases (sleep). Ticks reset."""
         t = self.player.data.setdefault("time", {"day": 1, "phase": 0, "tick": 0})
         t["phase"] += int(n)
+        day_rolls = 0
         while t["phase"] >= len(TIME_PHASES):
             t["phase"] -= len(TIME_PHASES)
             t["day"] += 1
+            day_rolls += 1
         t["tick"] = 0
         self.world.engine_phase = t["phase"]
+        # Weather rides the clock: each day rollover rolls a fresh dawn
+        # weather; the remaining phase transitions drift the sky.
+        for _ in range(day_rolls):
+            self._roll_dawn_weather()
+        for _ in range(max(0, int(n) - day_rolls)):
+            self._drift_weather()
         # Rest advances the world clock, so the disease recovery arc advances
         # with it - a full phase is PHASE_TICKS ticks of convalescence.
         for _ in range(int(n) * PHASE_TICKS):
             msg = self._tick_disease()
+            if msg:
+                self.pending_food_msgs.append(msg)
+        # Sleeping in a tent (or anywhere indoors) keeps the rain off; the Wet
+        # arc burns down with the clock either way.
+        sheltered = self._is_outdoors() and "Tent" in self.player.data["inventory"]
+        for _ in range(int(n) * PHASE_TICKS):
+            msg = self._tick_wet(sheltered=sheltered)
             if msg:
                 self.pending_food_msgs.append(msg)
         self._age_perishables(int(n) * PHASE_TICKS)
@@ -3138,6 +3290,7 @@ class GameEngine:
         t["day"] += 1
         t["phase"] = 0
         t["tick"] = 0
+        self._roll_dawn_weather()  # a new day dawns
         self.world.engine_phase = 0
         self._age_perishables(len(TIME_PHASES) * PHASE_TICKS)
 
@@ -3200,6 +3353,8 @@ class GameEngine:
         self.world.pois = {}
         self.world.poi_rooms = {}
         self.world.active_poi = None
+        self.world.weather = WEATHER_CLEAR  # a brand-new world starts clear
+        self.world.rainy_streak = 0
         self.world.save()
         self.turn_count = 0
         self.combat_state = {}
@@ -3364,6 +3519,7 @@ class GameEngine:
             "npc_presence": npc_presence,
             "room_contents": room_contents,
             "discovery_hint": discovery_hint,
+            "weather": self.world.weather if self._is_outdoors() else None,
             "sleep_hint": sleep_hint,
             "shrine_slot": shrine_slot,
             "signpost": signpost,
@@ -4381,7 +4537,9 @@ class GameEngine:
         for b in p.data.get("buffs", []):
             buff_atk += b.get("tags", {}).get("attack_bonus", 0)
         magic_atk = self._magic_bonus_atk(weapon_name, p)
-        return (self.get_stat_bonus("DEX", p) if w_type == "ranged" else self.get_stat_bonus("STR", p)) + w_mod + buff_atk + magic_atk + cursed
+        # Wet soaks the bowstring: -1 to DEX (ranged) attacks. Melee swings fine.
+        wet = self._wet_mod("DEX", p) if w_type == "ranged" else 0
+        return (self.get_stat_bonus("DEX", p) if w_type == "ranged" else self.get_stat_bonus("STR", p)) + w_mod + buff_atk + magic_atk + cursed + wet
 
     def resolve_attack(self, attacker_weapon, defender_ac, penalty=0, player=None):
         p = player if player is not None else self.player
@@ -4413,6 +4571,8 @@ class GameEngine:
             return 0
         outdoors = self._is_outdoors(player)
         if outdoors:
+            if self.world.weather == WEATHER_RAINY:
+                return 0  # a rain-soaked string loses the open-sky bonus
             return RANGED_OUTDOOR_BONUS.get(weapon_name, 0)
         if weapon_name in RANGED_NO_INDOOR_PENALTY:
             return 0
@@ -4836,6 +4996,7 @@ class GameEngine:
             "Speak with Plants": lambda: self._spell_speak_with_plants(),
             "Speak with Animals": lambda: self._spell_speak_with_animals(),
             "Wish": lambda: self._spell_wish(),
+            "Control Weather": lambda: self._spell_control_weather(),
         }
         if cast_spell in effects:
             result = effects[cast_spell]()
@@ -6221,6 +6382,13 @@ class GameEngine:
         else:
             if "Bedroll" not in self.player.data["inventory"]:
                 return {"success": False, "message": "You don't have a bedroll. Sleeping on the cold dungeon floor is a recipe for disaster"}
+            # v0.6.0: you cannot rest in the rain without a Tent (bedroll alone
+            # will not keep a storm off). Indoors / dungeon sleeping is unaffected.
+            if (self._is_outdoors() and self.world.weather == WEATHER_RAINY
+                    and "Tent" not in self.player.data["inventory"]):
+                return {"success": False,
+                        "message": ("The rain is coming down in sheets - your bedroll won't "
+                                    "keep you dry. You need a Tent to camp in this storm.")}
             if self.player.data["satiety"] < satiety_cost:
                 return {"success": False, "message": "You are too hungry to sleep properly; you need more food."}
             res = self._bedroll_sleep()
@@ -7990,7 +8158,7 @@ class GameEngine:
             return "There is no active trap here to disarm."
         trap_type = room.get("trap_type", "Pressure Plate (Darts)")
         dc = TRAP_DATA.get(trap_type, {}).get("dc", 12)
-        roll = self.roll_dice(20, self.get_stat_bonus("DEX", p))
+        roll = self.roll_dice(20, self.get_stat_bonus("DEX", p) + self._wet_mod("DEX", p))
         if roll >= dc:
             if room_id in self.world.rooms:
                 self.world.rooms[room_id]["disarmed"] = True
@@ -8047,6 +8215,11 @@ class GameEngine:
         description = OBSTACLE_DATA.get(obstacle, "An obstacle blocks the way.")
         if any(w in action_lower for w in ("examine", "inspect", "study", "look", "describe")):
             return f"You examine the {obstacle}: {description}"
+        # Wading a flooded passage soaks you - success or failure alike.
+        wet_note = ""
+        if obstacle == "Flooded Passage":
+            self._apply_wet(p)
+            wet_note = " You're soaked to the skin."
         # The LLM picks the stat and judges the idea; the engine validates both
         # and rolls the die. (Keyword fallback keeps the check usable if the
         # LLM omits a stat.)
@@ -8066,12 +8239,12 @@ class GameEngine:
         except (TypeError, ValueError):
             bonus = 0
         bonus = max(-5, min(5, bonus))
-        roll = self.roll_dice(20, self.get_stat_bonus(stat, p) + bonus)
+        roll = self.roll_dice(20, self.get_stat_bonus(stat, p) + bonus + self._wet_mod(stat, p))
         dc = 12
         bonus_note = f"{bonus:+d}" if bonus else "\u00b10"
         if roll >= dc:
             return (f"Check: {action} using {stat} {bonus_note} against DC {dc} succeeded ({roll}). "
-                    "The obstacle has not been cleared automatically; call clear_obstacle() if the solution should finish the puzzle.")
+                    "The obstacle has not been cleared automatically; call clear_obstacle() if the solution should finish the puzzle." + wet_note)
         # v0.3.24: a failed crossing on a fall obstacle sends you to the level below.
         if obstacle in OBSTACLE_FALL:
             fall = sum(self.roll_dice(6) for _ in range(3))
@@ -8081,8 +8254,8 @@ class GameEngine:
             where = ("town" if landed is not None and int(landed.split("_")[-1]) >= 0
                      else f"the level below ({landed})" if landed else "the dark")
             return (f"Check: {action} using {stat} {bonus_note} against DC {dc} failed ({roll}). "
-                    f"The {obstacle} gives way! You fall {fall} damage and land in {where}.")
-        return (f"Check: {action} using {stat} {bonus_note} against DC {dc} failed ({roll}). The obstacle still blocks the way.")
+                    f"The {obstacle} gives way! You fall {fall} damage and land in {where}." + wet_note)
+        return (f"Check: {action} using {stat} {bonus_note} against DC {dc} failed ({roll}). The obstacle still blocks the way." + wet_note)
 
     def clear_obstacle(self, obstacle_name=None, player=None, direction=None):
         p = player if player is not None else self.player

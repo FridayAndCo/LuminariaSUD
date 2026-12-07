@@ -111,6 +111,13 @@ def render_hud(engine, last_narration=None, insight=None, insight_max=None):
             status += f" (fever breaking: {elapsed}/{total})"
     except Exception:
         pass
+    # v0.6.0: the sky, but only when you're under it (outdoors).
+    sky = ""
+    try:
+        if engine._is_outdoors():
+            sky = f"   Sky: {engine.world.weather}"
+    except Exception:
+        pass
     pos = p["position"]
     floor = "Town" if pos["z"] == 0 else f"Depth {abs(pos['z'])}"
 
@@ -131,7 +138,7 @@ def render_hud(engine, last_narration=None, insight=None, insight_max=None):
         f"Stats: {_stat_line(p['stats'])}",
         f"Equip: {equip_str}   Light: {light_str}",
         f"Inv [{usage}/{cap}]: {inv_str}",
-        f"Pos: ({pos['x']},{pos['y']},{pos['z']}) [{floor}]   Status: {status}" +
+        f"Pos: ({pos['x']},{pos['y']},{pos['z']}) [{floor}]" + sky + f"   Status: {status}" +
         (f"   Mount: {p['mount']}" if p.get("mount") else ""),
         f"Time: {time_str}",
     ]
