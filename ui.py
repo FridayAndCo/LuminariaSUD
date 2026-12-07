@@ -104,6 +104,13 @@ def render_hud(engine, last_narration=None, insight=None, insight_max=None):
     eq = p["equipped"]
     equip_str = " / ".join(str(v) for v in eq.values() if v) or "nothing"
     status = ", ".join(p["status_effects"]) if p["status_effects"] else "\u2014"
+    # The disease recovery arc: show the fever burning itself out.
+    try:
+        elapsed, total = engine._disease_progress()
+        if total:
+            status += f" (fever breaking: {elapsed}/{total})"
+    except Exception:
+        pass
     pos = p["position"]
     floor = "Town" if pos["z"] == 0 else f"Depth {abs(pos['z'])}"
 

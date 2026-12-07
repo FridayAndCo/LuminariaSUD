@@ -2424,6 +2424,7 @@ class Game:
             "ac": self.eng.calculate_ac(p),
             "stats": dict(d["stats"]),
             "status_effects": list(d["status_effects"]),
+            "disease_progress": list(self.eng._disease_progress()),
             "equipped": dict(d["equipped"]),
             "position": dict(d["position"]),
             "floor": "Town" if d["position"]["z"] == 0 else f"Depth {abs(d['position']['z'])}",

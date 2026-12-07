@@ -247,6 +247,10 @@ DARKNESS_DESCRIPTION = _narrative.get(
 # --- Time of day: four phases, each lasting PHASE_TICKS satiety ticks ---
 TIME_PHASES = ["Morning", "Day", "Evening", "Night"]
 PHASE_TICKS = 25
+# Disease recovery arc: the full malaise burns itself out over this many
+# world ticks (~4 in-game days). Rest, medicine and shrine-magic each shave
+# the arc short - see _tick_disease / _cure_disease.
+DISEASE_TICKS = 100
 
 # --- Food spoilage: perishables turn after N satiety ticks (the clock ages
 # what the clock measures; preserved food never turns) ---
@@ -3091,6 +3095,13 @@ class GameEngine:
         # The party shares the Caller's clock; age each member's perishables.
         for member in self.party:
             self._age_perishables(int(ticks), member)
+        # The disease recovery arc burns down with the world clock (1 tick per
+        # world tick). The malaise is brutal but survivable: it holds the
+        # max-HP cap, then breaks on its own when the arc completes.
+        for _ in range(int(ticks)):
+            msg = self._tick_disease()
+            if msg:
+                self.pending_food_msgs.append(msg)
         self._inn_tick()
         return rolled
 
@@ -3103,6 +3114,12 @@ class GameEngine:
             t["day"] += 1
         t["tick"] = 0
         self.world.engine_phase = t["phase"]
+        # Rest advances the world clock, so the disease recovery arc advances
+        # with it - a full phase is PHASE_TICKS ticks of convalescence.
+        for _ in range(int(n) * PHASE_TICKS):
+            msg = self._tick_disease()
+            if msg:
+                self.pending_food_msgs.append(msg)
         self._age_perishables(int(n) * PHASE_TICKS)
 
     def sleep_until_morning(self):
@@ -4530,6 +4547,40 @@ class GameEngine:
             e for e in p.data.get("status_effects", []) if e != "Poisoned"
         ]
         p.save()
+
+    def _disease_progress(self):
+        """(elapsed, total) of the disease recovery arc, or (0, 0) if healthy.
+        For the HUD - the player should see the malaise burning itself out."""
+        p = self.player.data
+        if "Diseased" not in p.get("status_effects", []):
+            return 0, 0
+        total = int(p.get("disease_ticks_total", DISEASE_TICKS))
+        elapsed = max(0, total - int(p.get("disease_ticks", 0)))
+        return elapsed, total
+
+    def _tick_disease(self):
+        """Advance the disease recovery arc by one world tick. The malaise
+        burns itself out over DISEASE_TICKS ticks: while it lingers the max-HP
+        cap holds (brutal, but survivable - HP is no longer being drained),
+        and when the arc completes the fever breaks on its own. Rest,
+        medicine and shrine-magic shave the arc short elsewhere."""
+        p = self.player.data
+        if "Diseased" not in p.get("status_effects", []):
+            return None
+        remaining = int(p.get("disease_ticks", DISEASE_TICKS)) - 1
+        if remaining > 0:
+            p["disease_ticks"] = remaining
+            self.player.save()
+            return None
+        # The arc is complete: the fever breaks.
+        effects = p["status_effects"]
+        effects.remove("Diseased")
+        p.pop("disease_ticks", None)
+        p.pop("disease_ticks_total", None)
+        self.player.refresh_derived_stats()  # max HP back to normal
+        self.player.save()
+        return ("The fever breaks at last. Strength floods back into your "
+                "limbs. (Diseased resolved - HP restored)")
 
     def _tick_poison(self, player=None):
         p = player if player is not None else self.player
@@ -6040,6 +6091,25 @@ class GameEngine:
         return {"success": True, "spell": "Wish", "needs_wish": True,
                 "message": "The mixture blazes with potential. What do you wish for?"}
 
+    def _hasten_disease(self, ticks, reason):
+        """Shave the disease recovery arc short (rest / medicine / magic).
+        Returns a message if the fever breaks outright, else None."""
+        p = self.player.data
+        if "Diseased" not in p.get("status_effects", []):
+            return None
+        remaining = max(0, int(p.get("disease_ticks", DISEASE_TICKS)) - int(ticks))
+        p["disease_ticks"] = remaining
+        if remaining <= 0:
+            p["status_effects"].remove("Diseased")
+            p.pop("disease_ticks", None)
+            p.pop("disease_ticks_total", None)
+            self.player.refresh_derived_stats()
+            self.player.save()
+            return (f"{reason} The fever breaks at last. "
+                    f"(Diseased resolved - HP restored)")
+        self.player.save()
+        return None
+
     def meditate(self, shrine_type, stat_name):
         if stat_name not in self.player.data["stats"]:
             return {"success": False, "message": "Invalid stat."}
@@ -6071,6 +6141,11 @@ class GameEngine:
                 return {"success": True, "message": f"The darkness drinks your guilt. {stat_name} increases! (Virtue +50)"}
             else:
                 return {"success": True, "message": "The black altar is silent. Your soul is neither light nor dark enough to stir it."}
+        # Shrine-magic is medicine too: the sacred calm hastens the fever.
+        # (This is the fall-through path - a shrine with nothing to trade.)
+        msg = self._hasten_disease(25, "The sacred calm eases your fever.")
+        if msg:
+            return {"success": True, "message": msg}
         return {"success": False, "message": "Meditation failed."}
 
     # --- The inn's upper guest room (Inn Key / free sleep / auto re-lock) ---
@@ -6119,6 +6194,12 @@ class GameEngine:
             self.player.update_hp(self.player.data["max_hp"] - self.player.data["hp"])
             self._bump_virtue_day()
             self.sleep_until_morning()
+            # A full night's rest: the disease recovery arc advances with the
+            # clock (a whole day passes), and the inn's care eases the fever.
+            for _ in range(len(TIME_PHASES) * PHASE_TICKS):
+                msg = self._tick_disease()
+                if msg:
+                    self.pending_food_msgs.append(msg)
             self.player.data["inn_slept"] = True
             self.player.save()
             label = self.time_label()
@@ -7276,17 +7357,24 @@ class GameEngine:
         if "Diseased" in effects:
             return "You are already diseased; the malaise deepens but nothing changes."
         effects.append("Diseased")
+        self.player.data["disease_ticks"] = DISEASE_TICKS
+        self.player.data["disease_ticks_total"] = DISEASE_TICKS
         self.player.data["max_hp"] = 4
         if self.player.data["hp"] > 4:
             self.player.data["hp"] = 4
         self.player.save()
-        return "A sickening malaise settles into your bones. (Diseased - max HP reduced to 4)"
+        return ("A sickening malaise settles into your bones. "
+                f"(Diseased - max HP reduced to 4; the worst of it should "
+                f"break in ~{DISEASE_TICKS} ticks - rest, medicine or "
+                f"shrine-magic will hasten it)")
 
     def _cure_disease(self):
         effects = self.player.data.setdefault("status_effects", [])
         if "Diseased" not in effects:
             return "You feel no sickness to be cured - but the meditation does you good."
         effects.remove("Diseased")
+        self.player.data.pop("disease_ticks", None)
+        self.player.data.pop("disease_ticks_total", None)
         self.player.refresh_derived_stats()  # max_hp back to normal, hp restored
         self.player.save()
         return "The feverish haze lifts and strength floods back into your limbs. (Diseased cured - HP restored)"
