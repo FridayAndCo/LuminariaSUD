@@ -318,8 +318,13 @@ def events(cursor: int = 0):
         "mode": _GAME["mode"],
         "party_size": _GAME["party_size"],
         "image_gen_enabled": img_enabled,
-        # refresh panels once the command has finished
-        "snapshot": None if _busy else _snapshot_safe(),
+        # Always send a snapshot so the panels stay live DURING a command -
+        # combat in particular runs for many turns inside one _busy worker
+        # call, and the player must see their HP bar move as blows land.
+        # _snapshot_safe() is exception-guarded (returns the last-good
+        # snapshot on error) and reads authoritative engine state, so a
+        # mid-command snapshot is always a consistent view.
+        "snapshot": _snapshot_safe(),
     })
 
 

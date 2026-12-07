@@ -642,8 +642,9 @@ async function poll(){
   if(j.image_gen_enabled && ROLE==='P1'){ $('#imgpanel').style.display='flex'; }
   else { $('#imgpanel').style.display='none'; }
   // Continuous live feed for EVERY browser: the status window + chat keep
-  // scrolling for everyone, not just whoever last acted. Idle polls are cheap
-  // (cursor-based; the server returns a fresh snapshot only when not busy).
+  // scrolling for everyone, not just whoever last acted. The server now sends
+  // a fresh snapshot on EVERY poll (busy or not) so the HP bar and panels stay
+  // live during combat; idle polls are cheap (cursor-based events).
   if(j.busy){ setBusy(true); polling = setTimeout(poll, 350); }
   else { setBusy(false); polling = setTimeout(poll, 700); }
 }
