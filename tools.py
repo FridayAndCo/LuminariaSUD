@@ -161,7 +161,8 @@ SCHEMA_NAMES = {s["function"]["name"] for s in SCHEMAS}
 # Only the tools a mid-fight roleplay attempt needs; the engine still decides
 # every mechanical outcome.
 COMBAT_SCHEMAS = [
-    s for s in SCHEMAS if s["function"]["name"] in ("get_scene_context", "roll_dice")
+    s for s in SCHEMAS if s["function"]["name"] in ("get_scene_context", "roll_dice",
+                                                     "discard_item")
 ] + [
     {"type": "function", "function": {
         "name": "resolve_parley",
