@@ -32,6 +32,22 @@
            animation:flicker 2s ease-in-out infinite;box-shadow:0 0 6px 1px rgba(212,175,94,.5)}
   body.busy #busydot{display:inline-block}
   @keyframes flicker{0%,100%{opacity:1}25%{opacity:.6}50%{opacity:.9}75%{opacity:.5}}
+  /* v0.6.1: a conspicuous floating pill so waiting on the LLM is obvious. */
+  #busybadge{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:1000;
+    display:none;align-items:center;gap:9px;padding:8px 18px;border-radius:999px;
+    background:rgba(26,20,14,.94);border:1px solid var(--accent);color:var(--accent);
+    font:13px/1 "Iowan Old Style",Georgia,serif;letter-spacing:.06em;
+    box-shadow:0 0 18px rgba(212,175,94,.45), 0 2px 10px rgba(0,0,0,.5);pointer-events:none}
+  body.busy #busybadge{display:flex;animation:busepulse 1.4s ease-in-out infinite}
+  @keyframes busepulse{0%,100%{box-shadow:0 0 18px rgba(212,175,94,.45),0 2px 10px rgba(0,0,0,.5)}
+    50%{box-shadow:0 0 30px rgba(212,175,94,.8),0 2px 10px rgba(0,0,0,.5)}}
+  #busybadge .bdot{width:9px;height:9px;border-radius:50%;background:var(--accent);
+    animation:flicker 1.2s ease-in-out infinite;box-shadow:0 0 8px 2px rgba(212,175,94,.7)}
+  /* v0.6.1: the time/weather badge lives in the Room panel where it's seen. */
+  #roombadge{position:absolute;top:8px;right:10px;font-size:12px;color:var(--accent);
+    letter-spacing:.04em;text-align:right;line-height:1.35;pointer-events:none;
+    text-shadow:0 0 8px rgba(212,175,94,.35)}
+  #roombadge .rbday{color:var(--dim);font-size:11px;display:block}
   #left{grid-area:2/1/3/2;display:flex;flex-direction:column;gap:12px;min-height:0}
   #room{flex:1;min-height:0}
   #hud{flex:none;max-height:30%}
@@ -237,12 +253,13 @@
 <div class="wrap">
   <header><h1>LUMINARIA</h1><span class="sub">the city that forgets itself</span><span id="busydot" title="the game is working"></span><span id="clock" class="sub" style="margin-left:auto"></span><span id="modebadge" class="sub"></span><span id="musicwrap" class="sub"><button id="musicbtn" type="button" title="procedural music">♪ off</button><input id="musicvol" type="range" min="0" max="100" value="50" title="music volume"></span><span class="sub">v0.6.0</span></header>
   <div id="left">
-    <div id="room" class="panel"><h2>Room</h2><div id="roombody"></div></div>
+    <div id="room" class="panel"><h2>Room</h2><div id="roombadge" style="display:none"></div><div id="roombody"></div></div>
     <div id="inv" class="panel"><h2>Inventory</h2><div id="invbody"></div></div>
     <div id="hud" class="panel"><h2>Character</h2><div id="hudbody"></div></div>
     <div id="party" class="panel"><h2>Party</h2><div id="partybody"></div></div>
   </div>
   <div id="log" class="panel"></div>
+  <div id="busybadge"><span class="bdot"></span>Working&hellip;</div>
   <div id="actions" class="panel"><h2>Actions</h2><div id="actionsbody"></div></div>
   <div id="imgpanel" class="panel"><h2>Image Generation</h2><div id="imgbody">
     <button id="imgbg" class="imgbtn">Generate Background</button>
@@ -568,6 +585,18 @@ function renderSnapshot(s){
   const r = s.room || {};
   const clk = $('#clock');
   if(clk){ if(r.time_of_day){ clk.textContent=r.time_of_day; } else { clk.textContent='no daylight below'; } clk.style.display=''; }
+  // v0.6.1: mirror time + weather into the Room panel badge (conspicuous).
+  // time_of_day already reads "Day 3, Evening", so no separate day line.
+  const rb = $('#roombadge');
+  if(rb){
+    const parts = [];
+    if(r.time_of_day) parts.push(r.time_of_day);
+    if(r.weather) parts.push(r.weather);
+    if(parts.length){
+      rb.innerHTML = parts.join(' &middot; ');
+      rb.style.display = '';
+    } else { rb.style.display = 'none'; }
+  }
   let h = '<strong>'+esc(r.name)+'</strong><br>'+ esc(r.description||'');
   if(r.visual_elements && r.visual_elements!=='none') h += '<br><span style="color:var(--dim)">Details: '+esc(r.visual_elements)+'</span>';
   if(r.npc_presence) h += '<br>'+esc(r.npc_presence);

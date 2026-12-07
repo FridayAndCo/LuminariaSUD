@@ -2734,6 +2734,7 @@ class Game:
                 "theme": room.get("theme"),
                 "type": room.get("type"),
                 "time_of_day": ctx.get("time_of_day"),
+                "day": p.get("time", {}).get("day", 1),
                 "exits": exits,
                 "hotspots": hotspots,
                 "dropped_items": drop_list,
