@@ -324,6 +324,19 @@ OBSTACLE_FALL = ("Narrow Beam", "Fragile Passage")
 OBSTACLE_FORCE_ENCOUNTER = {"Spider-Web Curtain": ("Spider, Giant", 6)}
 # Obstacles: crossing always takes this damage (name -> damage).
 OBSTACLE_DAMAGE = {"Scalding Steam": 2}
+# Obstacles you can RISK crossing with a plain ability check (no insight, no
+# LLM) - the 'cross' command. name -> (stat, fail_note). A failure on a fall
+# obstacle (OBSTACLE_FALL) drops you 3d6 to the level below; Scalding Steam
+# burns for OBSTACLE_DAMAGE; Flooded Passage soaks + sweeps you. This is the
+# "let people take the risk" path: legs, nerve, and whatever the dice say.
+OBSTACLE_CROSS = {
+    "Rope Bridge": ("DEX", "The rotted planks give way beneath you"),
+    "Broken Floor": ("DEX", "You misjudge the gap"),
+    "Narrow Beam": ("DEX", "Your boot slips off the beam"),
+    "Fragile Passage": ("DEX", "The cracked sheeting buckles"),
+    "Flooded Passage": ("STR", "The current sweeps you off your feet"),
+    "Scalding Steam": ("CON", "The scalding steam sears you"),
+}
 # Obstacles: depth bands (1-based depth = abs(z)). Existing obstacles have no
 # band and appear at any depth.
 OBSTACLE_DEPTH_BANDS = {
@@ -8244,7 +8257,10 @@ class GameEngine:
         bonus_note = f"{bonus:+d}" if bonus else "\u00b10"
         if roll >= dc:
             return (f"Check: {action} using {stat} {bonus_note} against DC {dc} succeeded ({roll}). "
-                    "The obstacle has not been cleared automatically; call clear_obstacle() if the solution should finish the puzzle." + wet_note)
+                    "SUCCESS - the attempt worked. IF this solution finishes the "
+                    "obstacle, you MUST now call clear_obstacle() (passing the "
+                    "direction) to remove it; do NOT stop at the roll. If the "
+                    "solution only advances the puzzle without clearing it, say so." + wet_note)
         # v0.3.24: a failed crossing on a fall obstacle sends you to the level below.
         if obstacle in OBSTACLE_FALL:
             fall = sum(self.roll_dice(6) for _ in range(3))
@@ -8566,6 +8582,88 @@ class GameEngine:
                     "moved": True, "direction": direction}
         return {"text": f"You lunge at the {name} (DEX {roll} vs DC {dc}) "
                         f"and fall short."}
+
+    def cross(self, target):
+        """'cross <way>' - RISK a crossing of a hazardous obstacle with a plain
+        ability check: no insight charge, no LLM, no improvising. Just nerve.
+        The stat and the stakes come from OBSTACLE_CROSS. A success opens the
+        way (and clears the obstacle); a failure triggers the obstacle's
+        consequence (a fall to the level below, a soak, a burn)."""
+        pos = self.player.data["position"]
+        rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
+        room = self.world.rooms.get(rid)
+        if room is None:
+            return {"text": "There is nothing to cross here."}
+        direction = self._resolve_direction(target)
+        if not direction:
+            return {"text": "Which way? (north, south, east, west)"}
+        ob = room.get("obstacles", {}).get(direction)
+        if ob is None:
+            return {"text": f"There is nothing to cross to the {direction}."}
+        name = ob.get("name", "obstacle")
+        if name not in OBSTACLE_CROSS:
+            return {"text": (f"You can't simply cross the {name} to the "
+                             f"{direction} - it needs solving, not risking. "
+                             f"(try 'improvise {direction.lower()}')")}
+        stat, fail_note = OBSTACLE_CROSS[name]
+        self.player.update_satiety(-1)
+        roll = self.roll_dice(20, self.get_stat_bonus(stat) + self._wet_mod(stat))
+        dc = 12
+        if roll >= dc:
+            pair = self._edge_rooms(rid, direction)
+            if pair is None:
+                return {"text": (f"You cross the {name} ({stat} {roll} vs DC {dc}) - "
+                                 f"but the far side is unreachable.")}
+            self._promote_edge(pair, direction)
+            self.world.save()
+            self.player.update_virtue(1)
+            extra = ""
+            if name in OBSTACLE_DAMAGE:
+                dmg = OBSTACLE_DAMAGE[name]
+                self.player.update_hp(-dmg)
+                extra = f" The crossing costs you {dmg} damage in the ordeal."
+            return {"text": (f"You risk the {name} and make it across "
+                             f"({stat} {roll} vs DC {dc}). The way to the "
+                             f"{direction} is open. (Virtue +1)" + extra),
+                    "moved": True, "direction": direction}
+        # Failure: the obstacle's consequence.
+        if name in OBSTACLE_FALL:
+            fall = sum(self.roll_dice(6) for _ in range(3))
+            landed = self._land_below()
+            self.player.update_hp(-fall)
+            self.world.save()
+            where = ("town" if landed is not None and int(landed.split("_")[-1]) >= 0
+                     else f"the level below ({landed})" if landed else "the dark")
+            return {"text": (f"{fail_note} (you fail the {stat} check, "
+                             f"{roll} vs DC {dc})! You fall {fall} damage and "
+                             f"land in {where}.")}
+        if name == "Flooded Passage":
+            self._apply_wet()
+            dmg = 1
+            self.player.update_hp(-dmg)
+            self.world.save()
+            return {"text": (f"{fail_note} (you fail the {stat} check, "
+                             f"{roll} vs DC {dc}). You come up sputtering and "
+                             f"soaked, {dmg} damage from the battering. The "
+                             f"passage still bars the way.")}
+        if name in OBSTACLE_DAMAGE:
+            dmg = OBSTACLE_DAMAGE[name]
+            self.player.update_hp(-dmg)
+            self.world.save()
+            return {"text": (f"{fail_note} (you fail the {stat} check, "
+                             f"{roll} vs DC {dc}). You reel back, seared for "
+                             f"{dmg} damage. The {name} still bars the way.")}
+        # Rope Bridge / Broken Floor: the span gives way and you go down into
+        # the dark - the risk is real, so the failure has teeth.
+        fall = sum(self.roll_dice(6) for _ in range(3))
+        landed = self._land_below()
+        self.player.update_hp(-fall)
+        self.world.save()
+        where = ("town" if landed is not None and int(landed.split("_")[-1]) >= 0
+                 else f"the level below ({landed})" if landed else "the dark")
+        return {"text": (f"{fail_note} (you fail the {stat} check, "
+                         f"{roll} vs DC {dc})! You go down into the dark, "
+                         f"{fall} damage, landing in {where}.")}
 
     def bash(self, target=None):
         """'bash' / 'bash <way>' - smash a locked chest (or a locked door,

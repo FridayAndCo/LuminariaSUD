@@ -101,7 +101,12 @@ SYSTEM_IMPROV = (
     "(obstacles) are listed in the CONTENTS line of the scene: if an obstacle "
     "is listed there it EXISTS - never dismiss it as 'not recognized' or "
     "'not there'. Resolve the player's idea against it with "
-    "interact_environment."
+    "interact_environment. "
+    "When interact_environment SUCCEEDS and your solution finishes the "
+    "obstacle, you MUST follow it by calling clear_obstacle (passing the "
+    "direction) before you reply - a successful roll that leaves the obstacle "
+    "in place is a bug. Only skip clear_obstacle if the solution advances the "
+    "puzzle without removing the obstacle, and say so in your reply."
 )
 
 SYSTEM_IMPROV_SAT = (
@@ -124,9 +129,12 @@ SYSTEM_IMPROV_SAT = (
     "way the satellite named. The room's blocked ways (obstacles) are listed "
     "in the CONTENTS line of the scene: if an obstacle is listed there it "
     "EXISTS - never dismiss it as 'not recognized' or 'not there'. Resolve the "
-    "satellite's idea against it with interact_environment. When resolved, "
-    "reply in 1-3 sentences of second-person prose from the satellite's "
-    "perspective."
+    "satellite's idea against it with interact_environment. When "
+    "interact_environment SUCCEEDS and the solution finishes the obstacle, "
+    "you MUST follow it by calling clear_obstacle (passing the direction) "
+    "before you reply - a successful roll that leaves the obstacle in place "
+    "is a bug. When resolved, reply in 1-3 sentences of second-person prose "
+    "from the satellite's perspective."
 )
 
 SYSTEM_COMBAT_IMPROV = (
@@ -689,8 +697,14 @@ class Game:
         for d, ob in obs.items():
             name = ob.get("name", "obstacle")
             desc = E.OBSTACLE_DATA.get(name, "An obstacle blocks the way.")
-            verb = "jump" if name in E.GameEngine.GAP_OBSTACLES else (
-                "bash" if name in E.GameEngine.BASH_OBSTACLES else "improvise")
+            if name in E.GameEngine.GAP_OBSTACLES:
+                verb = "jump"
+            elif name in E.GameEngine.BASH_OBSTACLES:
+                verb = "bash"
+            elif name in E.OBSTACLE_CROSS:
+                verb = "cross"
+            else:
+                verb = "improvise"
             lines.append(f"Way {d.lower()}: {name} - {desc} "
                          f"(try '{verb} {d.lower()}' or 'improvise')")
         return "\n".join(lines)
@@ -1569,6 +1583,17 @@ class Game:
             ui.say(self.narrate(res["text"]))
             self.cmd_look()
 
+    def cmd_cross(self, arg=None):
+        """'cross <way>' - risk a hazardous crossing with a plain check (no
+        insight, no LLM). A success moves the party through; a failure triggers
+        the obstacle's consequence (fall / soak / burn)."""
+        res = self.eng.cross(arg)
+        if res.get("moved"):
+            self._move(res["direction"])
+        else:
+            ui.say(self.narrate(res["text"]))
+            self.cmd_look()
+
     def cmd_use(self, item):
         res = self.eng.use_item(item)
         if isinstance(res, dict):
@@ -2187,7 +2212,8 @@ class Game:
     # browsing keep their transcripts visible instead of being pushed away
     # by a room/HUD repaint.
     QUIET_CMDS = ("save", "help", "?", "roll", "narrate",
-                  "talk", "shop", "browse", "bash", "jump", "doctor", "lore")
+                  "talk", "shop", "browse", "bash", "jump", "cross",
+                  "doctor", "lore")
     HELP = (
         "FREE COMMANDS (no insight cost):\n"
         "  move      n / s / e / w / u / d   (north, south, east, west, up, down)\n"
@@ -2217,6 +2243,9 @@ class Game:
         "            cave-in or a portcullis open (STR check). It is NOISY:\n"
         "            a 1-in-6 chance of drawing an ambush\n"
         "  jump      jump <way> - leap a broken floor (DEX check)\n"
+        "  cross     cross <way> - RISK a hazardous crossing (rope bridge,\n"
+        "            narrow beam, flooded passage...) with a plain check. No\n"
+        "            insight, no LLM - just nerve. Fail and you may fall\n"
         "  attack    attack / fight - engage the monster in this room\n"
         "            (combat auto-starts when you walk into one anyway)\n"
         "  pray      pray / meditate at a shrine\n"
@@ -2419,6 +2448,8 @@ class Game:
             self.cmd_bash(arg)
         elif verb in ("jump", "leap", "hop"):
             self.cmd_jump(arg)
+        elif verb in ("cross", "traverse", "brave"):
+            self.cmd_cross(arg)
         else:
             # parser miss -> mode-aware: multi passes it as chat; single
             # offers the (I)mprovise / (H)elp menu (no improvise offer in multi).
