@@ -2483,10 +2483,13 @@ class Game:
         acts["sleep"] = "sleep"
         acts["time"] = "time"
         # --- INTERACT ---
-        # Search: unsearched loot or a corpse still holding its spoils.
-        if room.get("loot") or any(
-                not c.get("searched") for c in self.eng._clear_all_corpses(room_id)):
-            acts["search"] = "search"
+        # Search is a STANDING action (like look/wait): always available, even
+        # when it turns up nothing but dust. The engine resolves whatever is
+        # here - loot, corpses, surface-POI spots, mine faces, discoveries -
+        # and falls back to a trap sweep with graceful "nothing found" prose.
+        # (It used to light only for loot/corpses, so the button stayed grey in
+        # rooms search was meaningful in - the oversight this closes.)
+        acts["search"] = "search"
         # Open: a closed door opens freely. A LOCKED door wants a key, a
         # lockpick, or muscle - so it gets a Bash button instead (the engine's
         # bash() smashes locked doors for a STR check, no insight cost).
