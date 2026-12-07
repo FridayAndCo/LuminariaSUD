@@ -2399,11 +2399,25 @@ class Game:
             # Web hotspot chip: engage the monster occupying this room
             # (combat otherwise auto-starts on entry; this covers reloads
             # or returns where the beast is still standing its ground).
+            # A named chip ('attack <label>') engages THAT monster; a bare
+            # 'attack' falls back to the first one.
             monsters = self.eng._encounter_list()
             if not monsters:
                 ui.warn("There is nothing here to fight.")
             else:
-                self._combat(monsters[0])
+                target = (arg or "").strip()
+                chosen = monsters[0]
+                if target:
+                    tl = target.lower()
+                    exact = [m for m in monsters if m.lower() == tl]
+                    if exact:
+                        chosen = exact[0]
+                    else:
+                        partial = [m for m in monsters
+                                   if tl in m.lower() or m.lower() in tl]
+                        if len(partial) == 1:
+                            chosen = partial[0]
+                self._combat(chosen)
         elif verb in ("drink", "sip"):
             self.cmd_discovery("discovery_drink", "drink")
         elif verb in ("meditate", "pray"):
@@ -2713,12 +2727,19 @@ class Game:
         # renders cmd-carrying chips as buttons whose click fires that
         # exact engine command. The terminal path never sees this.
         for npc in self.eng._npcs_in_room(room_id):
+            # Carry the name so the chip talks to THIS npc directly. A bare
+            # 'talk' would prompt "who do you want to talk to?" in a room with
+            # several people - and the typed answer was then parsed as a new
+            # command (falling through to the improvise menu).
             hotspots.append({"type": "npc", "name": npc.name,
-                             "label": npc.name, "cmd": "talk"})
-        enc = room.get("encounter", "None")
-        if enc and enc != "None":
-            hotspots.append({"type": "monster", "name": enc,
-                             "label": enc, "cmd": "attack"})
+                             "label": npc.name, "cmd": "talk " + npc.name})
+        # One chip per monster: room['encounter'] may be a LIST (a group), so
+        # iterate the normalized list rather than using it raw. Each chip
+        # carries the monster's label so 'attack <label>' engages THAT beast
+        # (a bare 'attack' always hit the first one).
+        for m in self.eng._encounter_list(room_id):
+            hotspots.append({"type": "monster", "name": m,
+                             "label": m, "cmd": "attack " + m})
         cont = room.get("container") or (room.get("chest") or {}).get("item")
         if cont or room.get("chest"):
             cname = cont or "chest"
