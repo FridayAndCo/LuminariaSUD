@@ -1115,6 +1115,14 @@ class PlayerState:
         con_bonus = self.data["stats"]["CON"] - 10
         self.data["max_hp"] = 10 + (con_bonus * 2)
         self.data["hp"] = self.data["max_hp"]
+        # Disease caps max HP at 4. Re-apply the cap here so EVERY recompute
+        # honours it - PlayerState.__init__ refreshes right after load(), which
+        # previously wiped the cap on every resume: the "Diseased" effect
+        # string persisted but the character was silently cured. (Cure removes
+        # the effect BEFORE calling refresh, so healing still works.)
+        if "Diseased" in self.data.get("status_effects", []):
+            self.data["max_hp"] = 4
+            self.data["hp"] = min(self.data["hp"], 4)
 
     def die(self):
         if self.engine:

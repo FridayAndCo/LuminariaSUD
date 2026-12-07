@@ -56,7 +56,9 @@ SYSTEM_NARRATOR = (
     "Restyle the outcome as vivid but CONCISE prose (1-3 sentences), second "
     "person, present tense. The SCENE line is only a mood hint; the PRESENT and "
     "CONTENTS lines are the authoritative, up-to-date facts about what is really "
-    "here - trust them over the SCENE. If CONTENTS lists a chest, trap or shrine, "
+    "here - trust them over the SCENE. The WEAPON line is what the hero is "
+    "wielding: describe physical actions consistently with it (a hero carrying "
+    "a battleaxe does not bash a door with their shoulder). If CONTENTS lists a chest, trap or shrine, "
     "the room is NOT empty and you must mention it; if nothing lurks in PRESENT, "
     "do not say something lurks. Do NOT invent new mechanical facts, damage, "
     "items, or movement. Do not add chain-of-thought. Output only the narration."
@@ -279,10 +281,17 @@ class Game:
         if not self.narrate_on or not self.llm_ready or not event_text:
             return event_text
         ctx = self.eng.get_scene_context()
+        # The narrator needs to know what the hero is wielding: without it the
+        # LLM defaulted to bare-handed prose for physical outcomes (a shoulder
+        # bash while carrying a battleaxe). The weapon also matters for tone -
+        # an axe bash is a very different sentence than a shoulder bash.
+        weapon = ((self.eng.player.data.get("equipped") or {}).get("weapon")
+                  or "bare hands")
         user = (f"LOCATION: {ctx['room_name']}\n"
                 f"SCENE: {ctx['description'][:300]}\n"
                 f"PRESENT: {ctx['npc_presence']}\n"
                 f"CONTENTS: {ctx.get('room_contents', 'nothing of note')}\n"
+                f"WEAPON: {weapon}\n"
                 f"ENGINE OUTCOME: {event_text}")
         text, err = self.llm.narrate(SYSTEM_NARRATOR, user)
         if err or not text:
