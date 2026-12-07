@@ -2772,6 +2772,9 @@ class WorldMap:
             role = roles[c]
             room = {"type": "Town", "exits": {}, "doors": {},
                     "obstacles": {}, "encounter": "None", "npcs": []}
+            # Open-air roles (the gate and the plaza) see the sky; shops and
+            # homes are interiors. Drives weather visibility + the Wet tick.
+            room["outdoor"] = role in ("gate", "plaza")
             if role == "gate":
                 room["name"] = f"{town_name} Gate"
                 room["description"] = (
@@ -2845,6 +2848,7 @@ class WorldMap:
                 "exits": {"Down": f"{dungeon_cell[0]}_{dungeon_cell[1]}_-1"},
                 "stairs_down": True,
                 "dungeon_entrance": True,  # Marker for the Memory Stone quest
+                "outdoor": True,  # open air - the iron door is set into the earth outside
                 "encounter": "None",
                 "npcs": [],
             }
@@ -4567,12 +4571,22 @@ class GameEngine:
         return {"hit": False, "damage": 0, "roll": attack_roll}
 
     def _is_outdoors(self, player=None):
-        """True when the actor stands under open sky (the overworld plane,
-        z == OVERWORLD_Z, and not inside a POI). Dungeon, town and POI
-        interiors all count as indoors for ranged combat."""
+        """True when the actor stands under open sky. The overworld plane
+        (z == OVERWORLD_Z, not inside a POI) always counts. Within a town,
+        only rooms flagged 'outdoor' (squares, streets, gates) do - shops,
+        homes and other interiors count as indoors, as do dungeon and POI
+        interiors. This drives weather visibility, the Wet tick, tent
+        shelter, the rain-camp gate, and the ranged open-sky bonus."""
         p = player if player is not None else self.player
         pos = p.data["position"]
-        return pos.get("z") == OVERWORLD_Z and not self.world.active_poi
+        z = pos.get("z")
+        if z == OVERWORLD_Z:
+            return not self.world.active_poi
+        if z == 0 and not self.world.active_poi:
+            # A town room: open-air only if the room is flagged outdoor.
+            room = self.world.get_room(pos.get("x"), pos.get("y"), z)
+            return bool(room.get("outdoor")) if room else False
+        return False
 
     def _ranged_to_hit_mod(self, weapon_name, player=None):
         """The situational to-hit modifier for a RANGED weapon, by location:
