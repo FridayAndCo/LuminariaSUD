@@ -8739,11 +8739,17 @@ class GameEngine:
         loot_data_raw = room.get("loot")
         active_loot_source = None
         is_locked = False
+        # A container is "openable" if it holds an item OR gold - a chest of
+        # pure coin is still worth opening (the gold-only Discovery chest).
+        has_gold = False
         if chest_data:
             active_loot_source = chest_data.get("item")
+            has_gold = bool(chest_data.get("gold"))
             is_locked = chest_data.get("locked", False)
         elif loot_data_raw:
             active_loot_source = loot_data_raw
+            if isinstance(loot_data_raw, dict):
+                has_gold = bool(loot_data_raw.get("gold"))
             is_locked = False
         corpses = self._clear_all_corpses(key)
         if container_name:
@@ -8751,9 +8757,20 @@ class GameEngine:
                 return self.open_door(container_name)
             if any(self._name_is_corpse(container_name, c) for c in corpses):
                 return self.search_corpse(container_name)
-            if not container_visual or container_name.lower() not in container_visual.lower():
-                return f"You don't see a {container_name} here to open."
-        if not active_loot_source:
+            # Match the requested name against the container's visual name.
+            # When the room has no specific visual (container is None) but a
+            # chest/loot is present, accept the generic words a player would
+            # actually type ("chest", "container", "box", "crate") rather than
+            # rejecting "open chest" outright.
+            if container_visual:
+                if container_name.lower() not in container_visual.lower():
+                    return f"You don't see a {container_name} here to open."
+            else:
+                generic = {"chest", "container", "box", "crate", "lockbox",
+                           "urn", "coffer", "case", "sack", "bag"}
+                if container_name.lower() not in generic:
+                    return f"You don't see a {container_name} here to open."
+        if not active_loot_source and not has_gold:
             if any(not c.get("searched") for c in corpses):
                 return self.search_corpse()
             if container_visual:
@@ -8789,6 +8806,9 @@ class GameEngine:
                 parts.append(f"{gold} gold")
             return " and ".join(parts) if parts else "nothing"
 
+        # Fall-back name for the prose: the room's visual name, else "chest"
+        # when a chest dict is present, else "container".
+        _vname = container_visual or ("chest" if chest_data else "container")
         unlock_clause = ""
         if is_locked:
             inventory = p.data["inventory"]
@@ -8814,7 +8834,7 @@ class GameEngine:
                         snap = " The lockpick snaps!"
                     return f"You fiddle with the lock (roll {roll} vs DC {dc}) but it won't give.{snap}"
             else:
-                return f"The {container_visual or 'container'} is locked. You'll need a key or a lockpick."
+                return f"The {_vname} is locked. You'll need a key or a lockpick."
 
         # A container-borne trap (a magic vault's ward, a mimic's jaw) fires
         # when the container is opened - whether it rode in on the room's
@@ -8830,7 +8850,7 @@ class GameEngine:
                         self.world.rooms[key]["loot"] = None
                         self.world.rooms[key]["loot_taken"] = True
                         self.world.save()
-                    return (f"{res['msg']} However, inside the {container_visual or 'container'}, "
+                    return (f"{res['msg']} However, inside the {_vname}, "
                             f"you find {loot_desc}!")
         loot_desc = process_loot(active_loot_source)
         if key in self.world.rooms:
@@ -8838,5 +8858,5 @@ class GameEngine:
             self.world.rooms[key]["loot_taken"] = True
             self.world.save()
         if unlock_clause:
-            return f"{unlock_clause} {container_visual or 'container'}! Inside you find {loot_desc}."
-        return f"You open the {container_visual or 'container'} and find {loot_desc} inside!"
+            return f"{unlock_clause} {_vname}! Inside you find {loot_desc}."
+        return f"You open the {_vname} and find {loot_desc} inside!"

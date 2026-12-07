@@ -603,7 +603,7 @@ function renderSnapshot(s){
   if(r.contents) h += '<br><span style="color:var(--dim)">Contents: '+esc(r.contents)+'</span>';
   // The compass moved into the ACTIONS panel (v0.3.28) - the room panel now
   // shows only the description + per-target hotspot chips.
-  const KEEP_HS = {npc:1, corpse:1, shrine:1, drop:1};
+  const KEEP_HS = {npc:1, corpse:1, shrine:1, drop:1, container:1};
   const hs = (r.hotspots||[]).filter(x=>KEEP_HS[x.type]);
   if(hs.length){
     h += '<div class="hotspots">';
