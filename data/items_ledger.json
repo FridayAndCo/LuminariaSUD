@@ -466,23 +466,11 @@
   }
  },
  "transport": {
-  "Horse Barding": {
-   "price": 320
-  },
   "Saddle Bags": {
    "price": 10
   },
-  "Boat": {
-   "price": 100
-  },
   "Cart": {
    "price": 80
-  },
-  "Galley (Large)": {
-   "price": 30000
-  },
-  "Galley (Small)": {
-   "price": 10000
   },
   "Horse, draft": {
    "price": 30
@@ -493,26 +481,14 @@
   "Mule": {
    "price": 20
   },
-  "Raft": {
-   "price": 40
-  },
   "Saddle": {
    "price": 25
-  },
-  "Ship, Sailing (Large)": {
-   "price": 20000
-  },
-  "Ship, sailing (small)": {
-   "price": 5000
   },
   "Wagon, small": {
    "price": 160
   },
   "Warhorse": {
    "price": 200
-  },
-  "Warship": {
-   "price": 40000
   }
  },
  "potions": {

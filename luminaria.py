@@ -2477,11 +2477,19 @@ class Game:
         if room.get("loot") or any(
                 not c.get("searched") for c in self.eng._clear_all_corpses(room_id)):
             acts["search"] = "search"
-        # Open: a door (closed or locked) on some way. The engine opens a
-        # closed door freely; a locked one wants a key or lockpick.
+        # Open: a closed door opens freely. A LOCKED door wants a key, a
+        # lockpick, or muscle - so it gets a Bash button instead (the engine's
+        # bash() smashes locked doors for a STR check, no insight cost).
         doors = room.get("doors", {})
         if doors:
-            acts["open"] = "open " + sorted(doors)[0].lower()
+            closed_dirs = [d for d in sorted(doors)
+                           if (doors[d] or {}).get("state") == "closed"]
+            locked_dirs = [d for d in sorted(doors)
+                           if (doors[d] or {}).get("state") == "locked"]
+            if closed_dirs:
+                acts["open"] = "open " + closed_dirs[0].lower()
+            if locked_dirs:
+                acts["bash"] = "bash " + locked_dirs[0].lower()
         # Disarm: a trap the player has spotted but not yet defused.
         if room.get("trap") and room.get("trap_spotted") and not room.get("disarmed"):
             acts["disarm"] = "disarm"

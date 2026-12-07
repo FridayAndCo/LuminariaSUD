@@ -6402,11 +6402,20 @@ class GameEngine:
                 self.player.update_hp(-m_res.get("damage", 0))
             player_dead = self.player.data["hp"] <= 0
 
+        # The verdict is handed to the LLM tool dispatch, which json.dumps()es
+        # it. resolve_monster_attack / _tick_poison carry a live PlayerState
+        # ("target") for the combat path's damage application - strip those
+        # live refs here (damage is already applied above via update_hp, and
+        # nothing downstream reads verdict["..."]["target"]) so the verdict is
+        # fully JSON-serialisable. Without this, parley crashed the worker with
+        # "Object of type PlayerState is not JSON serializable".
+        def _safe(d):
+            return {k: v for k, v in d.items() if k != "target"} if d else d
         result = {"success": True, "pacified": pacified, "monster": monster_name,
                   "approach": approach, "stat": stat, "roll": roll, "natural": natural,
                   "dc": dc, "modifier": bonus, "intelligent": intelligent,
-                  "gold_spent": gold_spent, "monster_attack": m_res,
-                  "poison_tick": poison_tick, "player_dead": player_dead}
+                  "gold_spent": gold_spent, "monster_attack": _safe(m_res),
+                  "poison_tick": _safe(poison_tick), "player_dead": player_dead}
         self.last_parley_verdict = result
         return result
 
@@ -8227,9 +8236,14 @@ class GameEngine:
 
     def _bash_check(self, z, rid, label, on_success):
         """STR check (DC 12) to smash {label} open. The attempt is NOISY:
-        on a 1-in-6 roll an ambush draws in regardless of the bash result."""
+        on a 1-in-6 roll an ambush draws in regardless of the bash result.
+        An axe-type weapon adds +1 - axes are made for breaking things."""
         self.player.update_satiety(-1)
-        roll = self.roll_dice(20, self.get_stat_bonus("STR"))
+        bonus = self.get_stat_bonus("STR")
+        weapon = (self.player.data.get("equipped", {}) or {}).get("weapon") or ""
+        if "axe" in weapon.lower():
+            bonus += 1
+        roll = self.roll_dice(20, bonus)
         dc = 12
         ambushed = self._ambush(z, rid) if self.roll_dice(6) == 1 else None
         if roll >= dc:

@@ -53,6 +53,7 @@
   #actions{grid-area:2/3/3/4;min-height:0}
   .line{margin:2px 0;white-space:pre-wrap}
   .say{color:var(--ink)} .warn{color:#d9b45b} .bad{color:#e07a6a}
+  .answer{color:#9fb98f} .answer::before{content:"\00bb ";color:var(--dim)}
   .narration{color:#d4c4f0;font-style:italic;border-left:3px solid #8a6fd1;padding-left:10px;margin:8px 0;background:rgba(138,111,209,.08)}
   .panel-room,.panel-hud{color:#8a7a5e;font-size:12.5px;border-left:2px solid var(--border);padding-left:8px;margin:6px 0;opacity:.85}
   .hud-text{white-space:pre-wrap;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--dim)}
@@ -505,7 +506,14 @@ function renderActions(s){
      + abtnHtml('time','Time',acts)
      + '</div></div>';
   // --- INTERACT: search/open/disarm + the obstacle-verb button(s) ---
-  let inter = abtnHtml('search','Search',acts) + abtnHtml('open','Open',acts) + abtnHtml('disarm','Disarm',acts);
+  let inter = abtnHtml('search','Search',acts) + abtnHtml('open','Open',acts);
+  // Locked door -> Bash (the engine resolves 'bash <direction>'; the direction
+  // is parsed from the command for the label, like the obstacle buttons).
+  if('bash' in acts){
+    const bdir = (acts['bash'].split(' ')[1] || '');
+    inter += abtnHtml('bash', 'Bash' + (bdir ? ' ' + bdir.charAt(0).toUpperCase() : ''), acts, 'verb');
+  }
+  inter += abtnHtml('disarm','Disarm',acts);
   ['north','south','east','west'].forEach(d=>{
     const key = 'obstacle_'+d;
     if(key in acts){

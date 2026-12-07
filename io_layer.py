@@ -117,6 +117,11 @@ class QueueIO:
         return answer
 
     def answer_prompt(self, text):
+        # Log the answer so the web UI shows what the player actually typed
+        # at each prompt. prompt() already logged the prompt line; this is
+        # the matching input line (TerminalIO echoes natively, so this is
+        # web-only parity - the combat "(c) >" parley prompt especially).
+        self._append({"level": "answer", "text": text})
         self._prompt_q.put(text)
 
     @property
