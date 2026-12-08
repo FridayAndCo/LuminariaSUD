@@ -145,19 +145,37 @@ var MOODS = {
   },
   town: {
     label: "Town",
-    root: 50, scale: "mixolydian", tempo: 62,        // D3, folk-bright
-    reverb: { seconds: 1.4, decay: 2.8, damp: 2400 },
-    drone: { on: true, intervals: [0, 7], type: "triangle", cutoff: 400,
-             gains: [0.03, 0.02], detune: 4, lfoHz: 0.05, lfoDepth: 30 },
-    pad: { on: true, gain: 0.022, chordSec: 12, type: "triangle", cutoff: 900,
-           intervals: [0, 4, 7, 11], attack: 4 },
-    pluck: { on: true, gain: 0.16, density: 0.42, decay: 1.4, type: "triangle",
+    root: 50, scale: "mixolydian", tempo: 64,        // D3, folk-bright
+    reverb: { seconds: 1.5, decay: 2.8, damp: 2300 },
+    drone: { on: true, intervals: [0, 7], type: "triangle", cutoff: 420,
+             gains: [0.032, 0.022], detune: 4, lfoHz: 0.05, lfoDepth: 30 },
+    pad: { on: true, gain: 0.024, chordSec: 12, type: "triangle", cutoff: 950,
+           intervals: [0, 4, 7, 11, 14], attack: 4 }, // maj9 - fuller, warmer
+    pluck: { on: true, gain: 0.16, density: 0.46, decay: 1.4, type: "triangle",
              octave: 12, motif: true, cutoff: 3200,
              delay: { time: 0.35, feedback: 0.3, mix: 0.22 } },
-    noise: { on: false },
+    noise: { on: true, kind: "brown", gain: 0.014, cutoff: 520,
+             lfoHz: 0.05, lfoDepth: 0.4 },            // hearth / street murmur
     perc: { on: false },
     night: { pluckDensity: 0.7, padGain: 0.7 },
     duck: { depth: 0.6 }
+  },
+  inn: {
+    label: "Inn",
+    root: 55, scale: "mixolydian", tempo: 112,       // G3, tavern jig
+    reverb: { seconds: 1.1, decay: 2.2, damp: 2600 }, // small, warm common room
+    drone: { on: true, intervals: [0, 7, 12], type: "triangle", cutoff: 460,
+             gains: [0.036, 0.024, 0.016], detune: 4, lfoHz: 0.06, lfoDepth: 25 },
+    pad: { on: true, gain: 0.02, chordSec: 8, type: "triangle", cutoff: 1000,
+           intervals: [0, 4, 7, 10], attack: 2 },     // busier, propulsive chords
+    pluck: { on: true, gain: 0.17, density: 0.62, decay: 0.8, type: "triangle",
+             octave: 12, motif: true, cutoff: 3400,
+             delay: { time: 0.28, feedback: 0.28, mix: 0.2 } }, // bouncy jig line
+    noise: { on: true, kind: "brown", gain: 0.016, cutoff: 560,
+             lfoHz: 0.07, lfoDepth: 0.45 },           // roaring hearth + crowd
+    perc: { on: true, bpm: 112, kickGain: 0.14, snareGain: 0.05, hatGain: 0.09 },
+    night: { pluckDensity: 0.45, padGain: 0.8 },      // the tavern winds down
+    duck: { depth: 0.5 }
   },
   overworld: {
     label: "Overworld",
@@ -214,6 +232,7 @@ function pickMood(ctx) {
   if (!ctx) return null;
   if (ctx.combat) return "combat";
   if (ctx.shrine) return "shrine";
+  if (ctx.inn) return "inn";
   switch (ctx.plane) {
     case "dungeon":   return (ctx.depth >= 5) ? "dungeon_deep" : "dungeon";
     case "town":      return "town";

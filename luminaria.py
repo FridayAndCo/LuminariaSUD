@@ -2692,6 +2692,8 @@ class Game:
             enc = None
         depth = abs(z) if z < 0 else 0
         room_id = f"{pos['x']}_{pos['y']}_{z}"
+        tags = room.get("visual_tags") or []
+        inn = ("tavern atmosphere" in tags) or (room_id == E.INN_BASE_ID)
         seed = (f"{plane}|{room.get('theme') or ''}|"
                 f"{poi.get('id') if poi else ''}|{room_id}|{depth}")
         return {
@@ -2701,6 +2703,7 @@ class Game:
             "poi_type": poi_type,
             "depth": depth,
             "shrine": shrine,
+            "inn": inn,
             "combat": any(k.startswith(room_id + "|")
                           for k in self.eng.combat_state),
             "monster": enc,
