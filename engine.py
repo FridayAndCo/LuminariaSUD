@@ -2971,6 +2971,36 @@ class WorldMap:
         )
         return room
 
+    def _set_room_field(self, x, y, z, field, value):
+        """Write a field onto the room's ACTUAL stored record, mirroring
+        get_room's resolution order.
+
+        get_room returns a COPY (and for a dungeon/POI frame that copy comes
+        from poi_rooms, for a town from town_rooms, for the overworld from the
+        cached tile). Mutating world.rooms[room_id] directly - as the old
+        disarm/trap code did - writes to the WRONG dict for those frames, so the
+        change never reaches the room the player is actually in (the
+        'disarmed a trap but it fired on exit' bug). This helper finds the right
+        store and mutates it in place. Returns True if a record was updated."""
+        room_id = f"{x}_{y}_{z}"
+        if self.active_poi:
+            poi_rooms = self._get_poi(self.active_poi)
+            rec = self.pois.get(self.active_poi)
+            if rec is not None and rec.get("type") == "dungeon":
+                self._ensure_poi_floor(self.active_poi, z)
+            base = poi_rooms.get(room_id)
+            if base is not None:
+                base[field] = value
+                return True
+            return False
+        if room_id in self.town_rooms:
+            self.town_rooms[room_id][field] = value
+            return True
+        if room_id in self.rooms:
+            self.rooms[room_id][field] = value
+            return True
+        return False
+
 
 # --------------------------------------------------------------------------- #
 # Game engine
@@ -3937,15 +3967,21 @@ class GameEngine:
                      "Up": "Down", "Down": "Up"}
         last_dir = self.player.data.get("last_direction")
 
-        if direction != "Up" and current_room.get("trap") and direction != opposites.get(last_dir):
+        # A disarmed trap is inert - it must NOT fire when the player steps or
+        # leaves (the 'disarmed it but it went off on exit' bug). Only an active
+        # (not disarmed) floor trap triggers on movement.
+        if (direction != "Up" and current_room.get("trap")
+                and not current_room.get("disarmed")
+                and direction != opposites.get(last_dir)):
             trap_type = current_room.get("trap_type")
             if TRAP_DATA.get(trap_type, {}).get("location") == "Floor":
                 res = self._resolve_trap(trap_type)
                 if res["triggered"]:
-                    room_id = f"{current_pos['x']}_{current_pos['y']}_{current_pos['z']}"
-                    if room_id in self.world.rooms:
-                        self.world.rooms[room_id]["trap"] = False
-                        self.world.save()
+                    # Clear the trap on the room's ACTUAL store (poi_rooms /
+                    # town_rooms / rooms), not blindly world.rooms.
+                    self.world._set_room_field(current_pos["x"], current_pos["y"],
+                                               current_pos["z"], "trap", False)
+                    self.world.save()
                     return {"error": res["msg"], "position": current_pos, "room": current_room}
 
         # The inn's locked stairway: a consumable Inn Key is the only key that
@@ -8022,9 +8058,8 @@ class GameEngine:
         dc = TRAP_DATA.get(trap_type, {}).get("dc", 12)
         roll = self.roll_dice(20, max(self.get_stat_bonus("WIS", p), self.get_stat_bonus("INT", p)))
         if roll >= dc:
-            if room_id in self.world.rooms:
-                self.world.rooms[room_id]["trap_spotted"] = True
-                self.world.save()
+            self.world._set_room_field(pos["x"], pos["y"], pos["z"], "trap_spotted", True)
+            self.world.save()
             stealth = TRAP_DATA.get(trap_type, {}).get("stealth", "subtle")
             if stealth == "obvious":
                 return (f"Success - though honestly the {trap_type} was hard to "
@@ -8037,9 +8072,8 @@ class GameEngine:
             # Fumble: you go poking at a thing you cannot see, and the thing bites.
             res = self._resolve_trap(trap_type)
             if res["triggered"]:
-                if room_id in self.world.rooms:
-                    self.world.rooms[room_id]["trap"] = False
-                    self.world.save()
+                self.world._set_room_field(pos["x"], pos["y"], pos["z"], "trap", False)
+                self.world.save()
                 msg = (f"You go too deep with your probing fingers and set the "
                        f"{trap_type} off yourself! {res['msg']}")
                 p.update_hp(0)
@@ -8225,9 +8259,11 @@ class GameEngine:
         dc = TRAP_DATA.get(trap_type, {}).get("dc", 12)
         roll = self.roll_dice(20, self.get_stat_bonus("DEX", p) + self._wet_mod("DEX", p))
         if roll >= dc:
-            if room_id in self.world.rooms:
-                self.world.rooms[room_id]["disarmed"] = True
-                self.world.save()
+            # Write to the room's ACTUAL store (poi_rooms / town_rooms / rooms),
+            # not blindly to world.rooms - else the flag never reaches a dungeon
+            # or town room and the trap fires anyway on exit.
+            self.world._set_room_field(pos["x"], pos["y"], pos["z"], "disarmed", True)
+            self.world.save()
             return f"Click... snap. You successfully disarmed the {trap_type}."
         trap_info = TRAP_DATA.get(trap_type, {})
         damage = trap_info.get("damage", 2)
@@ -8884,17 +8920,15 @@ class GameEngine:
                 res = self._resolve_trap(trap_type)
                 if res["triggered"]:
                     loot_desc = process_loot(active_loot_source)
-                    if key in self.world.rooms:
-                        self.world.rooms[key]["loot"] = None
-                        self.world.rooms[key]["loot_taken"] = True
-                        self.world.save()
+                    self.world._set_room_field(pos["x"], pos["y"], pos["z"], "loot", None)
+                    self.world._set_room_field(pos["x"], pos["y"], pos["z"], "loot_taken", True)
+                    self.world.save()
                     return (f"{res['msg']} However, inside the {_vname}, "
                             f"you find {loot_desc}!")
         loot_desc = process_loot(active_loot_source)
-        if key in self.world.rooms:
-            self.world.rooms[key]["loot"] = None
-            self.world.rooms[key]["loot_taken"] = True
-            self.world.save()
+        self.world._set_room_field(pos["x"], pos["y"], pos["z"], "loot", None)
+        self.world._set_room_field(pos["x"], pos["y"], pos["z"], "loot_taken", True)
+        self.world.save()
         if unlock_clause:
             return f"{unlock_clause} {_vname}! Inside you find {loot_desc}."
         return f"You open the {_vname} and find {loot_desc} inside!"
