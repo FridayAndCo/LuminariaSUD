@@ -56,9 +56,8 @@ SYSTEM_NARRATOR = (
     "Restyle the outcome as vivid but CONCISE prose (1-3 sentences), second "
     "person, present tense. The SCENE line is only a mood hint; the PRESENT and "
     "CONTENTS lines are the authoritative, up-to-date facts about what is really "
-    "here - trust them over the SCENE. The WEAPON line is what the hero is "
-    "wielding: describe physical actions consistently with it (a hero carrying "
-    "a battleaxe does not bash a door with their shoulder). If CONTENTS lists a chest, trap or shrine, "
+    "here - trust them over the SCENE. Refer to the hero's gear only when the "
+    "action clearly calls for it; do not mention it otherwise. If CONTENTS lists a chest, trap or shrine, "
     "the room is NOT empty and you must mention it; if nothing lurks in PRESENT, "
     "do not say something lurks. Do NOT invent new mechanical facts, damage, "
     "items, or movement. Do not add chain-of-thought. Output only the narration."
@@ -303,12 +302,6 @@ class Game:
         if not self.narrate_on or not self.llm_ready or not event_text:
             return event_text
         ctx = self.eng.get_scene_context()
-        # The narrator needs to know what the hero is wielding: without it the
-        # LLM defaulted to bare-handed prose for physical outcomes (a shoulder
-        # bash while carrying a battleaxe). The weapon also matters for tone -
-        # an axe bash is a very different sentence than a shoulder bash.
-        weapon = ((self.eng.player.data.get("equipped") or {}).get("weapon")
-                  or "bare hands")
         sky = ctx.get("weather")
         sky_line = f"SKY: {sky}\n" if sky else ""
         user = (f"LOCATION: {ctx['room_name']}\n"
@@ -316,7 +309,6 @@ class Game:
                 f"PRESENT: {ctx['npc_presence']}\n"
                 f"CONTENTS: {ctx.get('room_contents', 'nothing of note')}\n"
                 + sky_line +
-                f"WEAPON: {weapon}\n"
                 f"ENGINE OUTCOME: {event_text}")
         text, err = self.llm.narrate(SYSTEM_NARRATOR, user)
         if err or not text:
@@ -1137,6 +1129,34 @@ class Game:
     def cmd_look(self):
         ui.show_room(self.eng, exits_line=self._exits_line())
 
+    def cmd_appearance(self, arg=None, via_set=False):
+        """Read or set the player's free-text self-description. Bare
+        'appearance' shows it; 'set appearance <text>' (or 'appearance <text>')
+        writes it. NPCs see this in conversation, so it is the player's handle
+        on how the city perceives them - basic or detailed, their call."""
+        data = self.eng.player.data
+        cur = (data.get("appearance") or "").strip()
+        text = (arg or "").strip()
+        if via_set:
+            # Arrived via the 'set' verb: the remainder must begin with
+            # 'appearance'. 'set appearance <text>' -> strip the word; a bare
+            # 'set' or 'set <other>' is a nudge, not a write.
+            if not text.lower().startswith("appearance"):
+                ui.warn("Usage: set appearance <text>  (e.g. set appearance "
+                        "a scarred veteran in travel-stained leathers)")
+                return
+            text = text[len("appearance"):].strip()
+        if not text:
+            if cur:
+                ui.say(f"You appear to be: {cur}")
+            else:
+                ui.warn("You have not described yourself yet. "
+                        "'set appearance <text>' to tell the city who you are.")
+            return
+        data["appearance"] = text
+        self.eng.player.save()
+        ui.say(f"You are now seen as: {text}")
+
     def cmd_reset(self):
         """Abandon this run and reset the world to defaults (with confirmation)."""
         ui.warn("Abandon your run? This wipes your character AND the dungeon -")
@@ -1277,10 +1297,14 @@ class Game:
                 ui.warn("  Who do you want to talk to? " + " | ".join(res["choices"]))
             return
         topics = ", ".join(res["knowledge_and_hints"].keys())
+        appearance = (self.eng.player.data.get("appearance") or "").strip()
+        appearance_line = (f" The person before you is: {appearance}."
+                           if appearance else "")
         sheet = (f"NPC: {res['npc_name']}. {res['description']} "
                  f"Traits: {', '.join(res['personality_traits'])}. "
                  f"Knowledge: {json.dumps(res['knowledge_and_hints'])[:500]}. "
-                 f"Party: {res.get('party', 'You are speaking with a single adventurer.')}")
+                 f"Party: {res.get('party', 'You are speaking with a single adventurer.')}"
+                 + appearance_line)
         sys_p = SYSTEM_CONV + "\n" + sheet
         msgs = [{"role": "system", "content": sys_p}]
         ui.warn(f"(conversation with {res['npc_name']} - type your words; 'farewell' to leave)")
@@ -2235,7 +2259,7 @@ class Game:
     # by a room/HUD repaint.
     QUIET_CMDS = ("save", "help", "?", "roll", "narrate",
                   "talk", "shop", "browse", "bash", "jump", "cross",
-                  "doctor", "lore")
+                  "doctor", "lore", "appearance", "set")
     HELP = (
         "FREE COMMANDS (no insight cost):\n"
         "  move      n / s / e / w / u / d   (north, south, east, west, up, down)\n"
@@ -2285,6 +2309,9 @@ class Game:
         "  time      what day is it, and what hour? (no notion of time below)\n"
         "  roll      roll [dN+M] - ad-hoc die roll\n"
         "  status    full character panel\n"
+        "  appearance  how you present yourself to the city (bare to view,\n"
+        "            'set appearance <text>' to change). NPCs see this when you\n"
+        "            talk - as basic or detailed as you like\n"
         "  narrate   toggle LLM prose | save | help | quit\n"
         "  reset     abandon this run & reset the world to defaults (asks first)\n"
         "\n"
@@ -2369,6 +2396,13 @@ class Game:
             self._exit_poi()
         elif verb == "look":
             pass  # the redraw tail below paints the room + HUD
+        elif verb == "appearance":
+            self.cmd_appearance(arg)
+        elif verb == "set":
+            # 'set appearance <text>' - the remainder after 'set' is
+            # 'appearance <text>'; cmd_appearance(via_set=True) strips the word
+            # and nudges on anything else.
+            self.cmd_appearance(arg, via_set=True)
         elif verb in ("inv", "inventory"):
             self.cmd_inventory()
         elif verb == "equip":

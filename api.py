@@ -681,6 +681,17 @@ def image_generate(req: ImageGenReq):
         # Add timestamp to bust browser cache
         import time
         result["image_url"] = f"/images/{fname}?t={int(time.time())}"
+        # A successful player portrait doubles as a self-description: fold the
+        # prompt into the appearance field so conversation NPCs sense who they
+        # are talking to. (The image itself is for the player's eyes; the text
+        # is what the LLM can actually use.)
+        if req.type == "player":
+            try:
+                game = _current_game()
+                game.eng.player.data["appearance"] = prompt.strip()
+                game.eng.player.save()
+            except Exception as e:
+                print(f"[image_gen] could not save player appearance: {e}")
     return JSONResponse(result)
 
 

@@ -1106,6 +1106,10 @@ def default_player_data():
         "memory_stones": [],  # Collected Memory Stone Fragment IDs
         "memory_stones_returned": [],  # Returned to High Priestess
         "mount": None,  # Current mount name (e.g., "Horse, Riding") or None
+        # Free-text self-description shown to NPCs in conversation. The player
+        # owns it ('set appearance <text>'); a portrait generation also writes
+        # its prompt here. Basic or detailed - the player's call.
+        "appearance": "a hooded wanderer in a plain cloth robe",
     }
 
 
