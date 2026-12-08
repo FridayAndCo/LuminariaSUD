@@ -1700,7 +1700,12 @@ def room_features(room):
         else:
             feats.append(f"a {cont}" + (" (locked)" if locked else ""))
     if room.get("trap") and not room.get("disarmed"):
-        feats.append(f"a trap in the floor ({room.get('trap_type', 'a hidden trigger')})")
+        # Deliberately VAGUE: the room panel must not name the trap or its type
+        # (that spoils the discovery and tells the player what they're defusing
+        # before they've searched). The type is revealed only by 'search' /
+        # 'disarm'. A soft "something feels off" hint is enough - and it still
+        # lets the improvise LLM know a trap may be here without spoiling it.
+        feats.append("something about the floor feels subtly wrong")
     if room.get("shrine") or room.get("type") == "Shrine":
         feats.append("a shrine/altar")
     if room.get("signpost"):
