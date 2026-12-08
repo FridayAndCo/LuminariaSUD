@@ -450,7 +450,7 @@ class Game:
             ui.warn("No insight charges left - the party holds (sleep to recover).")
             return
         self.insight -= 1
-        ui.warn(f"improvise - insight charges left: {self.insight}")
+        ui.debug(f"improvise - insight charges left: {self.insight}")
         ctx = self.eng.get_scene_context()
         p = actor.data
         is_sat = actor is not self.eng.player
@@ -473,7 +473,7 @@ class Game:
         text, log = self.llm.improvise(msgs, T.SCHEMAS, dispatch,
                                        max_steps=self.cfg.get("max_improvise_steps", 5))
         for line in log:
-            ui.warn(f"  \u00b7 {line}")
+            ui.debug(f"  \u00b7 {line}")
         if text:
             ui.narration(text)
             self.last_narration = text
@@ -1069,7 +1069,7 @@ class Game:
             ui.warn("You hold your tongue - the fight waits.")
             return "failed"
         self.insight -= 1
-        ui.warn(f"parley - insight charges left: {self.insight}")
+        ui.debug(f"parley - insight charges left: {self.insight}")
         m = re.search(r"(\d+)", raw)
         gold_offered = int(m.group(1)) if m else 0
         p = self.eng.player.data
@@ -1104,7 +1104,7 @@ class Game:
         text, log = self.llm.improvise(msgs, T.COMBAT_SCHEMAS, disp,
                                        max_steps=self.cfg.get("max_improvise_steps", 5))
         for line in log:
-            ui.warn(f"  \u00b7 {line}")
+            ui.debug(f"  \u00b7 {line}")
         verdict = self.eng.last_parley_verdict
         if not verdict:
             # The LLM narrated without calling the tool - resolve mechanically.
@@ -1915,7 +1915,7 @@ class Game:
         text, log = self.llm.improvise(msgs, T.SCHEMAS, self.dispatch,
                                        max_steps=self.cfg.get("max_improvise_steps", 5))
         for line in log:
-            ui.warn(f"  \u00b7 {line}")
+            ui.debug(f"  \u00b7 {line}")
         if text:
             ui.narration(text)
             self.last_narration = text

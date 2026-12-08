@@ -251,7 +251,7 @@
 <body>
 <div id="page-bg"></div>
 <div class="wrap">
-  <header><h1>LUMINARIA</h1><span class="sub">the city that forgets itself</span><span id="busydot" title="the game is working"></span><span id="clock" class="sub" style="margin-left:auto"></span><span id="modebadge" class="sub"></span><span id="musicwrap" class="sub"><button id="musicbtn" type="button" title="procedural music">♪ off</button><input id="musicvol" type="range" min="0" max="100" value="50" title="music volume"></span><span class="sub">v0.6.1</span></header>
+  <header><h1>LUMINARIA</h1><span class="sub">the city that forgets itself</span><span id="busydot" title="the game is working"></span><span id="clock" class="sub" style="margin-left:auto"></span><span id="modebadge" class="sub"></span><span id="musicwrap" class="sub"><button id="musicbtn" type="button" title="procedural music">♪ off</button><input id="musicvol" type="range" min="0" max="100" value="50" title="music volume"></span><span class="sub">v0.7.0</span></header>
   <div id="left">
     <div id="room" class="panel"><h2>Room</h2><div id="roombadge" style="display:none"></div><div id="roombody"></div></div>
     <div id="inv" class="panel"><h2>Inventory</h2><div id="invbody"></div></div>
@@ -334,7 +334,12 @@ let MODE = 'single';            // 'single' | 'multi'
 let ROLE = 'P1';                // 'P1' (Caller) | 'P2' | 'P3' | 'P4'
 let CLIENT_ID = 'luminaria_' + Math.random().toString(36).slice(2,10);
 
-function addLine(e){
+// v0.7.0: the log is backed by _logEvents so the Debug toggle can re-render it.
+// Standard view hides events tagged debug:true (plumbing); Debug shows all.
+let _logEvents = [];
+let _debugMode = false;
+function _passesDebug(e){ return _debugMode || !e.debug; }
+function buildLine(e){
   const d = document.createElement('div');
   if(e.level==='panel'){ d.className='panel-'+(e.kind||'x'); d.textContent=(e.title?('['+e.title+'] '):'')+e.text; }
   else { d.className='line '+(e.level||'say'); d.textContent=e.text; }
@@ -388,7 +393,29 @@ function addLine(e){
       }
     }
   }
-  $('#log').appendChild(d); $('#log').scrollTop=$('#log').scrollHeight;
+  return d;
+}
+function addLine(e){
+  _logEvents.push(e);
+  if(_passesDebug(e)){
+    $('#log').appendChild(buildLine(e));
+    $('#log').scrollTop=$('#log').scrollHeight;
+  }
+}
+// Re-render the whole log from _logEvents (used when the Debug toggle flips).
+function renderLog(){
+  const log = $('#log');
+  log.innerHTML = '';
+  _logEvents.filter(_passesDebug).forEach(e => log.appendChild(buildLine(e)));
+  log.scrollTop = log.scrollHeight;
+}
+function setDebug(on){
+  _debugMode = on;
+  try { localStorage.setItem('luminaria_debug', on ? '1' : '0'); } catch(e){}
+  const b = $('#dbgbtn');
+  if(b){ b.textContent = 'Debug: ' + (on ? 'On' : 'Off');
+         b.className = 'abtn ' + (on ? 'narrate on' : 'narrate off'); }
+  renderLog();
 }
 function setBusy(b){
   busy = b;
@@ -565,6 +592,7 @@ function renderActions(s){
      + abtnHtml('save','Save',acts)
      + abtnHtml('reset','Reset',acts)
      + abtnHtml('narrate', s.narrate ? 'Narrate: On' : 'Narrate: Off', acts, 'narrate '+(s.narrate?'on':'off'))
+     + '<button class="abtn ' + (_debugMode ? 'narrate on' : 'narrate off') + '" id="dbgbtn" onclick="setDebug(!_debugMode)">Debug: ' + (_debugMode ? 'On' : 'Off') + '</button>'
      + abtnHtml('roll','Roll',acts)
      + '</div></div>';
   el.innerHTML = h;
@@ -844,6 +872,9 @@ function _saveImgState(){
   try { localStorage.setItem('lum_img', JSON.stringify(_imgState)); } catch(e){}
 }
 _loadImgState();
+
+// v0.7.0: restore the Debug-mode preference (default OFF = Standard view).
+try { _debugMode = localStorage.getItem('luminaria_debug') === '1'; } catch(e){}
 
 function _applyBackground(url){
   _imgState.background = url;

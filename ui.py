@@ -56,10 +56,12 @@ _COLOR = {"say": "green", "warn": "yellow", "bad": "red",
           "narration": "magenta italic"}
 
 
-def _out(level, text):
-    """Route a message to the sink. Terminal renders rich colour; API buffers text."""
+def _out(level, text, debug=False):
+    """Route a message to the sink. Terminal renders rich colour; API buffers
+    text. debug=True marks plumbing (tool traces, stat dumps) that the web UI
+    hides unless Debug mode is on; the terminal always shows it."""
     if _is_api():
-        SINK.emit(level, text)
+        SINK.emit(level, text, debug=debug)
     elif RICH:
         console.print(f"[{_COLOR.get(level, 'white')}]{text}[/]")
     else:
@@ -161,7 +163,9 @@ def show(engine, narration=None, plain=False, insight=None, insight_max=None):
         console.print(Panel(text, title="LUMINARIA", border_style="cyan",
                             box=box.ROUNDED))
     else:
-        SINK.panel("hud", text, title="LUMINARIA")
+        # The HUD dump is plumbing (the web UI has dedicated Inventory/Character
+        # panels), so tag it debug - hidden in the Standard view.
+        SINK.panel("hud", text, title="LUMINARIA", debug=True)
 
 
 def show_room(engine, narration=None, exits_line=None):
@@ -196,7 +200,9 @@ def show_room(engine, narration=None, exits_line=None):
         body += f"\nParty: {', '.join(bits)}  (co-located at the Caller)"
 
     if _is_api():
-        SINK.panel("room", body, title=room)
+        # The log's room dump is redundant with the live left Room panel, so tag
+        # it debug - hidden in the Standard view (the narration still shows).
+        SINK.panel("room", body, title=room, debug=True)
         if narration:
             SINK.emit("narration", narration)
         return
@@ -221,6 +227,13 @@ def say(text):
 
 def warn(text):
     _out("warn", text)
+
+
+def debug(text):
+    """Plumbing / diagnostic output. Hidden in the web Standard view; always
+    visible in Debug mode and in the terminal. Use for LLM tool traces,
+    insight counters, raw dumps - anything a playtester should not parse."""
+    _out("warn", text, debug=True)
 
 
 def bad(text):

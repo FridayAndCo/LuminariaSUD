@@ -160,6 +160,30 @@ def _snapshot_safe():
     return _last_snapshot
 
 
+def _publish_snapshot():
+    """Read a fresh snapshot WITHOUT the exclusive lock and store it as the
+    last-good snapshot.
+
+    This is only safe at a point where the engine is NOT mutating - i.e. the
+    worker is blocked in QIO.prompt() waiting for player input. At that moment
+    the game state is stable, so a lock-free read is consistent. This is how the
+    web Room panel + HP bar stay live during a long command (combat in
+    particular): the worker holds _lock for the whole command, so _snapshot_safe
+    would otherwise return a frozen pre-combat snapshot. Wired as
+    QIO.pre_prompt_hook so it fires right before the worker blocks on a prompt.
+    """
+    global _last_snapshot
+    try:
+        _last_snapshot = _current_game().snapshot()
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        # Keep the previous last-good snapshot on error; do not 500 the worker.
+
+
+QIO.pre_prompt_hook = _publish_snapshot
+
+
 # ---- worker thread ----
 def _worker():
     global _busy
@@ -247,7 +271,7 @@ class ClaimReq(BaseModel):
 
 
 # ---- app ----
-app = FastAPI(title="LuminariaSUD API", version="0.6.1")
+app = FastAPI(title="LuminariaSUD API", version="0.7.0")
 
 # Serve generated images as static files (v0.4.9 image gen)
 from pathlib import Path as _Path
@@ -540,7 +564,7 @@ class ImageGenReq(BaseModel):
 @app.get("/api/version")
 def get_version():
     """Return API version for debugging."""
-    return {"version": "0.6.1", "timestamp": "2026-12-07T17:00:00"}
+    return {"version": "0.7.0", "timestamp": "2026-12-07T17:00:00"}
 
 @app.post("/api/image/generate")
 def image_generate(req: ImageGenReq):

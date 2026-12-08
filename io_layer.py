@@ -35,12 +35,13 @@ import threading
 class TerminalIO:
     """Passthrough sink - reproduces the old print()/input() behaviour."""
 
-    def emit(self, level, text):
+    def emit(self, level, text, debug=False):
+        # debug is ignored here - the terminal always shows everything.
         print(text)
 
-    def panel(self, kind, text, title=None):
+    def panel(self, kind, text, title=None, debug=False):
         # ui.py has already rendered the panel (rich or plain) and just hands
-        # us finished text for the terminal.
+        # us finished text for the terminal. debug is ignored (always shown).
         print(text)
 
     def prompt(self, text):
@@ -82,6 +83,9 @@ class QueueIO:
         self._prompt_q = queue.Queue()
         self._awaiting = False
         self._prompt_text = None
+        # Set by the API to publish a fresh snapshot just before the worker
+        # blocks on a prompt (a stable point - see prompt()).
+        self.pre_prompt_hook = None
         # The chat bus + satellite lock-in append from API threads while the
         # worker thread is also emitting, so the log is guarded by a lock.
         self._lock = threading.RLock()
@@ -100,15 +104,25 @@ class QueueIO:
     def end_command(self):
         return list(self._buf)
 
-    def emit(self, level, text):
-        self._append({"level": level, "text": text})
+    def emit(self, level, text, debug=False):
+        self._append({"level": level, "text": text, "debug": debug})
 
-    def panel(self, kind, text, title=None):
-        self._append({"level": "panel", "kind": kind, "title": title, "text": text})
+    def panel(self, kind, text, title=None, debug=False):
+        self._append({"level": "panel", "kind": kind, "title": title,
+                      "text": text, "debug": debug})
 
     def prompt(self, text):
         self._prompt_text = text
         self._append({"level": "prompt", "text": text})
+        # Publish a fresh snapshot at this stable point (the engine is about to
+        # block waiting for input, so nothing is mutating). This is how the web
+        # Room panel + HP bar stay live during a long command like combat, which
+        # otherwise holds the game lock and freezes _snapshot_safe.
+        if self.pre_prompt_hook:
+            try:
+                self.pre_prompt_hook()
+            except Exception:
+                pass
         self._awaiting = True
         try:
             answer = self._prompt_q.get()
