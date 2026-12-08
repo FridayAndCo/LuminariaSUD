@@ -2701,7 +2701,8 @@ class Game:
             "poi_type": poi_type,
             "depth": depth,
             "shrine": shrine,
-            "combat": bool(self.eng.combat_state),
+            "combat": any(k.startswith(room_id + "|")
+                          for k in self.eng.combat_state),
             "monster": enc,
             "night": "Night" in tod,
             "dusk": "Evening" in tod,

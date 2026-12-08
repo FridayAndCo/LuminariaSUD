@@ -1089,7 +1089,7 @@ class DungeonGenerator:
 def default_player_data():
     """The pristine starting character (used on first run and on 'reset')."""
     return {
-        "max_hp": 10, "hp": 10, "satiety": 100, "max_satiety": 100,
+        "max_hp": 12, "hp": 12, "satiety": 100, "max_satiety": 100,
         "item_ages": {},
         "virtue": 0, "gold": 100, "status_effects": [],
         "virtue_ledger": {"day": 0, "last_stand": 0, "floors": []},
@@ -1117,14 +1117,29 @@ class PlayerState:
         # the Caller in multi mode, which set_mode already re-pointed).
         self.file = file if file is not None else PLAYER_FILE
         self.data = default_player_data()
-        self.load()
+        _loaded = self.load()
+        # refresh_derived_stats() recomputes max_hp from CON but ALSO resets
+        # hp = max_hp (which die()/respawn and the disease-cure paths rely on).
+        # On LOAD that would instantly heal a wounded character every time the
+        # page refreshed (the game is rebuilt on reload). When a save was loaded,
+        # preserve its HP across the refresh (clamped to the recomputed max_hp)
+        # so a reload keeps your wounds. A FRESH character (no save) still gets
+        # full HP from the refresh - default_player_data's hp/max_hp (10/10) does
+        # not match the CON-derived max_hp, so we must not preserve it.
+        _loaded_hp = self.data.get("hp")
         self.refresh_derived_stats()
+        if _loaded and isinstance(_loaded_hp, int):
+            self.data["hp"] = max(0, min(self.data["max_hp"], _loaded_hp))
 
     def load(self):
+        """Load the save file. Returns True if a save was actually read (so the
+        caller can tell a resumed character from a fresh one)."""
+        loaded = False
         if os.path.exists(self.file):
             try:
                 with open(self.file, "r") as f:
                     self.data.update(json.load(f))
+                loaded = True
             except json.JSONDecodeError:
                 pass
         self.data.setdefault("time", {"day": 1, "phase": 0, "tick": 0})
@@ -1132,6 +1147,7 @@ class PlayerState:
         # Save foundation (v0.3.18): stamp the version and run any migration
         # the on-disk format needs. Old saves have no field -> BASE.
         self._migrate_player()
+        return loaded
 
     def _migrate_player(self):
         """Bring an older player save up to SAVE_VERSION. Each step is keyed
@@ -4011,13 +4027,13 @@ class GameEngine:
             # open: go up
             tx, ty, tz = -1, -1, 1
         elif direction in current_room.get("doors", {}):
-            door = current_room["doors"][direction]
-            if door.get("state") == "locked":
-                return {"error": f"The door to the {direction} is locked. "
-                                 "('open to try - a key or lockpick may serve.')",
-                        "position": current_pos, "room": current_room}
-            return {"error": f"A closed door stands to the {direction}. Try 'open {direction.lower()}'.",
-                    "position": current_pos, "room": current_room}
+            # Clicking / moving into a closed or locked door ACTS on it instead
+            # of just re-confirming it is shut: open_door opens a closed door,
+            # and for a locked one tries a key first, then a lockpick (DEX vs
+            # DC). The door yields but the player does not pass through in the
+            # same action - they move again to walk through the now-open way.
+            door_msg = self.open_door(direction)
+            return {"error": door_msg, "position": current_pos, "room": current_room}
         elif direction in current_room.get("obstacles", {}):
             ob = current_room["obstacles"][direction]
             if ob.get("name", "") in self.GAP_OBSTACLES and self._buff_active("Fly", "Levitate"):
@@ -8419,14 +8435,16 @@ class GameEngine:
         return self.DIR_ALIASES.get(str(word).strip().lower())
 
     def _edge_rooms(self, rid, direction):
-        """Live room dicts on both sides of an edge, or None."""
-        near = self.world.rooms.get(rid)
+        """Live room dicts on both sides of an edge, or None. POI/town aware:
+        resolves through _authoritative_room so town rooms (town_rooms) and POI
+        rooms (poi_rooms) work, not just the main dungeon (rooms)."""
+        near = self._authoritative_room(rid)
         if not near:
             return None
         entry = (near.get("exits", {}).get(direction)
                  or near.get("doors", {}).get(direction, {}).get("to")
                  or near.get("obstacles", {}).get(direction, {}).get("to"))
-        far = self.world.rooms.get(entry) if entry else None
+        far = self._authoritative_room(entry) if entry else None
         if far is None:
             return None
         back = {"North": "South", "South": "North", "East": "West", "West": "East"}.get(direction)
@@ -8452,7 +8470,7 @@ class GameEngine:
         or a lockpick. Obstacles answer with a hint, not a hinge."""
         pos = self.player.data["position"]
         rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
-        room = self.world.rooms.get(rid)
+        room = self._authoritative_room(rid)
         if room is None:
             return "No door here - you are in town."
         direction = self._resolve_direction(direction_word)
@@ -8481,8 +8499,7 @@ class GameEngine:
         found_key = next((k for k in KEY_DATA if inventory.get(k, 0) > 0), None)
         if found_key:
             self.player.remove_item(found_key, 1)
-            door["state"] = "closed"
-            pair[1]["doors"].get(pair[2], {})["state"] = "closed"
+            self._promote_edge(pair, direction)
             self.world.save()
             return f"You turn the {found_key} (consumed) - the door to the {direction} stands open."
         if inventory.get("Lockpick", 0) > 0:
@@ -8491,8 +8508,7 @@ class GameEngine:
             self.player.update_satiety(-1)
             roll = self.roll_dice(20, self.get_stat_bonus("DEX"))
             if roll >= dc:
-                door["state"] = "closed"
-                pair[1]["doors"].get(pair[2], {})["state"] = "closed"
+                self._promote_edge(pair, direction)
                 self.world.save()
                 return (f"You coax the tumblers with your lockpick (roll {roll} vs DC {dc}) - "
                         f"the door to the {direction} stands open.")
@@ -8508,7 +8524,7 @@ class GameEngine:
         stays in your hand). v0.3.25."""
         pos = self.player.data["position"]
         rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
-        room = self.world.rooms.get(rid)
+        room = self._authoritative_room(rid)
         if room is None:
             return "No door here - you are in town."
         direction = self._resolve_direction(direction_word)
