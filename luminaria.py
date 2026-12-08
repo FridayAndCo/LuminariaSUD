@@ -1285,7 +1285,122 @@ class Game:
             return
         res = self.eng.player.drop_pickup(pos["x"], pos["y"], pos["z"], match)
         (ui.say if res.get("success") else ui.warn)(res.get("message", str(res)))
+    # ---- NPC memory ledger (v0.7.3) -------------------------------------
+    # A small, bounded per-NPC memory stored in PLAYER STATE (not world state):
+    # these are YOUR relationships, so dying - which resets the character - also
+    # costs you the rapport you built. Deliberately lightweight: a short rolling
+    # list of facts (last few, FIFO) plus a rapport integer. No RAG, no server,
+    # no embeddings - just a curated slice injected into the conversation sheet
+    # so an NPC can recall shared history and regard you accordingly.
+    NPC_MEMORY_MAX_FACTS = 5      # keep the last N facts per NPC (FIFO)
+    NPC_MEMORY_RAPPORT_CAP = 5    # rapport clamps to [-cap, +cap]
 
+    def _npc_memory(self, npc_name):
+        """Return (and lazily create) the memory record for one NPC."""
+        mem = self.eng.player.data.setdefault("npc_memory", {})
+        rec = mem.get(npc_name)
+        if rec is None:
+            rec = {"facts": [], "rapport": 0, "last_met": None}
+            mem[npc_name] = rec
+        return rec
+
+    def _remember(self, npc_name, fact):
+        """Append a one-line fact to an NPC's memory (bounded FIFO). A fact is
+        a short, concrete thing that happened between you - 'gave alms (3 gold)',
+        'took their task', 'bought a potion'. Keeps the last N."""
+        if not fact:
+            return
+        rec = self._npc_memory(npc_name)
+        facts = rec.setdefault("facts", [])
+        fact = fact.strip()
+        if fact and fact not in facts:        # no exact duplicates
+            facts.append(fact)
+            # FIFO cap: drop the oldest beyond the limit.
+            while len(facts) > self.NPC_MEMORY_MAX_FACTS:
+                facts.pop(0)
+        rec["last_met"] = self._time_string()
+        self.eng.player.save()
+
+    def _rapport(self, npc_name, delta):
+        """Nudge an NPC's regard for you by delta, clamped to +/- cap. Positive
+        for kindness (alms, a bought potion, a task completed); negative for
+        betrayal (a task abandoned). The NPC's tone in conversation follows."""
+        rec = self._npc_memory(npc_name)
+        cap = self.NPC_MEMORY_RAPPORT_CAP
+        rec["rapport"] = max(-cap, min(cap, rec.get("rapport", 0) + delta))
+        self.eng.player.save()
+
+    def _rapport_word(self, rapport):
+        """Render a rapport integer as a single word the sheet can carry."""
+        if rapport >= 3:
+            return "warmly"
+        if rapport >= 1:
+            return "favorably"
+        if rapport <= -3:
+            return "with hostility"
+        if rapport <= -1:
+            return "warily"
+        return "neutrally"
+
+    def _memory_sheet_line(self, npc_name):
+        """Build the 'you have met before' line for the conversation sheet, or
+        '' if you have no memory of this NPC. Carries the top facts and the
+        NPC's regard for you, so the LLM can recall shared history and color its
+        tone accordingly."""
+        rec = self.eng.player.data.get("npc_memory", {}).get(npc_name)
+        if not rec:
+            return ""
+        facts = rec.get("facts", [])
+        rapport = rec.get("rapport", 0)
+        word = self._rapport_word(rapport)
+        parts = []
+        if facts:
+            shown = facts[-3:]                # the most recent few
+            parts.append("You recall: " + "; ".join(shown) + ".")
+        parts.append(f"They regard you {word}.")
+        return " " + " ".join(parts)
+
+    def _time_string(self):
+        """A short 'Day N, Phase' string for the memory's last_met stamp."""
+        t = self.eng.player.data.get("time", {})
+        day = t.get("day", 1)
+        phase = t.get("phase", 0)
+        names = E.TIME_PHASES
+        return f"Day {day}, {names[phase] if 0 <= phase < len(names) else 'some hour'}"
+
+    def _record_conversation_memory(self, npc_name, turns, mech_facts):
+        """Leave a mark of a conversation in an NPC's memory. Mechanical facts
+        (a task taken, a potion bought) are stored directly - they are concrete
+        and free. The conversation itself is distilled by ONE cheap LLM call
+        into a single short fact (not one per exchange), so talking to someone
+        leaves a trace they can recall next time without bloating the prompt."""
+        # 1. Mechanical facts: concrete, reliable, no LLM needed.
+        for fact in mech_facts:
+            self._remember(npc_name, fact)
+        # 2. Conversation summary: one LLM call, only if there was real talk.
+        if not turns or not self.llm_ready:
+            return
+        # Keep the exchange small for the summariser: the last few turns.
+        recent = turns[-6:]
+        transcript = "\n".join(
+            f"player: {p}\n{npc_name}: {r}" for p, r in recent)
+        system = (
+            "You distil a short roleplay conversation into ONE brief memory fact "
+            "for an NPC's ledger. Output ONLY the fact - a single short phrase in "
+            "past tense, third person about the player (e.g. 'asked about the "
+            "Quiet Quarter', 'gave news of a strange light', 'spoke of leaving the "
+            "city'). No preamble, no quotes, no full sentence. If the exchange "
+            "carried no memorable content, output exactly: none")
+        user = f"A conversation between the player and {npc_name}:\n{transcript}"
+        reply = self.llm.chat(
+            [{"role": "system", "content": system},
+             {"role": "user", "content": user}],
+            max_tokens=60)
+        fact = ""
+        if "error" not in reply:
+            fact = (reply.get("content") or "").strip().strip('"\'.').strip()
+        if fact and fact.lower() != "none":
+            self._remember(npc_name, fact)
 
     def cmd_talk(self, name=None):
         """Conversational sub-loop. Free - never costs an insight charge.
@@ -1309,11 +1424,15 @@ class Game:
             knowledge_str = " ".join(f"{k}: {v}" for k, v in hints.items())
         else:
             knowledge_str = "none in particular"
+        # The player's memory of this NPC (if any): recalled facts + the NPC's
+        # regard for them. Lets the NPC reference shared history and color its
+        # tone. Empty on a first meeting.
+        memory_line = self._memory_sheet_line(res["npc_name"])
         sheet = (f"NPC: {res['npc_name']}. {res['description']} "
                  f"Traits: {', '.join(res['personality_traits'])}. "
                  f"Knowledge: {knowledge_str} "
                  f"Party: {res.get('party', 'You are speaking with a single adventurer.')}"
-                 + appearance_line)
+                 + appearance_line + memory_line)
         sys_p = SYSTEM_CONV + "\n" + sheet
         msgs = [{"role": "system", "content": sys_p}]
         ui.warn(f"(conversation with {res['npc_name']} - type your words; 'farewell' to leave)")
@@ -1373,6 +1492,11 @@ class Game:
                 msgs.pop()
         exchanges = 0
         max_exchanges = self.cfg.get("conversation_max_exchanges", 30)
+        # Memory capture: the player's lines + the NPC's replies, and any
+        # mechanical facts (a task taken, a potion bought) that happen inline.
+        # Distilled into one fact when the conversation ends.
+        turns = []
+        mech_facts = []
         while exchanges < max_exchanges:
             try:
                 line = ui.prompt("  you > ").strip()
@@ -1398,7 +1522,12 @@ class Game:
                     self.cmd_shop()
                     continue
                 if head in ("buy", "sell"):
+                    before_gold = self.eng.player.data.get("gold", 0)
                     self._cmd_trade(head, w0[1].strip() if len(w0) > 1 else "")
+                    # Record a mechanical fact if the trade actually went through.
+                    if self.eng.player.data.get("gold", 0) != before_gold:
+                        mech_facts.append(
+                            f"bought from them" if head == "buy" else "sold to them")
                     continue
             # A pending quest offer is answered mechanically - the engine
             # holds the offer; the LLM only voices the citizen.
@@ -1406,6 +1535,8 @@ class Game:
                 low = line.lower().strip().rstrip(".!?")
                 if low in ("yes", "y", "accept", "i will", "deal", "agreed"):
                     ui.say("  " + str(self.eng.accept_quest().get("message", "")))
+                    mech_facts.append("took their task")
+                    self._rapport(res["npc_name"], 1)
                     continue
                 if low in ("no", "n", "decline", "refuse", "not now"):
                     ui.say("  " + str(self.eng.decline_quest().get("message", "")))
@@ -1422,10 +1553,13 @@ class Game:
                 continue
             msgs.append({"role": "assistant", "content": text})
             ui.say(f"  {res['npc_name']}: {text}")
+            turns.append((line, text))
             exchanges += 1
             if "FAREWELL" in text.upper():
                 ui.say(f"  You part ways with {res['npc_name']}.")
                 break
+        # --- End of conversation: leave a mark in the NPC's memory. ---
+        self._record_conversation_memory(res["npc_name"], turns, mech_facts)
 
     def cmd_lore(self, arg=None):
         """Ask the world a question (grounded lore, engine authority). Free -
@@ -1513,6 +1647,11 @@ class Game:
             ui.warn("Usage: quest | quest accept | quest decline | quest abandon | quest decide <option>")
             return
         (ui.say if res.get("success") else ui.warn)(res.get("message", str(res)))
+        # Abandoning a task is a betrayal: the giver remembers, and their regard
+        # for you cools. (Only on a successful abandon, and only if there was a
+        # giver to betray.)
+        if sub == "abandon" and res.get("success") and res.get("giver"):
+            self._rapport(res["giver"], -2)
 
     def cmd_search(self, arg=None):
         room = self._room()
@@ -2431,6 +2570,13 @@ class Game:
         elif verb == "alms":
             res = self.eng.alms(arg)
             (ui.say if res.get("success") else ui.warn)(res.get("message", str(res)))
+            # A successful gift is a kind act the beggar remembers: record it and
+            # warm their regard. (The engine gates alms to the beggar's room, so
+            # the recipient is always Aelric.)
+            if res.get("success"):
+                self._remember("Aelric the Beggar",
+                               f"gave alms ({res.get('amount', arg)} gold)")
+                self._rapport("Aelric the Beggar", 1)
         elif verb == "confess":
             res = self.eng.confess()
             (ui.say if res.get("success") else ui.warn)(res.get("message", str(res)))
@@ -2552,6 +2698,13 @@ class Game:
         done = self.eng.check_quest_completion()
         if done:
             ui.say(done["message"])
+            # A completed quest is the biggest relationship moment: the giver
+            # remembers the deed, and their regard for you rises.
+            giver = done.get("giver")
+            if giver:
+                self._remember(giver,
+                               f"completed their task '{done.get('title', '')}'")
+                self._rapport(giver, 2)
         if verb in self.MOVE_VERBS:
             # _move already painted the room panel (with narration)
             if self.should_improvise() and self.insight > 0 and self.llm_ready:

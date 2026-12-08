@@ -6989,7 +6989,7 @@ class GameEngine:
                                f"indifference - heaven has already blessed this one today."}
         if amount <= led.get("alms_last", 0):
             self.player.update_gold(-amount)
-            return {"success": True,
+            return {"success": True, "amount": amount,
                     "message": f"You give {amount} gold. The beggar squints at the size of it - "
                                f"a gift greater than {led.get('alms_last')} catches heaven's eye."}
         self.player.update_gold(-amount)
@@ -6997,7 +6997,7 @@ class GameEngine:
         led["alms_last"] = amount
         self.player.save()
         self.player.update_virtue(1)
-        return {"success": True,
+        return {"success": True, "amount": amount,
                 "message": f"You give {amount} gold - more than any gift before it. "
                            f"The beggar's eyes clear for a moment. (Virtue +1)"}
 
@@ -7379,7 +7379,7 @@ class GameEngine:
         else:
             note = " Your virtue is already in the dark; it sinks no further."
         self.player.save()
-        return {"success": True,
+        return {"success": True, "giver": q.get("giver"),
                 "message": f"Quest abandoned: '{q.get('title')}'. All progress is lost."
                            + note + f" (now {self.player.data['virtue']:+d})"}
 
@@ -7461,7 +7461,8 @@ class GameEngine:
         msg = (f"QUEST COMPLETE: '{q.get('title')}' - {q.get('giver')} "
                f"accepts your service. (Virtue +{reward}"
                + (f", +{gold} gold" if gold else "") + ")")
-        return {"success": True, "message": msg, "virtue": reward, "gold": gold}
+        return {"success": True, "message": msg, "virtue": reward,
+                "gold": gold, "giver": q.get("giver"), "title": q.get("title")}
 
     # --- Conversation + social quest tools (v0.3.21) ---------------------
     # The "soft" virtue channel: discrete events with a small, bounded
