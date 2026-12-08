@@ -1300,17 +1300,27 @@ class Game:
         appearance = (self.eng.player.data.get("appearance") or "").strip()
         appearance_line = (f" The person before you is: {appearance}."
                            if appearance else "")
+        # Format the hints readably ("Topic: hint") instead of a truncated raw
+        # JSON blob - the old [:500] chop silently dropped most of the knowledge
+        # for 21/34 NPCs and could emit broken JSON. These are curated, bounded
+        # strings, so the full set fits comfortably in a system prompt.
+        hints = res["knowledge_and_hints"]
+        if hints:
+            knowledge_str = " ".join(f"{k}: {v}" for k, v in hints.items())
+        else:
+            knowledge_str = "none in particular"
         sheet = (f"NPC: {res['npc_name']}. {res['description']} "
                  f"Traits: {', '.join(res['personality_traits'])}. "
-                 f"Knowledge: {json.dumps(res['knowledge_and_hints'])[:500]}. "
+                 f"Knowledge: {knowledge_str} "
                  f"Party: {res.get('party', 'You are speaking with a single adventurer.')}"
                  + appearance_line)
         sys_p = SYSTEM_CONV + "\n" + sheet
         msgs = [{"role": "system", "content": sys_p}]
         ui.warn(f"(conversation with {res['npc_name']} - type your words; 'farewell' to leave)")
         if res.get("shop"):
-            ui.warn(f"  {res['npc_name']} has wares for sale - after 'farewell': "
-                    "'shop' to browse, 'buy <item>' to purchase.")
+            ui.warn(f"  {res['npc_name']} has wares for sale - you can trade right "
+                    "here: 'shop' to browse, 'buy <item>' / 'sell <item>' to "
+                    "purchase (no need to say goodbye first).")
         offer = res.get("quest_offer")
         active = res.get("active_quest")
         if offer:
@@ -1362,7 +1372,8 @@ class Game:
                 ui.say(f"  {res['npc_name']} regards you, waiting.")
                 msgs.pop()
         exchanges = 0
-        while exchanges < 30:
+        max_exchanges = self.cfg.get("conversation_max_exchanges", 30)
+        while exchanges < max_exchanges:
             try:
                 line = ui.prompt("  you > ").strip()
             except (EOFError, KeyboardInterrupt):
@@ -1373,7 +1384,9 @@ class Game:
             # Echo the player's words back into the chat window so history
             # doesn't end with "you>" and disappear.
             ui.say(f"  you: {line}")
-            if line.lower() in ("farewell", "bye", "leave", "q", "quit", "exit"):
+            _farewell = line.strip().lower().strip(".!?,;: ")
+            if _farewell in ("farewell", "bye", "goodbye", "leave", "q", "quit",
+                             "exit", "see you", "see ya", "adios", "later"):
                 ui.say(f"  You part ways with {res['npc_name']}.")
                 break
             # A merchant NPC: 'shop'/'buy'/'sell' transact right here instead of

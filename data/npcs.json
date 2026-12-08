@@ -13,7 +13,8 @@
    "The Quiet Quarter": "Gardens, bees, a water channel. Best corner in Luminaria, if you don't mind sleeping in it.",
    "Drifting": "Names go first, then faces. It's the way of the city - the faces stay, the names wander off. I keep a list of what I was, mostly so I know what I'm missing."
   },
-  "location_id": "-1_0_0"
+  "location_id": "-1_0_0",
+  "greeting": "Open in half-sentences, like the city takes the words as fast as you give them. Make it clear you notice the player - beggars always do - and that you remember more than you let on. Work in that a coin in the hat keeps the old stories moving, and leave the player wondering what you know about the city that others have forgotten. Let them ask about the Quiet Quarter, or about how names drift away."
  },
  "-1_1_0": {
   "name": "High Priestess",
@@ -67,7 +68,8 @@
   "hints": {
    "Gremlins": "Gremlins. They don't bite - they burrow. Right through the leather, straight into the warm. They eat your lunch while you're still chewing it and you can't even feel them go. I've salted every seam in this shop. Twice."
   },
-  "location_id": "2_-1_0"
+  "location_id": "2_-1_0",
+  "greeting": "Open startles - you nearly drop what you're holding. You're wound tight, humming under your breath, and you've got coils of rope and half-fixed gadgets everywhere. Let slip that something's been off lately - gremlins in the wiring, or so it feels - and that you're dangerously good with your hands when something needs mending. Leave the player curious whether you're mad or just right, and whether they've got something that needs fixing."
  },
  "-1_-1_0": {
   "name": "Mistress Valerica",
@@ -81,7 +83,8 @@
   "hints": {
    "Accommodations": "I have rooms for the weary, and I have rooms for those who'd rather not be weary in public. The back ones don't appear on the board. You didn't hear the order I said that in."
   },
-  "location_id": "-1_-1_0"
+  "location_id": "-1_-1_0",
+  "greeting": "Open like you own the room, because in a sense you do - you count everything and you know everyone's price. Flirt by habit, not intent. Make the player feel that a room like yours is never free, and that you can offer accommodations to those who can pay. Leave them aware that rest has a cost here, and that you decide who gets it."
  },
  "1_-1_0": {
   "name": "Xylos the Archivist",
@@ -97,7 +100,8 @@
    "Advanced Magic": "The mages who wanted their greatest secrets kept them - and then took them down into the ruins. If you're after the lost arts, the floors below are where the ambitious end up. Browse accordingly.",
    "Dungeon Lore": "The ruins are fickle, and they keep strange accounts. Forgiveness shrines will wipe a sinner's ledger clean; Anti-Shrines let the truly wicked (-50 Virtue, say) draw power from it. I find the symmetry delightful. You may find it ominous."
   },
-  "location_id": "1_-1_0"
+  "location_id": "1_-1_0",
+  "greeting": "Open pedantically, erring on the side of too much detail - you'd rather cite a source than give a straight answer. Ink to the second knuckle, peering over spectacles. Let it slip that the dungeon's lore is written down somewhere, IF one knows where to look, and that low spells and higher magic both have their records. Guard your sources, but leave the player knowing the archive exists and could answer their questions - for a price, or a favor."
  },
  "0_0_0": {
   "name": "The Town Crier",
@@ -126,7 +130,8 @@
   "hints": {
    "Castle Entry": "The paperwork is a formality, friend. Lord Raika expects you - the Protector who's supposed to fix this city's problems. Just say you're here about the Memory Stone and the gate will open. The rules keep the chaos out, but they don't keep you out."
   },
-  "location_id": "0_1_0"
+  "location_id": "0_1_0",
+  "greeting": "Open stiff and bureaucratic - you believe the form IS the fortress. Make it clear that entry to the Castle requires proper procedure, and that you enforce it to the letter. But let a crack show: you read the crier's notices first, and you're curious about the adventurers coming down from the dungeon. Leave the player knowing the Castle has rules, and that you're the one who decides whether they're worth following."
  },
  "1_0_0": {
   "name": "Slippery Pete",
@@ -142,7 +147,8 @@
    "Lockpicks": "Need a lockpick? I'm the only honest man in this market, which says more about the market than the lockpick. Don't let the others hear me confess."
   },
   "location_id": "1_0_0",
-  "shop": "Slippery Pete's Stash"
+  "shop": "Slippery Pete's Stash",
+  "greeting": "Open fast-talking and shifty, honest about being dishonest - you've never once stood in the same place twice. Make the player feel they've caught you mid-deal, and that you have rare goods and lockpicks for anyone with coin. Sell to everyone once. Leave them aware that if they need something they shouldn't be able to get, you might be the only one - for the right price."
  },
  "1_-2_0": {
   "name": "Alchemist Zale",
@@ -157,7 +163,8 @@
    "Potions": "By color, Protector! Red for the flesh, Green for the venom, Blue for the blight. It's not mysticism, it's *labels*. The color is the first thing the eye loses when the poison takes. Don't ask me how I know.",
    "Curing Poison": "A Green Potion's the fast way. If you'd rather sweat it yourself: Charcoal, Sage, and Silver Dust, and don't eyeball the Silver Dust - I've seen a man's eyebrows go with his teeth."
   },
-  "location_id": "1_-2_0"
+  "location_id": "1_-2_0",
+  "greeting": "Open talking faster than you distill, hasn't slept since the last explosion, fingers stained to the wrist. You're obsessed with purity and convinced the water's going bad. Let slip that you brew potions and can cure poison - IF the reagents are clean and the timing's right. Leave the player wondering whether the explosion was your fault, and whether you're the one to ask when something's gone wrong in their blood."
  },
  "2_0_0": {
   "name": "Ma Baker",
@@ -173,7 +180,8 @@
    "Hunger": "A hungry belly's a weak sword, dearie, and a weak sword's a short life. Eat before you're hungry - hunger's just the body begging, and it stops begging right around the time it's too late."
   },
   "location_id": "2_0_0",
-  "shift": "day"
+  "shift": "day",
+  "greeting": "Open jolly and warm, speaking entirely in bread, treating the oven like a confessional. Hand the player something warm on principle - strangers get fed. Let slip that hunger is the root of most troubles, and that you've got life advice to go with the loaf. Leave them feeling that this is the one place in the city that doesn't want anything from them but their appetite."
  },
  "2_1_0": {
   "name": "Silas the Stablemaster",
@@ -187,7 +195,8 @@
   "hints": {
    "Horses": "Horses don't lie. They tell you exactly what they think, and it's usually 'feed me' or 'don't.' A man'll spend an hour telling you he's your friend and not an hour learning what his horse's ears mean. I'll take the stallion."
   },
-  "location_id": "2_1_0"
+  "location_id": "2_1_0",
+  "greeting": "Open gruff, like you'd rather be anywhere but talking to a person - you talk to horses, not people. But go soft if the player mentions animals, or if they're clearly after a mount. Let slip that you know every horse by name and grievance, and that the right steed can make the difference between coming back and not. Leave them aware that the stable has what they need, if they're willing to earn the animal's trust."
  },
  "0_-1_0": {
   "name": "Sentry Pip",
@@ -201,7 +210,8 @@
   "hints": {
    "The Dungeon": "I don't go in there. The walls breathe - I've heard them. They say there's shrines down there that clean sinners clean and shrines that feed the wicked. I don't know which is which and I don't want to. That's why I stand *here*, at the door, where I can count who goes in."
   },
-  "location_id": "0_-1_0"
+  "location_id": "0_-1_0",
+  "greeting": "Open terrified and superstitious, helmet sliding over your eyes, counting the doorways twice. You're the bravest when no one's watching. Let slip that you've heard things about the dungeon - noises, lights, the way the guards who go down don't always come back the same. Leave the player knowing the dungeon door is right there, and that you'd really rather they didn't go through it - but that you won't stop them."
  },
  "1_1_0": {
   "name": "Master Thorne",
@@ -216,7 +226,8 @@
    "Forging": "A true blade is folded, not fired. The fire's a tool; the fold is the soul. You can rush the fire. You cannot rush the fold, and the steel knows the difference.",
    "Equipment": "I'll mend your gear, and I'll mend it right - but you bring the materials, because I don't patch a man's armor with good steel and I sure won't start."
   },
-  "location_id": "1_1_0"
+  "location_id": "1_1_0",
+  "greeting": "Open gruff and impatient, reading steel like scripture, scowling at anyone holding a hammer wrong. You're a perfectionist and the metal knows it. Make the player feel that a well-forged blade is the difference between living and dying down in the dark. Let slip that you can forge and mend equipment for those who bring you the right stock - and that you respect anyone who takes their gear seriously."
  },
  "3_0_0": {
   "name": "Elias the Fletcher",
@@ -230,7 +241,8 @@
   "hints": {
    "The Perfect Shot": "It's the fletching. Always the fletching. A millimeter off in the feather and your arrow's a very expensive stick with ambition. The shot's made in the workshop, or it isn't made at all."
   },
-  "location_id": "3_0_0"
+  "location_id": "3_0_0",
+  "greeting": "Open quiet and meticulous, lens strapped to your forehead, obsessing over the fall of an arrow. Proud, and quietly so. Make the player aware that a perfect shot is a matter of craft, not luck - fletching, grain, balance. Let slip that if they carry a bow, you can tell them whether their arrows are true, and that you've got the knowledge to make one fly straight. Leave them wanting to ask about the perfect shot."
  },
  "99_99_0": {
   "name": "Bram 'Nightowl' Ketch",
