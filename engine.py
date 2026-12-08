@@ -1700,12 +1700,31 @@ def room_features(room):
         else:
             feats.append(f"a {cont}" + (" (locked)" if locked else ""))
     if room.get("trap") and not room.get("disarmed"):
-        # Deliberately VAGUE: the room panel must not name the trap or its type
-        # (that spoils the discovery and tells the player what they're defusing
-        # before they've searched). The type is revealed only by 'search' /
-        # 'disarm'. A soft "something feels off" hint is enough - and it still
-        # lets the improvise LLM know a trap may be here without spoiling it.
-        feats.append("something about the floor feels subtly wrong")
+        # Never name the trap or its type here (that spoils the discovery); the
+        # type is revealed only by 'search' / 'disarm' / triggering. Whether a
+        # hint shows at all depends on the trap's inherent stealth:
+        #   obvious -> a clear wrongness, always shown
+        #   subtle  -> a faint wrongness, shown about half the time (deterministic
+        #              per room, so re-looking doesn't flicker)
+        #   hidden  -> nothing; you must search
+        # The hint is deliberately vague either way, and still lets the improvise
+        # LLM know a trap may be here without spoiling it.
+        stealth = TRAP_DATA.get(room.get("trap_type"), {}).get("stealth", "subtle")
+        show = False
+        if stealth == "obvious":
+            show = True
+        elif stealth == "subtle":
+            # Deterministic per-room coin flip so the same room always reads the
+            # same - no flicker on re-look. Uses a stable hash (NOT Python's
+            # randomized hash(), which varies between runs).
+            seed_src = room.get("name", "") + str(room.get("trap_type", ""))
+            show = (int(hashlib.md5(seed_src.encode("utf-8")).hexdigest(), 16) % 2) == 0
+        # hidden -> never shown
+        if show:
+            if stealth == "obvious":
+                feats.append("something about this room is clearly wrong - a trap is likely here")
+            else:
+                feats.append("something about the floor feels subtly wrong")
     if room.get("shrine") or room.get("type") == "Shrine":
         feats.append("a shrine/altar")
     if room.get("signpost"):
@@ -8006,6 +8025,13 @@ class GameEngine:
             if room_id in self.world.rooms:
                 self.world.rooms[room_id]["trap_spotted"] = True
                 self.world.save()
+            stealth = TRAP_DATA.get(trap_type, {}).get("stealth", "subtle")
+            if stealth == "obvious":
+                return (f"Success - though honestly the {trap_type} was hard to "
+                        f"miss once you knew to look for it.")
+            if stealth == "hidden":
+                return (f"Success! After careful probing you finally spotted a "
+                        f"{trap_type} - well-hidden, and easy to walk straight into.")
             return f"Success! You spotted a {trap_type} hidden in the floor/walls."
         if roll <= 5:
             # Fumble: you go poking at a thing you cannot see, and the thing bites.

@@ -1,118 +1,136 @@
 {
-  "Pressure Plate (Darts)": {
-    "damage": 2,
-    "dc": 12,
-    "lethality": "low",
-    "location": "Floor"
-  },
-  "Pit Trap": {
-    "damage": 4,
-    "dc": 10,
-    "lethality": "low",
-    "location": "Floor"
-  },
-  "Tripwire (Falling Rocks)": {
-    "damage": 3,
-    "dc": 13,
-    "lethality": "low",
-    "location": "Floor"
-  },
-  "Poison Needle": {
-    "damage": 1,
-    "effect": "poison",
-    "dc": 15,
-    "lethality": "low",
-    "location": "Chest"
-  },
-  "Mimic Bite": {
-    "damage": 5,
-    "dc": 14,
-    "lethality": "medium",
-    "location": "Chest"
-  },
-  "Flame Vent": {
-    "damage": 6,
-    "dc": 14,
-    "lethality": "medium",
-    "location": "Exit"
-  },
-  "Crushing Wall": {
-    "damage": 10,
-    "dc": 16,
-    "lethality": "high",
-    "location": "Exit"
-  },
-  "Warding Glyph (Curse)": {
-    "damage": 1,
-    "effect": "curse",
-    "dc": 13,
-    "lethality": "low",
-    "location": "Floor"
-  },
-  "Spike Pit": {
-    "damage": 3,
-    "dc": 10,
-    "lethality": "low",
-    "location": "Floor"
-  },
-  "Alarm Bell": {
-    "damage": 0,
-    "effect": "alarm",
-    "dc": 10,
-    "lethality": "low",
-    "location": "Floor"
-  },
-  "Displacement Trap": {
-    "damage": 0,
-    "effect": "displace",
-    "dc": 10,
-    "lethality": "low",
-    "location": "Floor"
-  },
-  "Sleeping Gas Jet": {
-    "damage": 0,
-    "effect": "sleep",
-    "dc": 10,
-    "lethality": "medium",
-    "location": "Floor"
-  },
-  "Diseased": {
-    "damage": 1,
-    "effect": "disease",
-    "dc": 13,
-    "lethality": "medium",
-    "location": "Floor"
-  },
-  "Acid Splash": {
-    "damage": 2,
-    "effect": "acid",
-    "dc": 13,
-    "lethality": "medium",
-    "location": "Floor"
-  },
-  "Falling Block": {
-    "damage": 5,
-    "dc": 12,
-    "lethality": "medium",
-    "location": "Floor"
-  },
-  "Crossbow Bolt Shooter": {
-    "damage": 4,
-    "dc": 13,
-    "lethality": "medium",
-    "location": "Exit"
-  },
-  "Magic Fire Trap": {
-    "damage": 6,
-    "dc": 14,
-    "lethality": "high",
-    "location": "Floor"
-  },
-  "Exploding Chest": {
-    "damage": 8,
-    "effect": "explosive",
-    "dc": 13,
-    "lethality": "high",
-    "location": "Chest"
-  }
+ "Pressure Plate (Darts)": {
+  "damage": 2,
+  "dc": 12,
+  "lethality": "low",
+  "location": "Floor",
+  "stealth": "subtle"
+ },
+ "Pit Trap": {
+  "damage": 4,
+  "dc": 10,
+  "lethality": "low",
+  "location": "Floor",
+  "stealth": "obvious"
+ },
+ "Tripwire (Falling Rocks)": {
+  "damage": 3,
+  "dc": 13,
+  "lethality": "low",
+  "location": "Floor",
+  "stealth": "obvious"
+ },
+ "Poison Needle": {
+  "damage": 1,
+  "effect": "poison",
+  "dc": 15,
+  "lethality": "low",
+  "location": "Chest",
+  "stealth": "hidden"
+ },
+ "Mimic Bite": {
+  "damage": 5,
+  "dc": 14,
+  "lethality": "medium",
+  "location": "Chest",
+  "stealth": "hidden"
+ },
+ "Flame Vent": {
+  "damage": 6,
+  "dc": 14,
+  "lethality": "medium",
+  "location": "Exit",
+  "stealth": "subtle"
+ },
+ "Crushing Wall": {
+  "damage": 10,
+  "dc": 16,
+  "lethality": "high",
+  "location": "Exit",
+  "stealth": "hidden"
+ },
+ "Warding Glyph (Curse)": {
+  "damage": 1,
+  "effect": "curse",
+  "dc": 13,
+  "lethality": "low",
+  "location": "Floor",
+  "stealth": "subtle"
+ },
+ "Spike Pit": {
+  "damage": 3,
+  "dc": 10,
+  "lethality": "low",
+  "location": "Floor",
+  "stealth": "obvious"
+ },
+ "Alarm Bell": {
+  "damage": 0,
+  "effect": "alarm",
+  "dc": 10,
+  "lethality": "low",
+  "location": "Floor",
+  "stealth": "obvious"
+ },
+ "Displacement Trap": {
+  "damage": 0,
+  "effect": "displace",
+  "dc": 10,
+  "lethality": "low",
+  "location": "Floor",
+  "stealth": "hidden"
+ },
+ "Sleeping Gas Jet": {
+  "damage": 0,
+  "effect": "sleep",
+  "dc": 10,
+  "lethality": "medium",
+  "location": "Floor",
+  "stealth": "subtle"
+ },
+ "Diseased": {
+  "damage": 1,
+  "effect": "disease",
+  "dc": 13,
+  "lethality": "medium",
+  "location": "Floor",
+  "stealth": "subtle"
+ },
+ "Acid Splash": {
+  "damage": 2,
+  "effect": "acid",
+  "dc": 13,
+  "lethality": "medium",
+  "location": "Floor",
+  "stealth": "subtle"
+ },
+ "Falling Block": {
+  "damage": 5,
+  "dc": 12,
+  "lethality": "medium",
+  "location": "Floor",
+  "stealth": "obvious"
+ },
+ "Crossbow Bolt Shooter": {
+  "damage": 4,
+  "dc": 13,
+  "lethality": "medium",
+  "location": "Exit",
+  "stealth": "subtle"
+ },
+ "Magic Fire Trap": {
+  "damage": 6,
+  "dc": 14,
+  "lethality": "high",
+  "location": "Floor",
+  "stealth": "hidden"
+ },
+ "Exploding Chest": {
+  "damage": 8,
+  "effect": "explosive",
+  "dc": 13,
+  "lethality": "high",
+  "location": "Chest",
+  "stealth": "hidden"
+ }
 }
