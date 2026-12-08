@@ -10,6 +10,9 @@ mines, and towns — and beneath them all, the dungeon floors where the
 world's shattered memories lie. Explore, fight, trade, take quests, and
 chip away at an overarching quest that takes months to finish.
 
+**New to the game?** Read [`MANUAL.md`](MANUAL.md) first — a one-or-two-page
+orientation to the goal, the world, the controls, and your first steps.
+
 ---
 
 ## Gameplay features (what you can do)
