@@ -3345,6 +3345,11 @@ class GameEngine:
             msg = self._tick_wet()
             if msg:
                 self.pending_food_msgs.append(msg)
+        # World-clock (satiety) buffs - e.g. Protection - burn down with the
+        # clock, once per tick.
+        for _ in range(int(ticks)):
+            for msg in self._tick_satiety_buffs():
+                self.pending_food_msgs.append(msg)
         self._inn_tick()
         return rolled
 
@@ -5075,7 +5080,7 @@ class GameEngine:
             "Cure Serious Wounds": lambda: self.player.update_hp(10),
             "Cure Poison": lambda: self._clear_poison(),
             "Light": lambda: self._apply_light_spell(),
-            "Protection": lambda: "Your skin takes on a faint metallic sheen. (AC increased temporarily - handled by AI)",
+            "Protection": lambda: self._spell_protection(),
             "Sleep": lambda: self._spell_sleep(),
             "Hold Person": lambda: self._spell_hold_person(),
             "Web": lambda: self._spell_web(),
@@ -5394,11 +5399,11 @@ class GameEngine:
                     "message": info.get("flavor", "The poison is purged.")
                                + " The scroll crumbles to ash."}
         if spell == "Protection":
-            self._apply_buff("Protection", turns=10, tags={"ac_bonus": 1})
+            effect = self._spell_protection()
             p.remove_item(item_name, 1)
             return {"success": True, "consumed": True,
                     "message": info.get("flavor", "A protective sheen settles over you.")
-                               + " The scroll crumbles to ash. (AC +1, 10 rounds)"}
+                               + " The scroll crumbles to ash. " + effect}
         return {"success": False, "message": f"The scroll's spell ({spell}) is unknown."}
 
     def _use_magic_staff(self, item_name, info, p):
@@ -5551,15 +5556,21 @@ class GameEngine:
     def _int_bonus(self):
         return self.player.data["stats"].get("INT", 10) - 10
 
-    def _apply_buff(self, name, turns, tags=None):
+    def _apply_buff(self, name, turns, tags=None, satiety_ticks=None):
         buffs = self.player.data.setdefault("buffs", [])
         for b in buffs:
             if b.get("name") == name:
                 b["turns"] = max(b.get("turns", 0), int(turns))
+                if satiety_ticks is not None:
+                    b["satiety_ticks"] = max(b.get("satiety_ticks", 0),
+                                             int(satiety_ticks))
                 b["tags"] = tags or b.get("tags", {})
                 self.player.save()
                 return
-        buffs.append({"name": name, "turns": int(turns), "tags": tags or {}})
+        entry = {"name": name, "turns": int(turns), "tags": tags or {}}
+        if satiety_ticks is not None:
+            entry["satiety_ticks"] = int(satiety_ticks)
+        buffs.append(entry)
         self.player.save()
 
     def _get_buff(self, name):
@@ -5569,13 +5580,18 @@ class GameEngine:
         return None
 
     def _tick_buffs(self):
-        """Decrement buff durations on a normal (movement) turn; drop expired."""
+        """Decrement buff durations on a normal (movement) turn; drop expired.
+        Buffs that carry a satiety_ticks field are world-clock buffs and are
+        skipped here (they drain in _tick_satiety_buffs instead)."""
         buffs = self.player.data.get("buffs", [])
         if not buffs:
             return []
         lines = []
         kept = []
         for b in buffs:
+            if "satiety_ticks" in b:
+                kept.append(b)          # world-clock buff: not movement-ticked
+                continue
             b["turns"] = b.get("turns", 0) - 1
             if b["turns"] <= 0:
                 lines.append(f"{b['name']} fades.")
@@ -5585,6 +5601,49 @@ class GameEngine:
         if lines:
             self.player.save()
         return lines
+
+    def _tick_satiety_buffs(self):
+        """Decrement world-clock (satiety) buff durations by one tick and drop
+        expired ones. Called from advance_time, so a Protection-style buff lasts
+        a real amount of in-game time rather than a number of steps. Returns any
+        'fades' lines for the pending-message queue."""
+        buffs = self.player.data.get("buffs", [])
+        if not buffs:
+            return []
+        lines = []
+        kept = []
+        for b in buffs:
+            if "satiety_ticks" not in b:
+                kept.append(b)          # movement-ticked buff: left alone
+                continue
+            b["satiety_ticks"] = b.get("satiety_ticks", 0) - 1
+            if b["satiety_ticks"] <= 0:
+                lines.append(f"{b['name']} fades.")
+            else:
+                kept.append(b)
+        self.player.data["buffs"] = kept
+        if lines:
+            self.player.save()
+        return lines
+
+    def _spell_protection(self):
+        """Protection (v0.7.3): a ward of faint metallic sheen. Grants +1 AC for
+        10 x (INT bonus) satiety ticks, using the STAT-10 calculation for the
+        intelligence bonus (INT - 10, plus any equipment modifier). A caster at
+        INT 10 (bonus 0) still gets the base 10 ticks - the ward never fizzles
+        outright - and a higher INT extends it. The buff is a world-clock buff
+        (satiety_ticks), so it burns down with the world clock, not with steps.
+        """
+        int_bonus = self.get_stat_bonus("INT")
+        # 10 x INT bonus, with a floor of 10 so a low-INT caster still gets a
+        # usable ward (a negative or zero duration would make the spell useless).
+        duration = max(10, 10 * int_bonus)
+        self._apply_buff("Protection", turns=duration,
+                         tags={"ac_bonus": 1}, satiety_ticks=duration)
+        ac = self.calculate_ac()
+        return (f"Your skin takes on a faint metallic sheen. "
+                f"(AC +1 for {duration} ticks - your intellect sustains the ward.) "
+                f"Current AC: {ac}.")
 
     def _room_encounter(self):
         """Live monsters in the current room, as a list (may be empty)."""
