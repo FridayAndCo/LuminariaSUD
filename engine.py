@@ -211,12 +211,17 @@ class NPC:
     }
 
     def __init__(self, name, description, traits, hints=None, location_id=None,
-                 shop=None, shift="all"):
+                 shop=None, shift="all", greeting=None):
         self.name = name
         self.description = description
         self.traits = traits
         self.hints = hints or {}
         self.location_id = location_id
+        # Optional hand-written opening SEED (Ultima-style): tells the LLM what
+        # the NPC should raise in their first line so the player is inclined to
+        # ask a relevant follow-up. It is a directive ("talk about X"), not a
+        # verbatim line - the LLM still voices it in character.
+        self.greeting = greeting
         # Optional key into shop_inventory.json for NPCs who sell wares - a
         # street merchant like Slippery Pete, whose stall lives in a shared
         # street room rather than a dedicated shop room of his own.
@@ -388,7 +393,7 @@ NPC_REGISTRY = {}
 for _rid, _d in _load_json("npcs.json", {}).items():
     NPC_REGISTRY[_rid] = NPC(
         _d["name"], _d["description"], _d["traits"], _d.get("hints"), _d.get("location_id"),
-        shop=_d.get("shop"), shift=_d.get("shift", "all")
+        shop=_d.get("shop"), shift=_d.get("shift", "all"), greeting=_d.get("greeting")
     )
 
 # Reverse lookup for quest turn-in: NPC name -> room id.
@@ -6787,6 +6792,8 @@ class GameEngine:
         result = {"npc_name": npc.name, "description": npc.description,
                   "personality_traits": npc.traits, "knowledge_and_hints": knowledge,
                   "instruction": "Roleplay this character using the traits provided. Remember that citizens of Luminaria have drifting memories."}
+        if npc.greeting:
+            result["greeting"] = npc.greeting
         if getattr(npc, "shop", None):
             result["shop"] = npc.shop
         result["party"] = self._party_presence()

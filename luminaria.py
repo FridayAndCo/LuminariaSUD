@@ -1304,11 +1304,27 @@ class Game:
             # A 'speak with' quest step just got met by talking to this citizen.
             ui.say("  " + res["quest_note"])
         # In-context greeting: the 'talk' action itself prompts the NPC to open.
-        msgs.append({"role": "user", "content":
-                     "(The player approaches you. Greet them in character in 1-3 "
-                     "sentences. Hint at what you might know about: "
-                     + topics + ". Do not quote these keywords stiffly - let them "
-                     "color your mood and topic naturally.)"})
+        # Ultima-style: open by PLANTING a hook the player will want to follow up
+        # on. If the NPC has a hand-written seed, it tells you WHAT to raise (not
+        # what to say); otherwise lead with the most important topic and invite
+        # the question.
+        if res.get("greeting"):
+            greet_seed = res["greeting"]
+            greet_instr = (
+                "(The player approaches you. Open the conversation in character, "
+                "in 1-3 sentences. Your opening MUST raise the following, because "
+                "it is what the player needs to hear to know you can help - work "
+                "it in naturally, do not quote it stiffly, and leave it as an "
+                "open thread the player would want to ask you about: "
+                + greet_seed + ")")
+        else:
+            greet_instr = (
+                "(The player approaches you. Open the conversation in character, "
+                "in 1-3 sentences. Lead with the ONE most important thing you can "
+                "help them with - phrase it as an open thread the player would "
+                "want to ask you about, so they follow up. Do not list your "
+                "knowledge; plant a single hook. Your knowledge: " + topics + ".)")
+        msgs.append({"role": "user", "content": greet_instr})
         reply = self.llm.chat(msgs, max_tokens=self.cfg.get("conversation_max_tokens", 200))
         if "error" in reply:
             ui.say(f"  {res['npc_name']} regards you, waiting.")

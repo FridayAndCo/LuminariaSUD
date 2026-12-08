@@ -34,7 +34,8 @@
    "Virtue": "Virtue is the city's last defense against forgetting itself entirely. Meditate at the temple (50 virtue for a stat point), complete quests for the Council, and report your deeds to Lord Raika. TheMemory Stone fragments are worth 50 virtue each - a hefty reward for a marathon.",
    "Magic": "I teach the high arts, but I'm too tired for apprenticeship right now. Mix reagents into spells from what you carry. The great works want Phoenix-Ash, Stellar-Ichor, or Void-Pearls. Bring the reagents; I'll do the arithmetic in my head."
   },
-  "location_id": "-1_1_0"
+  "location_id": "-1_1_0",
+  "greeting": "Open by making it clear you are the one who sends the Protector DOWN - that the Memory Stone fragments lie on the eighth level of every town's dungeon, and that bringing them to you is the work that matters. Make it sound like the most important errand in the city, and leave the player knowing they should ask you about the fragments, the dungeons, or virtue."
  },
  "0_2_0": {
   "name": "Lord Raika",
@@ -51,7 +52,8 @@
    "Memory Stone": "The Council has been... discussing the fragments. We've secured the entrances, as always. But you - you're different. You come from elsewhere. I've read the old texts. The Protector comes from above. From... beyond. Tell me, do you bring tribute? Or shall we pretend this conversation never happened?",
    "Meta": "I know what this place is. A game, a story, a... construct. You're the player, and I'm an NPC. But the fragments are real enough, aren't they? The memory of the world - that's not just code, is it?"
   },
-  "location_id": "0_2_0"
+  "location_id": "0_2_0",
+  "greeting": "Open by mentioning that the Council has been 'discussing the fragments' and that you've heard the Protector comes from above - let it slip that there is a larger purpose to their visits, and that reporting your deeds to you (confer) marks them virtuous. Leave the player curious about the Memory Stone and about their audiences with you."
  },
  "2_-1_0": {
   "name": "Barnaby the Tinker",
@@ -109,7 +111,8 @@
   "hints": {
    "News": "Hear ye! Hear ye! Something happened yesterday - I'll have the details by noon, and they'll be wrong, but they'll be mine!"
   },
-  "location_id": "0_0_0"
+  "location_id": "0_0_0",
+  "greeting": "Open by 'proclaiming' a bit of news that points the player toward the dungeon entrance and the Memory Stone - treat the fragments and the adventurers who descend as the biggest story in town. Make the player want to ask what they're talking about."
  },
  "0_1_0": {
   "name": "Captain Halloway",
