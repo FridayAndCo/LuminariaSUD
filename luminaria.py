@@ -90,11 +90,11 @@ SYSTEM_IMPROV = (
     "an idea_bonus from -5 (a terrible idea) to +5 (a great idea) based on how "
     "sensible the attempt is - a torch on a wall of thorns is a great idea, "
     "lightning bolt underwater is a terrible one. You judge the idea; the "
-    "engine rolls the die. If the player's idea SPENDS an item from their "
-    "pack (rope lashed to a bridge, torch oil burned, a ration eaten), "
-    "consume it: call discard_item with the item and the amount used. Not "
-    "every use is a loss - you judge which uses are spent and which are not. "
-    "If the room has more than one obstacle, pass the 'direction' argument "
+    "engine rolls the die. Item consumption is handled by the ENGINE, not "
+    "you - do NOT call discard_item here; a separate decision (already made "
+    "and locked) governs whether named equipment is spent. You MAY still "
+    "factor a sensible tool into the idea_bonus. If the room has more than "
+    "one obstacle, pass the 'direction' argument "
     "(north/south/east/west) to interact_environment and clear_obstacle so "
     "you act on the way the player named. The room's blocked ways "
     "(obstacles) are listed in the CONTENTS line of the scene: if an obstacle "
@@ -119,11 +119,11 @@ SYSTEM_IMPROV_SAT = (
     "cannot move the party or steer where the Caller goes; it acts in place. "
     "When you resolve its idea with interact_environment, name the single most "
     "relevant stat (STR/DEX/CON/INT/WIS/CHA) and assign an idea_bonus from -5 "
-    "to +5. You judge the idea; the engine rolls the die. If the satellite's "
-    "idea SPENDS an item from its own pack (rope lashed to a bridge, torch "
-    "oil burned, a ration eaten), consume it: call discard_item with the item "
-    "and the amount used - not every use is a loss, you judge. If the room "
-    "has more than one obstacle, pass the 'direction' argument (north/south/"
+    "to +5. You judge the idea; the engine rolls the die. Item consumption is "
+    "handled by the ENGINE, not you - do NOT call discard_item here; a separate "
+    "decision (already made and locked) governs whether named equipment is "
+    "spent. You MAY still factor a sensible tool into the idea_bonus. If the "
+    "room has more than one obstacle, pass the 'direction' argument (north/south/"
     "east/west) to interact_environment and clear_obstacle so you act on the "
     "way the satellite named. The room's blocked ways (obstacles) are listed "
     "in the CONTENTS line of the scene: if an obstacle is listed there it "
@@ -134,6 +134,47 @@ SYSTEM_IMPROV_SAT = (
     "before you reply - a successful roll that leaves the obstacle in place "
     "is a bug. When resolved, reply in 1-3 sentences of second-person prose "
     "from the satellite's perspective."
+)
+
+# v0.7.6 two-phase improvise: PHASE 1 asks a single yes/no question - does
+# the named action consume the named equipment? The ENGINE records the answer
+# and enforces it mechanically in Phase 3, so the LLM never has to remember to
+# discard the item (the old single-loop prompt relied on the LLM calling
+# discard_item, and it would occasionally forget). Keep this call tiny and
+# tool-free: one judgment, one answer.
+SYSTEM_IMPROV_CONSUME = (
+    "You are the quartermaster of Luminaria, a dark-fantasy dungeon-crawl. A "
+    "player has described an action and named the equipment they intend to use "
+    "with it. Answer ONE question: does carrying out this action CONSUME or "
+    "SPEND the named equipment (it is used up, destroyed, eaten, burned, "
+    "broken, or otherwise lost)? Reusable tools that are merely employed - a "
+    "crowbar prying a lid, a rope tied off then untied, a lamp held aloft - do "
+    "NOT count as consumed. A torch burned to nothing, oil poured on a fire "
+    "and gone, a ration eaten, rope cut to bridge a gap and left behind, a "
+    "lockpick snapped IN the lock - those ARE consumed. Judge only whether "
+    "the named equipment is spent by THIS action. Reply with exactly one "
+    "word: YES or NO."
+)
+
+# Appended to the Phase-2 resolution prompt when the consumption decision has
+# already been made and locked by the engine. The LLM must NOT re-litigate it
+# or call discard_item - the engine handles item accounting. This is what makes
+# the guarantee airtight: the resolution call focuses purely on the action.
+_IMPROV_CONSUME_LOCKED = (
+    " The item-consumption decision for this action has ALREADY been made and "
+    "is locked by the engine - do NOT call discard_item and do not weigh in on "
+    "whether equipment is spent; just resolve the action itself. If equipment "
+    "was named, you MAY factor it into the idea_bonus (a sensible tool is a "
+    "better idea), but the engine, not you, decides whether it is consumed."
+)
+
+# Appended when the player explicitly opted NOT to use equipment: the LLM must
+# not grant any equipment bonus or let equipment figure into the roll.
+_IMPROV_NO_EQUIPMENT = (
+    " The player has specified NOT to use their character's equipment for this "
+    "action. Do NOT grant any equipment bonus and do NOT let any equipment "
+    "figure into the roll or the idea_bonus - resolve the action on the "
+    "character's own merits alone."
 )
 
 SYSTEM_COMBAT_IMPROV = (
@@ -179,6 +220,13 @@ SYSTEM_CONV = (
     "second person for the player."
 )
 
+
+# Phase-2 resolution tool set: T.SCHEMAS minus discard_item. The two-phase
+# flow (v0.7.6) has the ENGINE consume spent equipment in Phase 3, so the
+# resolution LLM must never call discard_item itself - removing it from the
+# tool set makes that physically impossible and prevents a double-spend.
+IMPROVISE_SCHEMAS = [sch for sch in T.SCHEMAS
+                     if sch.get("function", {}).get("name") != "discard_item"]
 
 SYSTEM_DETECT = (
     "You are the arcane-sense narrator of a dark-fantasy terminal RPG set in "
@@ -430,25 +478,34 @@ class Game:
                 ui.warn(f"[{slot}] is down - cannot act (revive at the Temple).")
                 continue
             ui.warn(f"[{slot}] takes an action: {text}")
-            self._improvise_for(sat, text)
+            # Satellites get the SAME two-question path as the Caller (v0.7.6):
+            # the action was posted via 'sataction'; now ask what equipment (if
+            # any) they want to use, then run the two-phase resolution so a
+            # hot-seat friend experiences the full gameplay, not a toy button.
+            try:
+                equipment = ui.prompt(f"[{slot}] What equipment do you want to "
+                                      f"use (if any)? (blank for none) ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                equipment = ""
+            consumes, discard_items = False, []
+            if equipment:
+                consumes, discard_items = self._consumption_decision(
+                    sat, text, equipment)
+            self._improvise_for(sat, text, equipment=equipment or None,
+                                consumes=consumes, discard_items=discard_items)
 
-    def _improvise_for(self, actor, focus):
-        """Run the improvise sub-loop for `actor` (a PlayerState). The Caller
-        spends the insight charge; the tools are bound to `actor`, so a
-        satellite acts with its OWN inventory/stats/gold. The party is
-        co-located, so the room is always the Caller's - a satellite cannot
-        move the party."""
-        if self.insight <= 0:
-            ui.warn("No insight charges left - the party holds (sleep to recover).")
-            return
-        self.insight -= 1
-        ui.debug(f"improvise - insight charges left: {self.insight}")
+    def _improvise_context(self, actor, focus, equip_note=""):
+        """Build the scene-context user prompt shared by both improvise phases.
+        `equip_note` is an extra line describing the equipment the player named
+        (or the explicit no-equipment clarification)."""
         ctx = self.eng.get_scene_context()
         p = actor.data
         is_sat = actor is not self.eng.player
         sky = ctx.get("weather")
         sky_line = f"SKY: {sky}\n" if sky else ""
-        user = (f"LOCATION: {ctx['room_name']} ({ctx['description'][:250]})\n"
+        equip_line = f"{equip_note}\n" if equip_note else ""
+        return (f"LOCATION: {ctx['room_name']} ({ctx['description'][:250]})\n"
                 f"PRESENT: {ctx['npc_presence']}\n"
                 f"CONTENTS: {ctx.get('room_contents', 'nothing of note')}\n"
                 + sky_line +
@@ -457,15 +514,79 @@ class Game:
                 f"HP {p['hp']}/{p['max_hp']}, AC {self.eng.calculate_ac(actor)}, "
                 f"STR {p['stats']['STR']} DEX {p['stats']['DEX']} CON {p['stats']['CON']} "
                 f"INT {p['stats']['INT']} WIS {p['stats']['WIS']} CHA {p['stats']['CHA']}\n"
+                + equip_line +
                 f"SITUATION: {focus or 'The player has described what they want to try here.'}")
+
+    def _consumption_decision(self, actor, action, equipment):
+        """PHASE 1 of the two-phase improvise (v0.7.6): a single, tool-free LLM
+        question - does this action CONSUME the named equipment? The engine
+        records the answer and enforces it mechanically in Phase 3, so the LLM
+        never has to remember to discard the item. Returns (consumes: bool,
+        items: list[str]) - `items` is the equipment string the player named
+        (kept verbatim so the engine can resolve it against the pack later)."""
+        user = (f"ACTION the player wants to attempt: {action}\n"
+                f"EQUIPMENT they intend to use: {equipment}\n\n"
+                f"Does carrying out this action CONSUME or SPEND the named "
+                f"equipment (used up, destroyed, eaten, burned, broken, or "
+                f"otherwise lost)? Reply with exactly one word: YES or NO.")
+        msgs = [{"role": "system", "content": SYSTEM_IMPROV_CONSUME},
+                {"role": "user", "content": user}]
+        res = self.llm.chat(msgs, tools=None, max_tokens=8)
+        if "error" in res:
+            ui.debug(f"improvise phase 1 - LLM error: {res['error']}")
+            return False, []
+        answer = (res.get("content") or "").strip().upper()
+        consumes = answer.startswith("YES")
+        ui.debug(f"improvise phase 1 - consumes equipment? {answer!r} -> {consumes}")
+        return consumes, [equipment] if consumes else []
+
+    def _improvise_for(self, actor, focus, equipment=None,
+                       consumes=False, discard_items=None):
+        """PHASES 2-3 of the two-phase improvise (v0.7.6), for `actor` (a
+        PlayerState). The Caller spends the insight charge; the tools are bound
+        to `actor`, so a satellite acts with its OWN inventory/stats/gold. The
+        party is co-located, so the room is always the Caller's - a satellite
+        cannot move the party.
+
+        `equipment` is what the player named (or None for the explicit
+        no-equipment path). `consumes` / `discard_items` come from the Phase-1
+        decision: when `consumes` is True the ENGINE removes the items here
+        (Phase 3), so the resolution LLM never has to call discard_item."""
+        if self.insight <= 0:
+            ui.warn("No insight charges left - the party holds (sleep to recover).")
+            return
+        self.insight -= 1
+        ui.debug(f"improvise - insight charges left: {self.insight}")
+        is_sat = actor is not self.eng.player
+        # Build the equipment note for the resolution prompt: either the named
+        # equipment (with the consumption-locked note) or the explicit
+        # no-equipment clarification.
+        if equipment:
+            equip_note = (f"EQUIPMENT NAMED BY PLAYER: {equipment}"
+                          + _IMPROV_CONSUME_LOCKED)
+        else:
+            equip_note = _IMPROV_NO_EQUIPMENT
+        user = self._improvise_context(actor, focus, equip_note)
         system = SYSTEM_IMPROV_SAT if is_sat else SYSTEM_IMPROV
         msgs = [{"role": "system", "content": system},
                 {"role": "user", "content": user}]
         dispatch = T.dispatch(self.eng, actor)
-        text, log = self.llm.improvise(msgs, T.SCHEMAS, dispatch,
+        text, log = self.llm.improvise(msgs, IMPROVISE_SCHEMAS, dispatch,
                                        max_steps=self.cfg.get("max_improvise_steps", 5))
         for line in log:
             ui.debug(f"  \u00b7 {line}")
+        # PHASE 3: the engine enforces the Phase-1 consumption decision. The
+        # resolution LLM is told NOT to call discard_item, so this is the single
+        # authoritative point where spent equipment leaves the pack.
+        if consumes and discard_items:
+            for item_name in discard_items:
+                res = actor.discard_item(item_name)
+                if res.get("success"):
+                    ui.debug(f"improvise phase 3 - engine consumed: {res.get('message')}")
+                    ui.warn(f"Used up: {res.get('message')}")
+                else:
+                    ui.debug(f"improvise phase 3 - could not consume "
+                             f"{item_name!r}: {res.get('message')}")
         if text:
             ui.narration(text)
             self.last_narration = text
@@ -607,8 +728,8 @@ class Game:
                 f"  Improvise? costs 1 insight ({self.insight} left) [Y/n] "):
             ui.warn("You hold your course - no insight spent.")
             return
-        # ALWAYS ask what the player wants to do. The direction hint (if any)
-        # frames the question; an empty answer aborts with no charge spent.
+        # Q1 - ALWAYS ask what the player wants to do. The direction hint (if
+        # any) frames the question; an empty answer aborts with no charge spent.
         lead = (f"What do you want to do (the way {focus})? " if focus
                 else "What do you want to do? ")
         try:
@@ -623,7 +744,25 @@ class Game:
         # way/obstacle the player means (the engine's obstacle tools take a
         # 'direction' argument).
         situation = what if not focus else f"{what} (the way {focus})"
-        self._improvise_for(self.eng.player, situation)
+        # Q2 - what equipment (if any) does the player want to use? An empty
+        # answer is the explicit "no equipment" path: the resolution prompt
+        # carries a clarification that equipment gets no bonus and does not
+        # figure into the roll.
+        try:
+            equipment = ui.prompt("What equipment do you want to use (if "
+                                  "any)? (leave blank for none) ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            equipment = ""
+        # Two-phase improvise (v0.7.6). If equipment was named, PHASE 1 asks a
+        # single question - does this action consume it? - and the engine
+        # records + enforces the answer. If no equipment, skip Phase 1.
+        consumes, discard_items = False, []
+        if equipment:
+            consumes, discard_items = self._consumption_decision(
+                self.eng.player, situation, equipment)
+        self._improvise_for(self.eng.player, situation, equipment=equipment or None,
+                            consumes=consumes, discard_items=discard_items)
 
     def _improvise_prompt(self):
         """Bare 'improvise'/'i' (or the single-player I-choice): delegate to
