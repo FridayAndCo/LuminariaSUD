@@ -8581,7 +8581,8 @@ class GameEngine:
                 self.player.remove_item("Lockpick", 1)
                 snap = " The lockpick snaps!"
             return f"You fiddle with the lock (roll {roll} vs DC {dc}) but it won't give.{snap}"
-        return f"The door to the {direction} is locked. You'll need a key or a lockpick."
+        return (f"The door to the {direction} is locked. You'll need a key, a "
+                f"lockpick, or you could bash it (STR check).")
 
     def lock_door(self, direction_word):
         """'lock <dir>' - a key that fits a closed door can lock it (the key
@@ -8840,9 +8841,12 @@ class GameEngine:
         pos = self.player.data["position"]
         rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
         z = pos["z"]
-        room = self.world.rooms.get(rid)
+        # _authoritative_room (not world.rooms.get) so a chest/door inside a POI
+        # dungeon or a town resolves to its LIVE record - the wrong store made
+        # bash fall through to "in town" and never actually smash anything.
+        room = self._authoritative_room(rid)
         if room is None:
-            return {"text": "Nothing to bash here - you are in town."}
+            return {"text": "There is nothing here to bash."}
         if not target:
             chest = room.get("chest")
             if not chest:
@@ -8988,7 +8992,8 @@ class GameEngine:
                         snap = " The lockpick snaps!"
                     return f"You fiddle with the lock (roll {roll} vs DC {dc}) but it won't give.{snap}"
             else:
-                return f"The {_vname} is locked. You'll need a key or a lockpick."
+                return (f"The {_vname} is locked. You'll need a key, a lockpick, "
+                        f"or you could bash it (STR check).")
 
         # A container-borne trap (a magic vault's ward, a mimic's jaw) fires
         # when the container is opened - whether it rode in on the room's
