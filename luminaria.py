@@ -945,6 +945,13 @@ class Game:
 
     def _combat(self, monster):
         """Turn-based combat sub-loop. Returns 'won', 'fled' or 'dead'."""
+        # Guard: never enter combat with no real monster. An empty/None target
+        # means the encounter failed to land a creature (e.g. an ambush whose
+        # write went to the wrong store); fighting "[]" produced the endless
+        # "You miss [] (roll None)" cycle. Bail out cleanly instead.
+        if not monster or (isinstance(monster, (list, tuple)) and not monster):
+            ui.warn("Nothing materializes to fight - the moment passes.")
+            return "fled"
         m_hp, m_data = self._monster_hp(monster)
         m_max = m_data.get("hp", 10)
         all_monsters = self.eng._encounter_list()

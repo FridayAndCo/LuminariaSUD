@@ -8513,9 +8513,13 @@ class GameEngine:
             if self.roll_dice(sides) == 1:
                 pos = self.player.data["position"]
                 rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
-                if rid in self.world.rooms:
-                    self.world.rooms[rid]["encounter"] = monster
-                    self.world.save()
+                # Write through _set_room_field so the forced encounter lands on
+                # the room's ACTUAL record (POI dungeons too) - the old
+                # world.rooms[rid] write dropped it in POI/town frames, leaving
+                # an empty encounter that fed _combat an empty list.
+                self.world._set_room_field(pos["x"], pos["y"], pos["z"],
+                                           "encounter", monster)
+                self.world.save()
                 msg += f" Something massive drops through the webbing - a {monster}!"
         # v0.3.24: crossing a scalding passage always burns.
         if obstacle in OBSTACLE_DAMAGE:
@@ -8725,11 +8729,30 @@ class GameEngine:
 
     def _ambush(self, z, rid):
         """Spawn the floor's stock monster in the room - noise draws a
-        predator. Returns the monster's name."""
+        predator. Returns the monster's name.
+
+        Writes the encounter through WorldMap._set_room_field so it lands on
+        the room's ACTUAL stored record (POI / town / dungeon). The old
+        world.rooms.get(rid) write hit the wrong store for POI and town frames
+        (or None), so the ambush monster was silently dropped and the room was
+        left with an empty encounter - which then fed _combat an empty list
+        (the '== COMBAT: [] ... You miss []' phantom-combat cycle)."""
         monster = self.world.generator._stock_monster(z)
-        room = self.world.rooms.get(rid)
-        if room is not None:
-            room["encounter"] = monster
+        try:
+            x, y, zz = map(int, rid.split("_"))
+        except (ValueError, AttributeError):
+            x, y, zz = None, None, z
+        wrote = False
+        if x is not None:
+            wrote = self.world._set_room_field(x, y, zz, "encounter", monster)
+        if not wrote:
+            # Fallback: resolve the live record the same way _encounter_list
+            # reads it, so the write and the read always agree.
+            room = self._authoritative_room(rid)
+            if room is not None:
+                room["encounter"] = monster
+                wrote = True
+        if wrote:
             self.world.save()
         return monster
 
@@ -8882,19 +8905,44 @@ class GameEngine:
         room = self._authoritative_room(rid)
         if room is None:
             return {"text": "There is nothing here to bash."}
-        if not target:
-            chest = room.get("chest")
+        # The room's breakable container, with its real visual name ("Wooden
+        # Crate", "Iron Lockbox", ...) so messages name what is actually here.
+        chest = room.get("chest")
+        cont_label = ("the " + str(room.get("container")).lower()) if room.get("container") \
+            else "the chest"
+        # A named container target ("bash the crate") - match it against the
+        # room's container before giving up. Bare "bash" (no target) still
+        # aims at the container; a direction aims at a door/obstacle.
+        if target:
+            direction = self._resolve_direction(target)
+            if not direction:
+                # Not a direction - is it the container's name?
+                cont_visual = room.get("container")
+                generic = {"chest", "container", "box", "crate", "lockbox",
+                           "urn", "coffer", "case"}
+                tl = target.lower()
+                named_match = bool(cont_visual) and tl.split()[-1] in str(cont_visual).lower()
+                generic_match = (not cont_visual) and any(g in tl for g in generic)
+                if chest and (named_match or generic_match):
+                    if not chest.get("locked", False):
+                        return {"text": f"The {cont_label} is not locked - just open it."}
+                    text = self._bash_check(z, rid, cont_label,
+                                            lambda: chest.update({"locked": False}))
+                    self.world.save()
+                    return {"text": text}
+                return {"text": "Bash what? A container, or a way (north, south, east, west)."}
+        else:
+            direction = None
+        if not direction:
+            # Bare "bash" with no target - aim at the container if present.
             if not chest:
-                return {"text": "There is no chest here to bash."}
+                return {"text": "There is no container here to bash."}
             if not chest.get("locked", False):
-                return {"text": "The chest is not locked - just open it."}
-            text = self._bash_check(z, rid, "the chest",
+                return {"text": f"The {cont_label} is not locked - just open it."}
+            text = self._bash_check(z, rid, cont_label,
                                     lambda: chest.update({"locked": False}))
             self.world.save()
             return {"text": text}
-        direction = self._resolve_direction(target)
-        if not direction:
-            return {"text": "Bash what? A chest, or a way (north, south, east, west)."}
         door = room.get("doors", {}).get(direction)
         if door is not None:
             if door.get("state") != "locked":
