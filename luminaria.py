@@ -540,6 +540,27 @@ class Game:
         ui.debug(f"improvise phase 1 - consumes equipment? {answer!r} -> {consumes}")
         return consumes, [equipment] if consumes else []
 
+    @staticmethod
+    def _parse_spend_quantity(equipment):
+        """Pull an explicit count out of a player-named equipment string and
+        return (quantity, cleaned_name). Default quantity is 1 - unless the
+        player named several ("2 torches", "torches x3", "3x oil"), only ONE
+        item from the stack is spent. The cleaned name has the count stripped so
+        the engine's loose name resolver still matches it ("2 torches" ->
+        "torches"). Returns (1, equipment) when no count is present."""
+        text = (equipment or "").strip()
+        if not text:
+            return 1, text
+        # "Nx name" or "N x name" (e.g. "2 torches", "3 x oil").
+        m = re.match(r"^\s*(\d+)\s*x?\s+(.+)$", text, re.IGNORECASE)
+        if m:
+            return max(1, int(m.group(1))), m.group(2).strip()
+        # "name xN" or "name N" (e.g. "torches x3", "torches 3").
+        m = re.match(r"^(.+?)\s*x?\s*(\d+)\s*$", text, re.IGNORECASE)
+        if m and m.group(1).strip():
+            return max(1, int(m.group(2))), m.group(1).strip()
+        return 1, text
+
     def _improvise_for(self, actor, focus, equipment=None,
                        consumes=False, discard_items=None):
         """PHASES 2-3 of the two-phase improvise (v0.7.6), for `actor` (a
@@ -577,10 +598,14 @@ class Game:
             ui.debug(f"  \u00b7 {line}")
         # PHASE 3: the engine enforces the Phase-1 consumption decision. The
         # resolution LLM is told NOT to call discard_item, so this is the single
-        # authoritative point where spent equipment leaves the pack.
+        # authoritative point where spent equipment leaves the pack. Spend (not
+        # discard): the item is used up outright - nothing is dropped on the
+        # floor. Consume ONE from the stack by default; only spend more when the
+        # player named a quantity ("2 torches").
         if consumes and discard_items:
             for item_name in discard_items:
-                res = actor.discard_item(item_name)
+                qty, clean_name = self._parse_spend_quantity(item_name)
+                res = actor.spend_item(clean_name, quantity=qty)
                 if res.get("success"):
                     ui.debug(f"improvise phase 3 - engine consumed: {res.get('message')}")
                     ui.warn(f"Used up: {res.get('message')}")

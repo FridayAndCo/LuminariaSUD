@@ -1462,7 +1462,7 @@ class PlayerState:
         return {"success": False,
                 "message": f"You are not currently wearing or wielding {item}."}
 
-    def discard_item(self, item, quantity=None):
+    def discard_item(self, item, quantity=None, drop=True):
         """Throw an item (or some of a stack) away from the pack for good.
 
         Headless/pure: resolves the name the same loose way as remove/equip,
@@ -1470,7 +1470,12 @@ class PlayerState:
         any equipped slot wearing the very item the stack just emptied. Returns a
         dict so the CLI/LLM can be specific about what happened. `quantity=None`
         means the whole stack.
-        """
+
+        `drop=True` (the default) leaves the removed items on the room floor via
+        add_dropped - the manual "throw it down" behavior. `drop=False` removes
+        them OUTRIGHT with nothing left behind: the "spend/consume" path used by
+        the improvise loop when an item is burned, eaten, snapped, or otherwise
+        used up (a burned torch is destroyed, not dropped at your feet)."""
         inv = self.data["inventory"]
         match, ambiguous = resolve_item_name(item, [k for k, q in inv.items() if q > 0])
         if ambiguous:
@@ -1501,13 +1506,14 @@ class PlayerState:
                     cleared.append(f"{slot} ({worn})")
             if cleared:
                 self.save()
+        verb = "throw away" if drop else "use up"
         if still > 0:
-            msg = f"You throw away {qty}x {match} (keeping {still})."
+            msg = f"You {verb} {qty}x {match} (keeping {still})."
         else:
-            msg = f"You throw away {qty}x {match}."
+            msg = f"You {verb} {qty}x {match}."
         if cleared:
             msg += f" Your {', '.join(cleared)} is now empty."
-        if self.engine:
+        if drop and self.engine:
             pos = self.data["position"]
             self.engine.world.add_dropped(pos["x"], pos["y"], pos["z"], match, qty)
         return {
@@ -1518,6 +1524,17 @@ class PlayerState:
             "cleared": cleared,
             "message": msg,
         }
+
+    def spend_item(self, item, quantity=1):
+        """Spend/consume an item OUTRIGHT - removed from the pack with nothing
+        left on the floor. This is the improvise consumption path (a torch burned
+        to clear thorns, a ration eaten, a lockpick snapped in the lock): the
+        item is used up, not dropped. Defaults to consuming ONE from the stack -
+        callers pass a larger quantity only when the player named several. Clears
+        any equipped slot wearing the item once the stack empties. Returns the
+        same dict shape as discard_item (with `discarded` = how many were spent).
+        """
+        return self.discard_item(item, quantity=quantity, drop=False)
 
 
     def add_item(self, item, quantity=1):
