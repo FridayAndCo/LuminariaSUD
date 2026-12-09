@@ -2512,13 +2512,19 @@ class Game:
         msg = res.get("message") or str(res)
         (ui.say if res.get("success") else ui.bad)(msg)
         if action == "buy" and res.get("success") and shop_name == "The Gilded Flagon Inn":
-            self._offer_tip()
+            self._offer_tip(res.get("cost", 0))
 
-    def _offer_tip(self):
-        """The Flagon always asks: how much do you really pay?"""
+    def _offer_tip(self, cost=0):
+        """The Flagon asks for a tip on top of the purchase. Option A: the tip
+        is judged against what you just spent. Tip MORE than the cost and the
+        barmaid smiles (virtue, once per sleep); tip exactly the cost (or less)
+        and it is just a regular transaction - no smile, no virtue. The old
+        'smiles at {tip-1}' line is gone: it made a token tip read as a free
+        virtue payout."""
         gold = self.eng.player.data["gold"]
         try:
-            raw = ui.prompt(f"  How much do you pay? (gold: {gold}, Enter = as-is) > ").strip()
+            raw = ui.prompt(f"  Add a tip? (gold: {gold}, your meal cost {cost}; "
+                            f"Enter = no tip) > ").strip()
         except (EOFError, KeyboardInterrupt):
             print()
             return
@@ -2535,12 +2541,16 @@ class Game:
                    "no tip thrown in.")
             return
         self.eng.player.update_gold(-tip)
-        if self.eng.tip_virtue():
-            ui.say(f"You slide {tip} gold across the bar. The barmaid smiles at "
-                   f"{tip - 1} of it. (Virtue +1)")
-        else:
+        # Option A: virtue only for tipping MORE than the purchase cost.
+        if tip > cost and self.eng.tip_virtue():
+            ui.say(f"You slide {tip} gold across the bar - more than the meal was "
+                   f"worth. The barmaid smiles. (Virtue +1)")
+        elif tip > cost:
             ui.say(f"You slide {tip} gold across the bar. Heaven is generous, "
                    "but not twice in one day.")
+        else:
+            ui.say(f"You slide {tip} gold across the bar - just the measure of the "
+                   "meal. The barmaid nods; a fair trade, nothing more.")
 
     # ---------- main loop ----------
     MOVE_VERBS = ("n", "s", "e", "w", "u", "d",
