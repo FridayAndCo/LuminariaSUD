@@ -1102,7 +1102,8 @@ def default_player_data():
         "last_direction": None,
         "inventory": {"Cloth Robe": 1},
         "equipped": {"weapon": None, "armor": "Cloth Robe", "shield": None},
-        "quest": {"active": None, "pending": None, "recent": [], "declined": []},
+        "quest": {"active": None, "pending": None, "recent": [], "declined": [],
+                  "completed_once": []},
         "memory_stones": [],  # Collected Memory Stone Fragment IDs
         "memory_stones_returned": [],  # Returned to High Priestess
         "mount": None,  # Current mount name (e.g., "Horse, Riding") or None
@@ -3577,6 +3578,14 @@ class GameEngine:
             # dead. Any corpse left behind is reported separately in PRESENT.
             if room.get("type") == "Combat" and not monsters:
                 description = "A quiet chamber - the danger here has passed."
+            # Conversely, a Combat room WITH a live monster must not ALSO claim
+            # "something lurks in the shadows" - the monster is the lurking
+            # thing, and it is already reported in PRESENT (Monsters Present).
+            # Left in, the LLM narrates BOTH the vague lurking and the real
+            # monster (e.g. a giant spider AND "something behind it"). A neutral
+            # description lets the monster presence line carry the threat.
+            elif room.get("type") == "Combat" and monsters:
+                description = "A chamber that gives you the creeps - you are not alone here."
             if room.get("type") == "Discovery" and room.get("discovery"):
                 description = DISCOVERY_DATA.get(room["discovery"], {}).get(
                     "flavor", description)
@@ -3592,7 +3601,7 @@ class GameEngine:
             else:
                 npc_presence = "No NPCs or monsters present."
             for c in self._clear_all_corpses(room_id):
-                cstate = ("picked clean" if c.get("searched")
+                cstate = ("already searched" if c.get("searched")
                           else "unsearched - try 'search corpse'")
                 npc_presence += (f" | The corpse of the {c.get('monster', 'creature')} "
                                  f"lies here ({cstate}).")
@@ -4323,7 +4332,7 @@ class GameEngine:
                 p.save()
                 return {"success": True,
                         "message": f"You purchase {item_name}. It snuffles and stands patiently, awaiting your command.",
-                        "gold": p.data["gold"]}
+                        "gold": p.data["gold"], "cost": total}
             inv_before = dict(p.data["inventory"])
             result = p.add_item(item_name, qty)
             if not result.get("success"):
@@ -4348,7 +4357,7 @@ class GameEngine:
                     message += " Careful - the sack slots are full, so this adds no capacity!"
             return {"success": True,
                     "message": message,
-                    "gold": p.data["gold"]}
+                    "gold": p.data["gold"], "cost": total}
         owned = p.data["inventory"].get(item_name, 0)
         if owned <= 0:
             return {"success": False, "message": f"You don't have any {item_name} to sell."}
@@ -4541,7 +4550,7 @@ class GameEngine:
         """Loot a corpse left by a slain monster in the current room. A bare
         'search' loots the only corpse (or the first unsearched one); naming a
         monster loots that specific corpse. Takes its gold and items, then
-        marks it picked clean (leftovers stay behind for a fuller pack)."""
+        marks it searched (leftovers stay behind for a fuller pack)."""
         room_id = self._room_id()
         corpses = [c for c in self._clear_all_corpses(room_id) if c]
         if not corpses:
@@ -4559,7 +4568,7 @@ class GameEngine:
         taken_all, notes_all = [], []
         for corpse in targets:
             if corpse.get("searched"):
-                notes_all.append(f"The corpse of the {corpse.get('monster', 'it')} has already been picked clean.")
+                notes_all.append(f"The corpse of the {corpse.get('monster', 'it')} has already been searched.")
                 continue
             loot = corpse.get("loot") or {}
             gold = int(loot.get("gold", 0) or 0)
@@ -7143,6 +7152,7 @@ class GameEngine:
         qb.setdefault("pending", None)
         qb.setdefault("recent", [])
         qb.setdefault("declined", [])
+        qb.setdefault("completed_once", [])
         return qb
 
     @staticmethod
@@ -7261,6 +7271,10 @@ class GameEngine:
             if t.get("id") == active_id or self._quest_on_cooldown(qb, t.get("id")):
                 continue
             if t.get("id") in declined_today:
+                continue
+            # Once-only quests (e.g. a one-shot rumor chain) are never offered
+            # again after completion - they live in completed_once forever.
+            if t.get("once") and t.get("id") in qb.get("completed_once", []):
                 continue
             out.append(t)
         return out
@@ -7514,6 +7528,10 @@ class GameEngine:
         qb.setdefault("recent", []).append({"id": q.get("id"), "end": "done",
                                             "day": today})
         del qb["recent"][:-20]
+        # Once-only quests are recorded permanently so they are never offered
+        # again (the cooldown alone would let them be farmed after a few days).
+        if q.get("once"):
+            qb.setdefault("completed_once", []).append(q.get("id"))
         self.player.update_virtue(reward)
         if gold:
             self.player.update_gold(gold)

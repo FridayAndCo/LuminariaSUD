@@ -282,7 +282,7 @@
   "doors": {
    "Inn Key": {
     "to": "-1_-1_1",
-    "state": "locked"
+    "state": "closed"
    }
   },
   "npcs": [
@@ -375,7 +375,8 @@
   "type": "Town",
   "description": "A short close of two houses at the corner by the gates, named for the old copper lamp that still hangs over the gate. A bare garden runs to the back, staked for herbs that have not yet come in.",
   "exits": {
-   "North": "0_-1_0"
+   "North": "0_-1_0",
+   "Out": "0_-2_11"
   },
   "signpost": "A wooden signpost stands at the edge of the close, its arrow pointing north: 'To Luminaria City Gates'.",
   "visual_tags": [
