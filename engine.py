@@ -705,7 +705,10 @@ class DungeonGenerator:
                     # ~100). Magic treasure is the reason to venture into the
                     # dungeons - bigger, deadlier than any other POI - and it
                     # appears in NO other room type (caves, mines, surface POIs).
-                    weights=[28, 10, 22, 14, 4, 9, 4, 5, 1],
+                    # Shrines are deliberately RARE (~2%): the dungeons are
+                    # large, so even a small percentage reads as frequent for a
+                    # special room. The void is filled with Empty rooms (22->24).
+                    weights=[28, 10, 24, 14, 2, 9, 4, 5, 1],
                 )[0]
                 name = f"Floor {abs(z)} - Chamber {i + 1}"
                 if room_type == "MagicItem":
@@ -797,12 +800,24 @@ class DungeonGenerator:
                     ["Chest", "Sack", "Iron Lockbox"]
                 )
 
-            if room_type == "Shrine" and random.random() < 0.5:
-                # Half of dungeon shrines are negative: a blackened altar that
-                # curses the light and empowers the dark.
-                processed_rooms[room_id]["shrine_negative"] = True
-                processed_rooms[room_id]["visual_tags"].extend(
-                    ["a blackened altar", "candlelight guttering in a cold draft"])
+            if room_type == "Shrine":
+                if random.random() < 0.5:
+                    # Half of dungeon shrines are negative: a blackened altar
+                    # that curses the light and empowers the dark. The tags make
+                    # the malice legible at a glance - you can tell BEFORE you
+                    # meditate whether the altar is kind or hungry.
+                    processed_rooms[room_id]["shrine_negative"] = True
+                    processed_rooms[room_id]["visual_tags"].extend(
+                        ["a blackened altar", "candlelight guttering in a cold draft",
+                         "a chill that has nothing to do with the stone"])
+                else:
+                    # A positive shrine: clean, warm, consecrated. Distinctive
+                    # tags so the player can tell a holy altar from a black one
+                    # without using it (the old version left positive shrines
+                    # visually identical to plain rooms).
+                    processed_rooms[room_id]["visual_tags"].extend(
+                        ["a clean stone altar", "warm lamplight that does not flicker",
+                         "the air here is still and quiet"])
 
         entrance_id = "0_0_" + str(z)
         if z == -1:
@@ -1810,7 +1825,13 @@ def room_features(room):
             else:
                 feats.append("something about the floor feels subtly wrong")
     if room.get("shrine") or room.get("type") == "Shrine":
-        feats.append("a shrine/altar")
+        # Distinguish a holy altar from a black one so the narrator can read
+        # the room's nature BEFORE the player uses it. (Dungeon shrines carry
+        # shrine_negative; the town Temple / surface shrines are positive.)
+        if room.get("shrine_negative"):
+            feats.append("a blackened altar that seems to drink the light")
+        else:
+            feats.append("a clean stone altar, warm and quiet")
     if room.get("signpost"):
         feats.append("a signpost")
     # Blocked ways: the improvise LLM needs to SEE the obstacle to engage it.
