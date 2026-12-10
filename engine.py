@@ -98,6 +98,28 @@ OVERWORLD_MOVE_COST = {
     "Marsh": 50,
     "Mountain Pass": 75,
 }
+
+# v0.7.18: the overworld move cost is keyed off the tile you are LEAVING (the
+# tile you step FROM). Each step covers about three miles (one map square).
+# This table turns the leave-tile terrain into an honest, mechanically-accurate
+# flavor line appended to the overworld room description, so the player can see
+# how tough the journey in ANY direction will be (it is uniform - determined by
+# the ground you stand on, not the destination). The cost figures match
+# OVERWORLD_MOVE_COST exactly.
+OVERWORLD_TRAVEL_FLAVOR = {
+    "Plains": ("The ground here is open and easy - each three-mile step costs "
+               "you little more than a brisk walk (about a quarter of your "
+               "day's strength)."),
+    "Hills": ("The ground here is rough and tiring - each three-mile step "
+              "wears you down (about half your day's strength)."),
+    "Forest": ("The ground here is thick and tangled - each three-mile step "
+               "costs you more than it looks (about half your day's strength)."),
+    "Marsh": ("The ground here is wet and sucking - each three-mile step is "
+              "slow, heavy going (about half your day's strength)."),
+    "Mountain Pass": ("The ground here is steep and grueling - each three-mile "
+                      "step drains you (about three-quarters of your day's "
+                      "strength)."),
+}
 # Mounts (v0.4.8): riding a horse halves overworld satiety cost (rounded up),
 # giving the illusion of moving twice as fast. One horse per party member.
 # Restrictions: horses cannot cross marsh terrain without a road; the horse
@@ -2300,6 +2322,14 @@ class WorldMap:
                 room["signpost"] = signs
                 room["description"] += ("  A signpost at the crossroads "
                                         f"names the way: {'; '.join(signs)}.")
+        # v0.7.18: the honest travel flavor. The move cost is keyed off the
+        # tile you are LEAVING (this tile), so this line tells the player
+        # exactly what their next step in ANY direction will cost - the
+        # difficulty is uniform, determined by the ground they stand on. Each
+        # step covers about three miles (one map square).
+        flavor = OVERWORLD_TRAVEL_FLAVOR.get(terrain)
+        if flavor:
+            room["description"] += "  " + flavor
         self.rooms[rid] = room
         self.save()
         return room
@@ -4041,19 +4071,30 @@ class GameEngine:
                 res["emerged"] = True
             # Overworld steps cost terrain-based satiety (Plains 25, rough
             # ground 50, mountain 75); every other plane keeps the flat -1.
-            # The cost is keyed off the DESTINATION tile's terrain, so a step
-            # onto rough ground charges for rough ground. Roads do not change
-            # the cost (they guide + later carry safer encounters); mounts /
-            # vehicles will reduce it later.
+            # v0.7.18: the cost is keyed off the tile you are LEAVING
+            # (current_pos), not the one you are entering - you pay for the
+            # ground you trudge out of. Over a journey this is the same total
+            # as the old destination model (it just shifts which tile pays),
+            # and it makes the flavor honest: the terrain you stand on tells
+            # you exactly what the next step costs. Roads do not change the
+            # cost (they guide + later carry safer encounters); mounts halve
+            # it. The marsh mount block stays a DESTINATION check - the horse
+            # refuses to ENTER a marsh tile that is not on a road.
             dest = res.get("position", {})
-            if dest.get("z") == OVERWORLD_Z:
-                terrain = self.world._ow_terrain(dest.get("x", 0), dest.get("y", 0))
+            if current_pos.get("z") == OVERWORLD_Z:
+                # Cost: the terrain of the tile being LEFT.
+                terrain = self.world._ow_terrain(current_pos.get("x", 0),
+                                                 current_pos.get("y", 0))
                 cost = OVERWORLD_MOVE_COST.get(terrain, OVERWORLD_DEFAULT_COST)
-                # Mount logic: if riding, halve cost (rounded up) unless marsh without road
+                # Mount logic: if riding, halve cost (rounded up) unless the
+                # DESTINATION is a marsh without a road (the horse refuses to
+                # enter it).
                 mount = self.player.data.get("mount")
                 if mount:
+                    dest_terrain = self.world._ow_terrain(dest.get("x", 0),
+                                                          dest.get("y", 0))
                     on_road = self.world._is_road(dest.get("x", 0), dest.get("y", 0))
-                    if terrain == "Marsh" and not on_road:
+                    if dest_terrain == "Marsh" and not on_road:
                         res["mount_blocked"] = "Your horse refuses to enter the marsh without a road."
                         res["error"] = "The marsh is too deep and muddy for your horse. Find a road or continue on foot."
                         return res
@@ -4067,8 +4108,12 @@ class GameEngine:
                 # the destination tile so the driver's normal move->combat flow
                 # picks it up; a tile that already holds something (a POI, the
                 # town gate) is left alone.
+                # The encounter happens on the DESTINATION tile, so it rolls
+                # against that tile's terrain (the cost above is the leave-tile;
+                # the encounter is the destination).
                 ow_enc = self._roll_overworld_encounter(
-                    dest.get("x", 0), dest.get("y", 0), terrain)
+                    dest.get("x", 0), dest.get("y", 0),
+                    self.world._ow_terrain(dest.get("x", 0), dest.get("y", 0)))
                 if ow_enc:
                     res["overworld_encounter"] = ow_enc
                     # Refresh the room copy so the encounter is visible to the

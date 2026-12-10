@@ -1345,6 +1345,27 @@ class Game:
     def cmd_look(self):
         ui.show_room(self.eng, exits_line=self._exits_line())
 
+    def _narrate_look(self):
+        """'look' as a narrated action (v0.7.18): run the current scene through
+        the LLM narrator so the player gets a vivid re-description of where
+        they are, visible in the web UI's Standard view.
+
+        The mechanical room dump + HUD are ALWAYS painted by the redraw tail
+        (which runs for any non-quiet verb, including 'look'), so this method
+        only adds the NARRATION on top - it never calls cmd_look() itself
+        (that would double-paint the room). If the LLM is off or unavailable,
+        this is a no-op and 'look' falls back to the plain mechanical re-show
+        the tail provides."""
+        if not (self.narrate_on and self.llm_ready):
+            return  # LLM off: the tail's mechanical re-show is the fallback.
+        # Build a scene "event" for the narrator: the player is simply taking
+        # in the room. The narrator restyles the SCENE/PRESENT/CONTENTS into
+        # vivid prose without inventing new mechanical facts.
+        event = ("The player pauses and takes in the surroundings, looking "
+                 "around carefully.")
+        text = self.narrate(event)
+        ui.say(text)
+
     def cmd_appearance(self, arg=None, via_set=False):
         """Read or set the player's free-text self-description. Bare
         'appearance' shows it; 'set appearance <text>' (or 'appearance <text>')
@@ -2822,7 +2843,12 @@ class Game:
         elif verb in ("leave", "go out"):
             self._exit_poi()
         elif verb == "look":
-            pass  # the redraw tail below paints the room + HUD
+            # v0.7.18: 'look' now NARRATES the scene through the LLM (a vivid
+            # re-description of where you are), instead of a silent mechanical
+            # re-show that the web UI hides in Standard view. The mechanical
+            # room dump still paints via the redraw tail (debug view); the
+            # narration is the visible output.
+            self._narrate_look()
         elif verb == "appearance":
             self.cmd_appearance(arg)
         elif verb == "set":
