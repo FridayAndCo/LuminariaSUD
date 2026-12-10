@@ -273,6 +273,11 @@ WEATHER_DRIFT = [
 ]
 WET_DRY_TICKS = 15       # world ticks (== satiety points) to dry off naturally
 MAX_RAINY_STREAK = 3     # hard cap: the storm always breaks after 3 rainy days
+# A lit torch burns for this many world ticks (satiety points) and is then
+# consumed - removed from the pack outright (a burned torch is ash, not loot).
+# The fuel counter is measured in the same ticks the world clock spends, so a
+# torch lasts a real amount of in-game time, not a number of steps.
+TORCH_BURN_TICKS = 20
 # Disease recovery arc: the full malaise burns itself out over this many
 # world ticks (~4 in-game days). Rest, medicine and shrine-magic each shave
 # the arc short - see _tick_disease / _cure_disease.
@@ -1154,7 +1159,9 @@ def default_player_data():
         "item_ages": {},
         "virtue": 0, "gold": 100, "status_effects": [],
         "virtue_ledger": {"day": 0, "last_stand": 0, "floors": []},
-        "light_fuel": {"torch": 0, "lantern": 0},
+        # A fresh torch starts lit and burns for TORCH_BURN_TICKS world ticks
+        # (was 0, which left a newly-equipped torch dark until re-fuelled).
+        "light_fuel": {"torch": TORCH_BURN_TICKS, "lantern": 0},
         "light_duration": 0,
         "buffs": [],
         "time": {"day": 1, "phase": 0, "tick": 0},
@@ -1481,7 +1488,9 @@ class PlayerState:
             if fuel.get(fuel_key, 0) <= 0:
                 units = inv.get(inv_key, 0)
                 units *= BUNDLES[inv_key][1] if inv_key in BUNDLES else 1
-                fuel[fuel_key] = max(0, units) * (60 if canonical == "Torch" else 120)
+                # A torch burns for TORCH_BURN_TICKS world ticks; the lantern
+                # keeps its longer 120-tick reserve for now.
+                fuel[fuel_key] = max(0, units) * (TORCH_BURN_TICKS if canonical == "Torch" else 120)
         self.save()
         return {"success": True, "message": f"Equipped {canonical}.", "slot": slot}
 
@@ -1618,7 +1627,7 @@ class PlayerState:
         if item in PERISHABLE_FOODS:
             self.data.setdefault("item_ages", {}).setdefault(item, 0)
         if item == "Torch":
-            self.data["light_fuel"]["torch"] += quantity * 60
+            self.data["light_fuel"]["torch"] += quantity * TORCH_BURN_TICKS
         elif item == "Oil (Lantern, 1 pint)":
             self.data["light_fuel"]["lantern"] += quantity * 120
         self.save()
@@ -1641,7 +1650,7 @@ class PlayerState:
                 inv[item] = inv.get(item, 0) + qty
                 self.data.setdefault("item_ages", {}).setdefault(item, 0)
                 if item == "Torch":
-                    self.data["light_fuel"]["torch"] += qty * 60
+                    self.data["light_fuel"]["torch"] += qty * TORCH_BURN_TICKS
                 elif item == "Oil (Lantern, 1 pint)":
                     self.data["light_fuel"]["lantern"] += qty * 120
                 w.save()
@@ -3458,6 +3467,11 @@ class GameEngine:
         for _ in range(int(ticks)):
             for msg in self._tick_satiety_buffs():
                 self.pending_food_msgs.append(msg)
+        # The equipped torch burns down with the clock and is consumed at zero.
+        for _ in range(int(ticks)):
+            msg = self._tick_light_fuel()
+            if msg:
+                self.pending_food_msgs.append(msg)
         self._inn_tick()
         return rolled
 
@@ -3782,12 +3796,10 @@ class GameEngine:
         eq = p_data["equipped"]
         fuel = p_data["light_fuel"]
 
-        if "Torch" in eq.values() and fuel["torch"] > 0:
-            fuel["torch"] -= 1
-            if fuel["torch"] <= 0:
-                for slot, item in eq.items():
-                    if item == "Torch":
-                        eq[slot] = None
+        # NOTE: torch fuel is NOT decremented here anymore. It burns on the
+        # world clock (update_satiety -> advance_time -> _tick_light_fuel), so a
+        # lit torch lasts TORCH_BURN_TICKS in-game ticks and is then consumed
+        # (removed from the pack). The lantern still burns per step below.
         if "Lantern" in eq.values() and fuel["lantern"] > 0:
             fuel["lantern"] -= 1
             if fuel["lantern"] <= 0:
@@ -5748,6 +5760,30 @@ class GameEngine:
         if lines:
             self.player.save()
         return lines
+
+    def _tick_light_fuel(self):
+        """Burn one tick of the equipped light source's fuel and consume it at
+        zero. A lit torch lasts TORCH_BURN_TICKS world ticks, then is removed
+        from the pack outright (a burned torch is ash, not loot) and the slot
+        is cleared. Called from advance_time, so the burn tracks real in-game
+        time rather than a number of steps. Returns a flavor line on burnout."""
+        p = self.player.data
+        fuel = p.get("light_fuel")
+        if not fuel or fuel.get("torch", 0) <= 0:
+            return None
+        eq = p["equipped"]
+        if "Torch" not in eq.values():
+            return None   # fuel only burns while a torch is actually equipped
+        fuel["torch"] -= 1
+        if fuel["torch"] > 0:
+            return None
+        # Burned out: clear the slot(s) and consume the torch from the pack.
+        for slot, item in eq.items():
+            if item == "Torch":
+                eq[slot] = None
+        self.player.discard_item("Torch", drop=False)
+        self.player.save()
+        return "Your torch gutters, blackens, and crumbles to ash - it has burned out."
 
     def _spell_protection(self):
         """Protection (v0.7.3): a ward of faint metallic sheen. Grants +1 AC for
