@@ -4079,6 +4079,32 @@ class GameEngine:
         self.player.save()
         return target
 
+    def _open_hatch(self, x, y, z):
+        """Emulate a 'secret staircase' discovery. When the player climbs UP a
+        stretch of stairs that was never paired with a way down on the level
+        above, they break up through the floor - and leave an open hatch behind
+        them. This guarantees every floor they can reach has a way back down,
+        without forcing the entrance to always carry stairs (the 'explore for
+        the way down' tension on floor 1 is preserved).
+
+        Writes through WorldMap._set_room_field so the hatch lands in the
+        correct store for the main dungeon, town, AND POI-dungeon frames (the
+        old world.rooms[...] write was the wrong store inside a POI). Returns
+        True if a NEW hatch was opened (vs. the room already had stairs_down)."""
+        room = self.world.get_room(x, y, z)
+        if room.get("stairs_down"):
+            return False   # already paired; nothing to discover
+        if not self.world._set_room_field(x, y, z, "stairs_down", True):
+            return False   # no record to write (shouldn't happen for a real room)
+        # Append the discovery tag to the LIVE record's visual_tags.
+        live = self._authoritative_room(f"{x}_{y}_{z}")
+        if live is not None:
+            vt = live.setdefault("visual_tags", [])
+            if "a trapdoor hatch open to the stairs you just climbed" not in vt:
+                vt.append("a trapdoor hatch open to the stairs you just climbed")
+        self.world.save()
+        return True
+
     def _land_below(self):
         """Falling obstacle: drop the player into the room on the level below
         (one floor deeper, z-1) that is nearest to where they fell. The floor
@@ -4203,18 +4229,32 @@ class GameEngine:
                 tx, ty, tz = 0, -1, 0
             else:
                 tx, ty, tz = current_pos["x"], current_pos["y"], current_pos["z"] + 1
+                # Secret-staircase discovery: if this stretch of stairs was
+                # never paired with a way down on the level above, the player
+                # breaks up through the floor and leaves an open hatch behind -
+                # so every floor they can reach has a way back down. (Floor 1's
+                # entrance still only SOMETIMES carries stairs down, so the
+                # "explore for the way down" tension up top is untouched.)
+                if self._open_hatch(tx, ty, tz):
+                    self.pending_food_msgs.append(
+                        "The stairs end at a ceiling of old planks - you put a "
+                        "shoulder to them and they give way. You haul yourself "
+                        "up through the floor, and kick the hatch open behind "
+                        "you: a way back down, where none was marked.")
         elif direction == "Down" and current_room.get("stairs_down"):
             tx, ty, tz = current_pos["x"], current_pos["y"], current_pos["z"] - 1
+            # The shaft itself is always walkable: the floor below always has
+            # stairs leading back up, even though its *marker room* may be
+            # elsewhere on the map. (Written via _set_room_field so it lands in
+            # the right store inside a POI dungeon too.)
             target_room = self.world.get_room(tx, ty, tz)
             if not target_room.get("stairs_up"):
-                # The shaft itself is always walkable: the floor below always
-                # has stairs leading back up, even though its *marker room*
-                # may be elsewhere on the map.
-                tkey = f"{tx}_{ty}_{tz}"
-                if tkey in self.world.rooms:
-                    self.world.rooms[tkey]["stairs_up"] = True
-                    self.world.rooms[tkey].setdefault("visual_tags", []).append(
-                        "stone stairs leading up")
+                if self.world._set_room_field(tx, ty, tz, "stairs_up", True):
+                    live = self._authoritative_room(f"{tx}_{ty}_{tz}")
+                    if live is not None:
+                        vt = live.setdefault("visual_tags", [])
+                        if "stone stairs leading up" not in vt:
+                            vt.append("stone stairs leading up")
                     self.world.save()
         else:
             return {"error": "You cannot go that way."}
