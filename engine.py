@@ -311,6 +311,14 @@ INN_KEY_ITEM = "Inn Key"
 INN_LOCK_TICKS = 50
 TEMPLE_POS = {"x": -1, "y": 1, "z": 0}  # The Temple of Radiance (respawn point)
 
+
+def _is_inn(room_id):
+    """True if room_id is the Gilded Flagon Inn (base or upper guest room).
+    Bashing is disabled here - the inn's stairway is keyed to a consumable
+    Inn Key, and a player smashing their way in would break that economy."""
+    return room_id in (INN_BASE_ID, INN_ROOM_ID)
+
+
 TRAP_DATA = _load_json("traps.json", {})
 
 
@@ -624,8 +632,13 @@ class DungeonGenerator:
         self.encounters = _load_json("encounter_tables.json", {})
         self.overworld_encounters = _load_json("overworld_encounters.json", {})
 
-    def generate_floor(self, z):
-        random.seed(f"{self.seed}_{z}")
+    def generate_floor(self, z, salt=0):
+        # The salt is bumped every time this floor is wiped by a death
+        # (reset_dungeons_at_depth), so a regenerated floor is a FRESH layout
+        # instead of the identical one. salt=0 on first generation; each death
+        # on this floor (or above it) increments it. Same world seed + same
+        # salt = same floor (determinism preserved); a new salt = new floor.
+        random.seed(f"{self.seed}_{z}_{salt}")
         cell_size = 4
         grid_size = 14
         rooms = []
@@ -656,9 +669,27 @@ class DungeonGenerator:
         ]
 
         theme_name = None
+        blend_name = None
         if FLOOR_THEMES:
-            theme_name = random.choice(list(FLOOR_THEMES.keys()))
+            keys = list(FLOOR_THEMES.keys())
+            theme_name = random.choice(keys)
+            # Mix-and-match: about a third of floors are hybrids of TWO
+            # themes, so the same pool of themes reads as a hundred-plus
+            # distinct places across respawns. The secondary theme
+            # contributes a minority of the visual vocabulary (see _mix
+            # below); the primary still dominates, so a floor reads as its
+            # primary theme with a secondary accent - variety without chaos.
+            if len(keys) > 1 and random.random() < 0.34:
+                blend_name = random.choice([k for k in keys if k != theme_name])
         theme = FLOOR_THEMES.get(theme_name, {})
+        blend = FLOOR_THEMES.get(blend_name, {})
+
+        def _mix(main_pool, blend_pool):
+            """Draw one entry from the primary theme's pool; the blend theme
+            (if any) contributes ~30% of the tags. blend_pool may be None."""
+            if blend_pool and random.random() < 0.30:
+                return random.choice(blend_pool)
+            return random.choice(main_pool)
 
         processed_rooms = {}
         for i, room in enumerate(rooms):
@@ -687,11 +718,22 @@ class DungeonGenerator:
             is_lit = random.random() < lit_chance
 
             if theme:
-                visual_tags = [random.choice(theme["walls"]), random.choice(theme["floors"])]
-                visual_tags.append(random.choice(theme["light"]) if is_lit
-                                   else "oppressive darkness")
-                if random.random() < 0.55 and theme.get("details"):
-                    visual_tags.append(random.choice(theme["details"]))
+                visual_tags = [_mix(theme["walls"], blend.get("walls")),
+                               _mix(theme["floors"], blend.get("floors"))]
+                if is_lit:
+                    visual_tags.append(_mix(theme["light"], blend.get("light")))
+                else:
+                    # Unlit: use the theme's OWN darkness flavor (every theme
+                    # defines one) instead of a single generic line - more
+                    # variety, and the 'dark' field finally earns its place.
+                    dark_pool = theme.get("dark") or ["oppressive darkness"]
+                    visual_tags.append(_mix(dark_pool, blend.get("dark")))
+                if random.random() < 0.55:
+                    # Details draw from either theme's pool (a hybrid floor
+                    # can carry a detail from either side).
+                    detail_pool = (theme.get("details") or []) + (blend.get("details") or [])
+                    if detail_pool:
+                        visual_tags.append(random.choice(detail_pool))
             else:
                 visual_tags = (["stone walls", "damp air", "torchlight"] if is_lit
                                else ["stone walls", "damp air", "oppressive darkness"])
@@ -711,6 +753,10 @@ class DungeonGenerator:
                 "doors": {},
                 "obstacles": {},
                 "theme": theme_name,
+                # The secondary theme of a hybrid floor (None otherwise).
+                # Recorded so the narrator (and any future feature) can see
+                # that this floor blends two flavors.
+                "theme_blend": blend_name,
                 "atmosphere": theme.get("atmosphere"),
             }
 
@@ -1785,6 +1831,11 @@ class WorldMap:
         self.poi_rooms = {}     # poi_id -> {local_room_id: room}
         self.active_poi = None  # poi_id of the POI frame the player is in
         self.deepest_death = 0  # deepest dungeon depth the player has died on
+        # floor_salts: "{dungeon_key}:{z}" -> int. Bumped each time a floor is
+        # wiped by a death so it regenerates as a FRESH layout (respawn
+        # variety). dungeon_key is "main" for the main dungeon or the poi_id
+        # for a Dungeon POI. Persisted so the variety survives a relaunch.
+        self.floor_salts = {}
         self.weather = WEATHER_CLEAR   # Clear / Cloudy / Rainy (v0.6.0)
         self.rainy_streak = 0          # consecutive rainy days at dawn
         self.ledger = {}
@@ -1813,6 +1864,7 @@ class WorldMap:
                 self.poi_rooms = raw.get("poi_rooms", {}) or {}
                 self.active_poi = raw.get("active_poi", None)
                 self.deepest_death = int(raw.get("deepest_death", 0) or 0)
+                self.floor_salts = raw.get("floor_salts", {}) or {}
                 self.weather = raw.get("weather", WEATHER_CLEAR) or WEATHER_CLEAR
                 self.rainy_streak = int(raw.get("rainy_streak", 0) or 0)
         self.town_rooms = _load_json("town_map.json", {})
@@ -1927,6 +1979,7 @@ class WorldMap:
                        "poi_rooms": self.poi_rooms,
                        "active_poi": self.active_poi,
                        "deepest_death": getattr(self, "deepest_death", 0),
+                       "floor_salts": self.floor_salts,
                        "weather": self.weather,
                        "rainy_streak": self.rainy_streak},
                       f, indent=4)
@@ -2243,7 +2296,7 @@ class WorldMap:
                 continue
             if any(rid.endswith(f"_{zz}") for rid in rooms):
                 continue
-            fl = gen.generate_floor(zz)
+            fl = gen.generate_floor(zz, salt=self.floor_salts.get(f"{pid}:{zz}", 0))
             if fl:
                 # Guarantee a vault on deeper floors (matches _gen_dungeon).
                 if abs(zz) >= 3:
@@ -2308,6 +2361,15 @@ class WorldMap:
         reset."""
         # The main dungeon: wipe floors at depth >= `depth` (z <= -depth).
         if depth >= 1:
+            # Bump each wiped floor's salt so it regenerates as a FRESH layout
+            # (respawn variety). Floors shallower than `depth` are untouched:
+            # their salt is unchanged and their rooms stay cached, so a player
+            # who routinely passes level 1-2 without dying keeps them as-is.
+            wiped_z = {int(rid.split("_")[-1]) for rid in self.rooms
+                       if int(rid.split("_")[-1]) <= -depth}
+            for z in wiped_z:
+                key = f"main:{z}"
+                self.floor_salts[key] = self.floor_salts.get(key, 0) + 1
             self.wipe_floors(-depth)
         # Every Dungeon POI: delete its cached floors at depth >= `depth` so they
         # regenerate fresh on the next visit (via _ensure_poi_floor).
@@ -2320,6 +2382,12 @@ class WorldMap:
                 continue
             keys = [rid for rid in rooms if int(rid.split("_")[-1]) <= -depth]
             if keys:
+                # Bump each wiped floor's salt (once per floor, not per room)
+                # so it regenerates fresh on the next visit.
+                wiped_z = {int(rid.split("_")[-1]) for rid in keys}
+                for z in wiped_z:
+                    salkey = f"{pid}:{z}"
+                    self.floor_salts[salkey] = self.floor_salts.get(salkey, 0) + 1
                 for k in keys:
                     del rooms[k]
                 reset_pois += 1
@@ -2738,7 +2806,7 @@ class WorldMap:
         # each floor links down to the next floor's entrance (and up to the last).
         for depth in range(1, self.DUNGEON_LEVELS + 1):
             z = -depth
-            floor = gen.generate_floor(z)
+            floor = gen.generate_floor(z, salt=self.floor_salts.get(f"{rec['id']}:{z}", 0))
             if not floor:
                 continue
             # Guarantee a magic-item vault on the deeper levels (the dungeon
@@ -2971,7 +3039,8 @@ class WorldMap:
             room = self.rooms[room_id].copy()
         elif z < 0:
             if not any(int(rid.split("_")[-1]) == z for rid in self.rooms):
-                floor_rooms = self.generator.generate_floor(z)
+                floor_rooms = self.generator.generate_floor(
+                    z, salt=self.floor_salts.get(f"main:{z}", 0))
                 self.rooms.update(floor_rooms)
                 self.save()
             room = self.rooms.get(room_id, {
@@ -3471,6 +3540,7 @@ class GameEngine:
         self.world.rooms = {}
         self.world.pois = {}
         self.world.poi_rooms = {}
+        self.world.floor_salts = {}   # brand-new world: no reset history
         self.world.active_poi = None
         self.world.weather = WEATHER_CLEAR  # a brand-new world starts clear
         self.world.rainy_streak = 0
@@ -3983,7 +4053,8 @@ class GameEngine:
         pos = self.player.data["position"]
         z = pos["z"] - 1
         if not any(int(rid.split("_")[-1]) == z for rid in self.world.rooms):
-            floor_rooms = self.world.generator.generate_floor(z)
+            floor_rooms = self.world.generator.generate_floor(
+                z, salt=self.world.floor_salts.get(f"main:{z}", 0))
             self.world.rooms.update(floor_rooms)
             self.world.save()
         candidates = [rid for rid in self.world.rooms
@@ -8938,6 +9009,13 @@ class GameEngine:
         pos = self.player.data["position"]
         rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
         z = pos["z"]
+        # The inn is off-limits to bashing: the stairway door is keyed to a
+        # consumable Inn Key, and smashing it (or anything here) would let an
+        # overly-creative player bypass the inn's whole economy.
+        if _is_inn(rid):
+            return {"text": "The Gilded Flagon's owner gives you a withering "
+                            "look. Put your hands off the furniture - the key "
+                            "is right there at the front desk."}
         # _authoritative_room (not world.rooms.get) so a chest/door inside a POI
         # dungeon or a town resolves to its LIVE record - the wrong store made
         # bash fall through to "in town" and never actually smash anything.

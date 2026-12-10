@@ -192,5 +192,197 @@
    "a wall of erased passages",
    "mason's marks beside the script"
   ]
+ },
+ "The Frozen Vault": {
+  "atmosphere": "The cold here is a living thing; your breath freezes to the stone behind you, and the ice groans like a held note.",
+  "walls": [
+   "walls sheathed in feet of blue-veined ice",
+   "frost-rippled stone, every edge rimed white"
+  ],
+  "floors": [
+   "frozen flagstones, glassy and treacherous",
+   "a crust of snow over ancient tile"
+  ],
+  "light": [
+   "pale light refracting through the ice walls",
+   "frost-fire blooming cold and blue"
+  ],
+  "dark": [
+   "a darkness as cold and blue as deep ice"
+  ],
+  "details": [
+   "a glacier that has swallowed a doorway",
+   "icicles long as spears",
+   "a frozen banner, caught mid-snap",
+   "rimed and abandoned lockgear"
+  ]
+ },
+ "The Clockwork Undercroft": {
+  "atmosphere": "Everything here turns: great wheels click and mesh in the dark, and the whole place smells of oil and ambition.",
+  "walls": [
+   "walls lined with brass gearing",
+   "plates of riveted bronze, ticking softly"
+  ],
+  "floors": [
+   "a floor of interlocking metal plates",
+   "catwalks over a sea of turning wheels"
+  ],
+  "light": [
+   "gaslight hissing from brass jets",
+   "the amber glow of banked furnace-coals"
+  ],
+  "dark": [
+   "a darkness punctuated by the sound of turning gears"
+  ],
+  "details": [
+   "a clockwork bird, still winding",
+   "a mainspring uncoiled across a chamber",
+   "an orrery missing its planets",
+   "an automaton standing sentinel, rusted mid-step"
+  ]
+ },
+ "The Sandseep Catacombs": {
+  "atmosphere": "The sand is always moving, even when the air is still; the dead here were buried dry, and the desert is reclaiming them.",
+  "walls": [
+   "walls eroded to a soft honeycomb by the sand",
+   "sun-baked brick, crumbling at the edges"
+  ],
+  "floors": [
+   "dunes spilling between the tombs",
+   "sand-muffled stone, drifting at the ankles"
+  ],
+  "light": [
+   "light falling in dusty shafts from above",
+   "oil lamps burning low and still"
+  ],
+  "dark": [
+   "a darkness that pours like fine sand"
+  ],
+  "details": [
+   "a sarcophagus cracked open and emptied",
+   "drifts banked against a sealed door",
+   "a mummy's wrap unraveling into the dune",
+   "footprints, half-buried, leading away"
+  ]
+ },
+ "The Tallow Crypts": {
+  "atmosphere": "A thousand candles gutter in their sconces, and the air is thick with the sweet, cloying reek of hot wax.",
+  "walls": [
+   "walls drip-stiffened with spilled tallow",
+   "alcoves packed with guttering candles"
+  ],
+  "floors": [
+   "wax-slick flagstones, tacky underfoot",
+   "a soft floor of pooled, half-set candle-wax"
+  ],
+  "light": [
+   "a hundred candles, each a small defiance",
+   "the warm, wavering glow of tallow flames"
+  ],
+  "dark": [
+   "a darkness that smells of burnt wick"
+  ],
+  "details": [
+   "a chandelier crusted solid with wax",
+   "votive candles stacked to the ceiling",
+   "a funeral pyre, never quite lit",
+   "a candlemaker's abandoned tools"
+  ]
+ },
+ "The Rootmire": {
+  "atmosphere": "The roots have won. They crack every stone they touch, and the green dark here is closer to a jungle than a crypt.",
+  "walls": [
+   "walls knotted with thick, straining roots",
+   "stone smothered in a living quilt of creepers"
+  ],
+  "floors": [
+   "a soft, giving floor of root and leaf-mold",
+   "mud between the roots, dark and waiting"
+  ],
+  "light": [
+   "green light filtering down through the canopy above",
+   "foxfire hovering between the roots"
+  ],
+  "dark": [
+   "a darkness full of small, patient sounds"
+  ],
+  "details": [
+   "a root grown around a skeleton's ribs",
+   "a strangler fig splitting an altar",
+   "seed pods holding their breath",
+   "a garden, carefully tended, long after the gardener died"
+  ]
+ },
+ "The Iron Mausoleum": {
+  "atmosphere": "It was built to last: iron ribs and rusted chains, and the whole place smells of old blood and older oaths.",
+  "walls": [
+   "walls of riveted iron, weeping rust",
+   "plates of black iron, cold and pitted"
+  ],
+  "floors": [
+   "iron grating over a deeper dark",
+   "rust-flaked stone, orange underfoot"
+  ],
+  "light": [
+   "lanterns hooked on iron spikes",
+   "the dull red of a forge that went out centuries ago"
+  ],
+  "dark": [
+   "a darkness that tastes of iron"
+  ],
+  "details": [
+   "a chain hoist, rusted mid-load",
+   "a weapon rack, empty but for rust",
+   "a portcullis frozen half-down",
+   "nameless dead, unmarked, unwept"
+  ]
+ },
+ "The Whispering Dark": {
+  "atmosphere": "Every sound comes back to you changed. The whispers here are never quite your own voice, and you wish they were.",
+  "walls": [
+   "walls carved with acoustic channels",
+   "smooth stone that carries a breath across the room"
+  ],
+  "floors": [
+   "polished stone, loud underfoot",
+   "a floor that amplifies every step"
+  ],
+  "light": [
+   "light that seems to bend toward the sound",
+   "a single, steady flame that does not flicker"
+  ],
+  "dark": [
+   "a darkness that is listening"
+  ],
+  "details": [
+   "a whispering gallery, its purpose long forgotten",
+   "a mouth in the wall, sealed long ago",
+   "carved spirals that seem to turn",
+   "a bell-pull with no bell"
+  ]
+ },
+ "The Crystal Grotto": {
+  "atmosphere": "The crystals grow from floor to ceiling like a frozen explosion, and your light fractures into a hundred stolen suns.",
+  "walls": [
+   "walls furred with reaching crystal",
+   "geodes lined with prism-teeth"
+  ],
+  "floors": [
+   "crystal shards crunching underfoot",
+   "a floor of fused, glassy stone"
+  ],
+  "light": [
+   "light splitting into rainbows on every face",
+   "the crystal itself holding and returning your light"
+  ],
+  "dark": [
+   "a darkness that glitters with a thousand reflected sparks"
+  ],
+  "details": [
+   "a crystal throne, empty",
+   "a geode split to show its teeth",
+   "crystal grown through and around a corpse",
+   "a chime of natural crystal, ringing softly"
+  ]
  }
 }

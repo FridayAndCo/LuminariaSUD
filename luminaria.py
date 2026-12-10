@@ -2994,7 +2994,11 @@ class Game:
         # button fires a bare 'bash' and the engine aims it at the room's
         # container (bash the crate!) or answers "Bash what?" - so a web
         # player can always smash a locked crate without typing the verb.
-        acts.setdefault("bash", "bash")
+        # The inn is off-limits to bashing (the owner's economy), so the
+        # button is not even offered there - no point lighting a button that
+        # can only refuse.
+        if not E._is_inn(room_id):
+            acts.setdefault("bash", "bash")
         # Disarm: a trap the player has spotted but not yet defused.
         if room.get("trap") and room.get("trap_spotted") and not room.get("disarmed"):
             acts["disarm"] = "disarm"
