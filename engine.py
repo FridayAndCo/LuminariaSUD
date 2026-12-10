@@ -3915,7 +3915,12 @@ class GameEngine:
         pos = self.player.data["position"]
         z = pos["z"]
         rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
-        room = self.world.rooms.get(rid)
+        # POI-aware room resolution: inside a POI the room lives in the
+        # POI's local frame - world.rooms.get(rid) would miss it (or worse,
+        # hit a colliding main-dungeon room id). Outside a POI, world.rooms
+        # is the dungeon store and None means 'town' (the no-op below).
+        room = (self._authoritative_room(rid) if self.world.active_poi
+                else self.world.rooms.get(rid))
         sealed = self._room_is_sealed(room)
         satiety_cost = 15
         if z < 0 and not self._buff_active("Invisibility") and not sealed:
@@ -5945,7 +5950,12 @@ class GameEngine:
         sealed. Persists. The room is then sealed for sleep (no ambush)."""
         pos = self.player.data["position"]
         rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
-        room = self.world.rooms.get(rid)
+        # POI-aware room resolution: inside a POI the room lives in the
+        # POI's local frame - world.rooms.get(rid) would miss it (or worse,
+        # hit a colliding main-dungeon room id). Outside a POI, world.rooms
+        # is the dungeon store and None means 'town' (the no-op below).
+        room = (self._authoritative_room(rid) if self.world.active_poi
+                else self.world.rooms.get(rid))
         if room is None:
             return {"success": True, "spell": "Lock",
                     "message": "You are in town - there is no door here to lock."}
@@ -5998,7 +6008,12 @@ class GameEngine:
         passage reopens as a closed door; 'open <dir>' swings it free.)"""
         pos = self.player.data["position"]
         rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
-        room = self.world.rooms.get(rid)
+        # POI-aware room resolution: inside a POI the room lives in the
+        # POI's local frame - world.rooms.get(rid) would miss it (or worse,
+        # hit a colliding main-dungeon room id). Outside a POI, world.rooms
+        # is the dungeon store and None means 'town' (the no-op below).
+        room = (self._authoritative_room(rid) if self.world.active_poi
+                else self.world.rooms.get(rid))
         if room is None:
             return {"success": True, "spell": "Knock",
                     "message": "You are in town - there is no door here to knock."}
@@ -6061,7 +6076,12 @@ class GameEngine:
         """Passwall: just removes an obstacle in the room (permanent)."""
         pos = self.player.data["position"]
         rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
-        room = self.world.rooms.get(rid)
+        # POI-aware room resolution: inside a POI the room lives in the
+        # POI's local frame - world.rooms.get(rid) would miss it (or worse,
+        # hit a colliding main-dungeon room id). Outside a POI, world.rooms
+        # is the dungeon store and None means 'town' (the no-op below).
+        room = (self._authoritative_room(rid) if self.world.active_poi
+                else self.world.rooms.get(rid))
         if room is None:
             return {"success": True, "spell": "Passwall",
                     "message": "You are in town - there is no wall here to pass through."}
@@ -8077,7 +8097,7 @@ class GameEngine:
                 return (f"You pick your way across the {label}, but by daylight "
                         f"there is nothing to see here. Perhaps after dark.")
 
-        # One-time find: already picked clean?
+        # One-time find: already searched?
         if tile.get("poi_searched"):
             return f"You have already searched this {label} over. Nothing more here."
 
@@ -8231,7 +8251,11 @@ class GameEngine:
         pos = self.player.data["position"]
         rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
         state = self.world.rooms.get(rid)
-        town = state is None
+        # 'in town' = not inside a POI. world.rooms.get(rid) is None in town,
+        # but ALSO in a POI dungeon (its rooms live in poi_rooms) - without the
+        # active_poi guard a POI dungeon would be scanned with the town aura
+        # table and skip its own dungeon auras (the wrong-store bug class).
+        town = state is None and not self.world.active_poi
         room = self.world.get_room(pos["x"], pos["y"], pos["z"])
         auras = []
 
@@ -8660,7 +8684,12 @@ class GameEngine:
         check (DC 12) and is authoritative. On success the entrance is sealed."""
         pos = self.player.data["position"]
         rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
-        room = self.world.rooms.get(rid)
+        # POI-aware room resolution: inside a POI the room lives in the
+        # POI's local frame - world.rooms.get(rid) would miss it (or worse,
+        # hit a colliding main-dungeon room id). Outside a POI, world.rooms
+        # is the dungeon store and None means 'town' (the no-op below).
+        room = (self._authoritative_room(rid) if self.world.active_poi
+                else self.world.rooms.get(rid))
         if room is None:
             return {"success": False, "message": "You are in town - nothing to seal."}
         word = str(direction_word or "").strip().lower()
@@ -8782,7 +8811,12 @@ class GameEngine:
         no insight, no LLM, no improvising - just legs and nerve."""
         pos = self.player.data["position"]
         rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
-        room = self.world.rooms.get(rid)
+        # POI-aware room resolution: inside a POI the room lives in the
+        # POI's local frame - world.rooms.get(rid) would miss it (or worse,
+        # hit a colliding main-dungeon room id). Outside a POI, world.rooms
+        # is the dungeon store and None means 'town' (the no-op below).
+        room = (self._authoritative_room(rid) if self.world.active_poi
+                else self.world.rooms.get(rid))
         if room is None:
             return {"text": "Nothing to jump here - you are in town."}
         direction = self._resolve_direction(target)
@@ -8818,7 +8852,12 @@ class GameEngine:
         consequence (a fall to the level below, a soak, a burn)."""
         pos = self.player.data["position"]
         rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
-        room = self.world.rooms.get(rid)
+        # POI-aware room resolution: inside a POI the room lives in the
+        # POI's local frame - world.rooms.get(rid) would miss it (or worse,
+        # hit a colliding main-dungeon room id). Outside a POI, world.rooms
+        # is the dungeon store and None means 'town' (the no-op below).
+        room = (self._authoritative_room(rid) if self.world.active_poi
+                else self.world.rooms.get(rid))
         if room is None:
             return {"text": "There is nothing to cross here."}
         direction = self._resolve_direction(target)
@@ -8936,7 +8975,8 @@ class GameEngine:
         if not direction:
             # Bare "bash" with no target - aim at the container if present.
             if not chest:
-                return {"text": "There is no container here to bash."}
+                return {"text": "Bash what? A container, or a way "
+                                "(north, south, east, west)."}
             if not chest.get("locked", False):
                 return {"text": f"The {cont_label} is not locked - just open it."}
             text = self._bash_check(z, rid, cont_label,

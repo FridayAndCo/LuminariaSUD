@@ -899,7 +899,7 @@ class Game:
         if room.get("container") or room.get("chest"):
             extras.append("a container")
         for c in self.eng._clear_all_corpses(self._room_id()):
-            tag = "picked clean" if c.get("searched") else "unsearched"
+            tag = "already searched" if c.get("searched") else "unsearched"
             extras.append(f"the corpse of the {c.get('monster', 'creature')} ({tag})")
         return exits + ("  |  " + "; ".join(extras) if extras else "")
 
@@ -1828,7 +1828,7 @@ class Game:
         room = self._room()
         corpses = [c for c in self.eng._clear_all_corpses(self._room_id()) if c]
         # An explicit 'search corpse' always goes to the corpse (so it can
-        # report 'already picked clean'); a bare 'search' loots it only while
+        # report 'already searched'); a bare 'search' loots it only while
         # there is something left inside, otherwise it hunts for traps. A room
         # may hold several corpses (one per slain monster) - the engine's
         # search_corpse handles the multi-target loot.
@@ -2989,6 +2989,12 @@ class Game:
                 acts["open"] = "open " + closed_dirs[0].lower()
             if locked_dirs:
                 acts["bash"] = "bash " + locked_dirs[0].lower()
+        # Bash is UNIVERSAL (like Search): the button is always lit. A locked
+        # door above wins with a directed 'bash <way>'; everywhere else the
+        # button fires a bare 'bash' and the engine aims it at the room's
+        # container (bash the crate!) or answers "Bash what?" - so a web
+        # player can always smash a locked crate without typing the verb.
+        acts.setdefault("bash", "bash")
         # Disarm: a trap the player has spotted but not yet defused.
         if room.get("trap") and room.get("trap_spotted") and not room.get("disarmed"):
             acts["disarm"] = "disarm"
@@ -3162,7 +3168,7 @@ class Game:
             hotspots.append(h)
         for c in self.eng._clear_all_corpses(room_id):
             if c.get("searched"):
-                clabel = f"corpse of the {c.get('monster', 'creature')} (picked clean)"
+                clabel = f"corpse of the {c.get('monster', 'creature')} (already searched)"
             else:
                 clabel = f"corpse of the {c.get('monster', 'creature')}"
             hotspots.append({"type": "corpse", "monster": c.get("monster"),
