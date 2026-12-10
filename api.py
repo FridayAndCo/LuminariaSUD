@@ -258,6 +258,12 @@ class TransferReq(BaseModel):
     direction: str = "to"         # "to" (Caller -> sat) | "from" (sat -> Caller)
 
 
+class HaulReq(BaseModel):
+    item: str = ""
+    qty: int = 1
+    direction: str = "load"       # "load" (pack -> haul) | "unload" (haul -> pack)
+
+
 class TradeReq(BaseModel):
     slot: str = "P1"
     item: str = ""
@@ -271,7 +277,7 @@ class ClaimReq(BaseModel):
 
 
 # ---- app ----
-app = FastAPI(title="LuminariaSUD API", version="0.7.17")
+app = FastAPI(title="LuminariaSUD API", version="0.7.18")
 
 # Serve generated images as static files (v0.4.9 image gen)
 from pathlib import Path as _Path
@@ -487,6 +493,27 @@ def transfer(t: TransferReq):
     direction = "from" if (t.direction or "").lower() == "from" else "to"
     with _lock:
         res = _current_game().eng.transfer(slot, t.item, t.qty, direction)
+    QIO.emit("say" if res.get("success") else "warn", res.get("message", str(res)))
+    return JSONResponse(res)
+
+
+# ---- v0.7.18: the haul compartment (a second storage from owned haulers) ----
+@app.post("/api/haul")
+def haul(t: HaulReq):
+    """Move an item between the pack and the haul compartment. 'load' moves
+    pack -> haul; 'unload' moves haul -> pack. The haul is only reachable at
+    z >= 0 (town / overworld) - underground the vehicle is parked at the
+    entrance. This is IMMEDIATE (thread-safe), like /api/trade."""
+    direction = (t.direction or "load").lower()
+    if direction not in ("load", "unload"):
+        raise HTTPException(400, "direction must be 'load' or 'unload'")
+    item = (t.item or "").strip()
+    if not item:
+        raise HTTPException(400, "empty item")
+    with _lock:
+        p = _current_game().eng.player
+        res = (p.load_haul(item, t.qty) if direction == "load"
+               else p.unload_haul(item, t.qty))
     QIO.emit("say" if res.get("success") else "warn", res.get("message", str(res)))
     return JSONResponse(res)
 

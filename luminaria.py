@@ -2472,6 +2472,55 @@ class Game:
 
         ui.warn("Usage: mount / dismount / release mount")
 
+    def cmd_haul(self, arg):
+        """v0.7.18: the haul compartment - a second storage provided by owned
+        haulers (mule with saddle bags / cart / wagon). 'haul' shows the haul
+        status; 'load <item>' moves items from the pack into the haul; 'unload
+        <item>' moves them back. The haul is only reachable at z >= 0 (town /
+        overworld) - underground the vehicle is parked at the entrance."""
+        p = self.eng.player
+        verb = (arg or "").strip().lower()
+        vehicles = p.data.get("haul_vehicles", [])
+        if not vehicles:
+            ui.warn("You have no cart, wagon, or pack mule. Buy one at the "
+                    "Royal Stables - it will wait for you outside the town gate.")
+            return
+        # 'haul' / 'haul status' / bare -> show the haul status.
+        if not verb or verb in ("haul", "status", "cart", "wagon", "mule"):
+            cap = p.get_haul_capacity()
+            used = p.get_haul_usage()
+            haul = p.data.get("haul", {})
+            ui.warn(f"Your haul ({', '.join(vehicles)}): {used}/{cap} slots used.")
+            if not p.haul_accessible():
+                ui.say("Your vehicle is parked back at the entrance - you can't "
+                       "reach it from down here.")
+                return
+            if not haul:
+                ui.say("It's empty. 'load <item>' to move things from your pack.")
+                return
+            ui.say("Contents: " + ", ".join(f"{q}x {it}" for it, q in haul.items()))
+            return
+        # 'load <item>' / 'unload <item>'.
+        parts = (arg or "").split(None, 1)
+        action = parts[0].lower() if parts else ""
+        item = parts[1] if len(parts) > 1 else ""
+        if action in ("load", "haul", "put", "stash", "store"):
+            if not item:
+                ui.warn("Load what? (e.g. 'load rope')")
+                return
+            res = p.load_haul(item)
+            (ui.say if res.get("success") else ui.warn)(res.get("message", str(res)))
+        elif action in ("unload", "take", "get", "retrieve", "fetch"):
+            if not item:
+                ui.warn("Unload what? (e.g. 'unload rope')")
+                return
+            res = p.unload_haul(item)
+            (ui.say if res.get("success") else ui.warn)(res.get("message", str(res)))
+        else:
+            # Bare 'haul <item>' with no verb -> try to load it.
+            res = p.load_haul(arg)
+            (ui.say if res.get("success") else ui.warn)(res.get("message", str(res)))
+
     def cmd_roll(self, arg):
         try:
             if arg.startswith("d"):
@@ -2887,6 +2936,8 @@ class Game:
             self._cmd_trade("sell", arg)
         elif verb in ("mount", "dismount", "leave mount", "release mount"):
             self.cmd_mount(arg)
+        elif verb in ("haul", "load", "unload", "stash", "cart", "wagon"):
+            self.cmd_haul(arg)
         elif verb == "roll":
             self.cmd_roll(arg or "")
         elif verb == "improvise" or verb == "i":
@@ -2962,6 +3013,11 @@ class Game:
             "inventory": [{"name": n, "qty": q} for n, q in sorted(inv.items())],
             "inv_usage": p.get_inventory_usage(inv), "inv_cap": p.get_inventory_capacity(inv),
             "mount": d.get("mount"),  # Current mount name or None
+            # v0.7.18: the haul (a second storage compartment from owned haulers).
+            "haul_vehicles": list(d.get("haul_vehicles", [])),
+            "haul": [{"name": n, "qty": q} for n, q in sorted(d.get("haul", {}).items())],
+            "haul_usage": p.get_haul_usage(), "haul_cap": p.get_haul_capacity(),
+            "haul_accessible": p.haul_accessible(),
         }
 
     def _actions_map(self, room, room_id, exits, hotspots):

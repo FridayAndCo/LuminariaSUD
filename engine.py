@@ -103,8 +103,25 @@ OVERWORLD_MOVE_COST = {
 # Restrictions: horses cannot cross marsh terrain without a road; the horse
 # is lost on death (the death reset). Horses are not inventory items - they
 # are tracked in player.data["mount"] as a status effect.
+#
+# v0.7.18: the transport roster was split into SPEED MOUNTS (a riding horse or
+# warhorse - they halve overworld travel cost; the warhorse also grants a +1
+# Mounted bonus to AC and STR on overworld encounters) and HAULERS (a mule with
+# saddle bags, a cart, or a wagon - pure extra storage, no speed effect). The
+# old draft horse and standalone mule/saddle were folded into the vehicles'
+# prices and removed. Haulers are tracked in player.data["haul_vehicles"] and
+# their contents live in player.data["haul"] (a second compartment that does
+# NOT count against inventory capacity). The haul is only reachable at z >= 0
+# (town / overworld) - underground, the vehicle is parked at the entrance.
 MOUNT_RIDE_COST_MULT = 0.5  # half cost, rounded up
-MOUNT_NAMES = ["Horse, draft", "Horse, Riding", "Mule", "Warhorse"]
+# Speed mounts: buying one sets player.data["mount"] (one at a time).
+MOUNT_NAMES = ["Horse, Riding", "Warhorse"]
+# Haulers: buying one adds to player.data["haul_vehicles"] (you can own several)
+# and contributes its ledger "haul" value to your total haul capacity.
+HAUL_NAMES = ["Mule with four saddle bags", "Cart", "Wagon, small"]
+# The warhorse's Mounted bonus (overworld only, z == OVERWORLD_Z).
+MOUNTED_AC_BONUS = 1
+MOUNTED_STR_BONUS = 1
 OVERWORLD_DEFAULT_COST = 25   # flat ground / unknown terrain
 
 # ---- Ranged combat (v0.4.0) ----
@@ -1189,6 +1206,13 @@ def default_player_data():
         "memory_stones": [],  # Collected Memory Stone Fragment IDs
         "memory_stones_returned": [],  # Returned to High Priestess
         "mount": None,  # Current mount name (e.g., "Horse, Riding") or None
+        # v0.7.18: the haul. "haul_vehicles" lists the owned haulers (a mule with
+        # saddle bags, a cart, a wagon); "haul" is the second storage compartment
+        # they provide, which does NOT count against inventory capacity. The haul
+        # is only reachable at z >= 0 (town / overworld) - underground the vehicle
+        # is parked at the entrance.
+        "haul_vehicles": [],
+        "haul": {},
         # Free-text self-description shown to NPCs in conversation. The player
         # owns it ('set appearance <text>'); a portrait generation also writes
         # its prompt here. Basic or detailed - the player's call.
@@ -1308,8 +1332,11 @@ class PlayerState:
                 # For now, just remove them from inventory (they'll respawn in the dungeon).
                 self.data["memory_stones"] = []
             
-            # Mounts: you lose your horse in the death reset.
+            # Mounts: you lose your horse in the death reset. v0.7.18: the
+            # haul (vehicle + its contents) is lost too - a real setback.
             self.data["mount"] = None
+            self.data["haul_vehicles"] = []
+            self.data["haul"] = {}
             
             self.data["inventory"] = {"Cloth Robe": 1}
             self.data["equipped"] = {"weapon": None, "armor": "Cloth Robe", "shield": None}
@@ -1401,6 +1428,111 @@ class PlayerState:
             if info.get("kind") == "container":
                 capacity += int(info.get("capacity_bonus", 0))
         return capacity
+
+    # ---- v0.7.18: the haul (a second storage compartment) ----
+    # Owned haulers (mule with saddle bags / cart / wagon) provide extra storage
+    # that does NOT count against inventory capacity. The haul is only reachable
+    # at z >= 0 (town / overworld); underground the vehicle is parked at the
+    # entrance, so its contents cannot be reached.
+
+    def get_haul_capacity(self):
+        """Total haul slots provided by owned haulers. Each hauler contributes
+        its ledger 'haul' value (mule+4 bags 25, cart 40, wagon 80)."""
+        cap = 0
+        for veh in self.data.get("haul_vehicles", []):
+            info = TRANSPORT_DATA.get(veh) or {}
+            cap += int(info.get("haul", 0))
+        return cap
+
+    def get_haul_usage(self, haul=None):
+        """How full the haul compartment is. Uses the same per-item slot rules
+        as the inventory (so a stack of 5 ropes is 5 slots, etc.)."""
+        if haul is None:
+            haul = self.data.get("haul", {})
+        usage = 0
+        for item, qty in haul.items():
+            if qty <= 0:
+                continue
+            if item in MAGIC_ITEMS_DATA:
+                usage += qty * int((MAGIC_ITEMS_DATA[item] or {}).get("slots", 1))
+                continue
+            usage += qty
+        return usage
+
+    def haul_accessible(self):
+        """True when the haul compartment can be reached - i.e. the player is at
+        z >= 0 (town or overworld), not underground. Underground, the vehicle
+        is parked at the entrance and its contents are out of reach."""
+        return self.data["position"]["z"] >= 0
+
+    def load_haul(self, item, quantity=1):
+        """Move items from the inventory INTO the haul compartment. Refused
+        underground (z < 0) - the vehicle is parked at the entrance."""
+        if not self.haul_accessible():
+            return {"success": False,
+                    "message": "Your cart is parked back at the entrance - you "
+                               "can't reach it from down here."}
+        if not self.data.get("haul_vehicles"):
+            return {"success": False,
+                    "message": "You have no cart, wagon, or pack mule to hold "
+                               "the haul. Buy one at the stables."}
+        inv = self.data["inventory"]
+        match, ambiguous = resolve_item_name(item, [k for k, q in inv.items() if q > 0])
+        if ambiguous:
+            return {"success": False,
+                    "message": "Which one - " + " or ".join(ambiguous) + "?"}
+        if not match:
+            return {"success": False, "message": f"You don't have {item} to haul."}
+        have = inv.get(match, 0)
+        qty = int(quantity) if quantity else have
+        qty = max(1, min(qty, have))
+        # Check the haul has room (same slot rules as inventory).
+        haul = self.data.setdefault("haul", {})
+        temp_haul = dict(haul)
+        temp_haul[match] = temp_haul.get(match, 0) + qty
+        if self.get_haul_usage(temp_haul) > self.get_haul_capacity():
+            return {"success": False,
+                    "message": f"Your haul is full! ({self.get_haul_capacity()} "
+                               f"slots) Free up space first."}
+        # Move the items.
+        self.remove_item(match, qty)
+        haul[match] = haul.get(match, 0) + qty
+        self.save()
+        return {"success": True, "moved": qty, "item": match,
+                "message": f"You load {qty}x {match} onto your haul."}
+
+    def unload_haul(self, item, quantity=1):
+        """Move items from the haul compartment INTO the inventory. Refused
+        underground (z < 0). The inventory must have room for them."""
+        if not self.haul_accessible():
+            return {"success": False,
+                    "message": "Your cart is parked back at the entrance - you "
+                               "can't reach it from down here."}
+        haul = self.data.get("haul", {})
+        match, ambiguous = resolve_item_name(item, [k for k, q in haul.items() if q > 0])
+        if ambiguous:
+            return {"success": False,
+                    "message": "Which one - " + " or ".join(ambiguous) + "?"}
+        if not match:
+            return {"success": False, "message": f"You have no {item} in your haul."}
+        have = haul.get(match, 0)
+        qty = int(quantity) if quantity else have
+        qty = max(1, min(qty, have))
+        # Check the inventory has room.
+        inv = self.data["inventory"]
+        temp_inv = dict(inv)
+        temp_inv[match] = temp_inv.get(match, 0) + qty
+        if self.get_inventory_usage(temp_inv) > self.get_inventory_capacity(temp_inv):
+            return {"success": False,
+                    "message": "Your inventory is full! Free up space first."}
+        # Move the items.
+        haul[match] = haul.get(match, 0) - qty
+        if haul[match] <= 0:
+            haul.pop(match, None)
+        inv[match] = inv.get(match, 0) + qty
+        self.save()
+        return {"success": True, "moved": qty, "item": match,
+                "message": f"You unload {qty}x {match} from your haul."}
 
     def get_inventory_usage(self, inventory):
         usage = 0
@@ -4564,8 +4696,10 @@ class GameEngine:
             total = price * qty
             if p.data["gold"] < total:
                 return {"success": False, "message": f"You can't afford that. {total} gold needed."}
-            # Mounts (v0.4.8): buying a horse/mule/warhorse sets the mount field
-            # instead of adding to inventory. One mount per party member.
+            # Speed mounts (v0.4.8): buying a riding horse / warhorse sets the
+            # mount field instead of adding to inventory. One mount at a time.
+            # v0.7.18: the warhorse also grants a +1 Mounted bonus (AC/STR) on
+            # overworld encounters (see calculate_ac / get_stat_bonus).
             if item_name in MOUNT_NAMES:
                 if p.data.get("mount"):
                     return {"success": False,
@@ -4573,9 +4707,34 @@ class GameEngine:
                 p.data["mount"] = item_name
                 p.update_gold(-total)
                 p.save()
+                extra = ""
+                if item_name == "Warhorse":
+                    extra = (" It stamps, eyeing the horizon - a warhorse is "
+                             "worth its weight in a scrape on the open road.")
                 return {"success": True,
-                        "message": f"You purchase {item_name}. It snuffles and stands patiently, awaiting your command.",
+                        "message": f"You purchase {item_name}. It snuffles and "
+                                   f"stands patiently, awaiting your command."
+                                   f" It will wait for you outside the town gate.{extra}",
                         "gold": p.data["gold"], "cost": total}
+            # Haulers (v0.7.18): buying a mule-with-saddle-bags / cart / wagon
+            # adds to haul_vehicles (you can own several) and provides extra
+            # storage that does NOT count against inventory. The vehicle (and
+            # any team needed to pull it) waits outside the town gate.
+            if item_name in HAUL_NAMES:
+                if item_name in p.data.setdefault("haul_vehicles", []):
+                    return {"success": False,
+                            "message": f"You already have a {item_name} waiting "
+                                       f"outside the gate."}
+                p.data["haul_vehicles"].append(item_name)
+                p.update_gold(-total)
+                p.save()
+                cap = int((TRANSPORT_DATA.get(item_name) or {}).get("haul", 0))
+                return {"success": True,
+                        "message": f"You purchase the {item_name}. The stablemaster "
+                                   f"yokes a team and leads it outside - it awaits "
+                                   f"you at the town gate, giving you {cap} extra "
+                                   f"slots of haul. Load it up in town or on the road.",
+                        "gold": p.data["gold"], "cost": total, "haul": cap}
             inv_before = dict(p.data["inventory"])
             result = p.add_item(item_name, qty)
             if not result.get("success"):
@@ -4637,8 +4796,12 @@ class GameEngine:
 
     def get_stat_bonus(self, stat_name, player=None):
         p = player if player is not None else self.player
-        return (p.data["stats"].get(stat_name, 10) - 10
-                + self._equipment_stat_bonus(stat_name, p))
+        bonus = (p.data["stats"].get(stat_name, 10) - 10
+                 + self._equipment_stat_bonus(stat_name, p))
+        # v0.7.18: the warhorse grants +1 STR while mounted on the overworld.
+        if stat_name == "STR" and self._mounted_bonus_active(p):
+            bonus += MOUNTED_STR_BONUS
+        return bonus
 
     def _equipment_stat_bonus(self, stat_name, player):
         """Stat modifiers granted by what is EQUIPPED (e.g. Fine Clothes: CHA+1).
@@ -4859,6 +5022,14 @@ class GameEngine:
         tags = room.get("visual_tags") or []
         return not any(t in self.DARK_ROOM_TAGS for t in tags)
 
+    def _mounted_bonus_active(self, player=None):
+        """v0.7.18: the warhorse's Mounted bonus is active only when the player
+        is riding a warhorse AND standing on the overworld (z == OVERWORLD_Z).
+        It grants +1 AC and +1 STR (see calculate_ac / get_stat_bonus)."""
+        p = player if player is not None else self.player
+        return (p.data.get("mount") == "Warhorse"
+                and p.data["position"]["z"] == OVERWORLD_Z)
+
     def calculate_ac(self, player=None):
         p = player if player is not None else self.player
         poly = self._polymorph_active(p)
@@ -4873,7 +5044,9 @@ class GameEngine:
         for b in p.data.get("buffs", []):
             buff_ac += b.get("tags", {}).get("ac_bonus", 0)
         magic_ac = self._magic_ac_bonus(p)
-        return armor_bonus + shield_bonus + dex + buff_ac + magic_ac
+        # v0.7.18: the warhorse grants +1 AC while mounted on the overworld.
+        mounted_ac = MOUNTED_AC_BONUS if self._mounted_bonus_active(p) else 0
+        return armor_bonus + shield_bonus + dex + buff_ac + magic_ac + mounted_ac
 
     def _weapon_stats(self, weapon_name):
         """Stats for a weapon by name, from EITHER the melee or the ranged

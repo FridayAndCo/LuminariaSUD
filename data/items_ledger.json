@@ -468,26 +468,20 @@
   }
  },
  "transport": {
-  "Saddle Bags": {
-   "price": 10
+  "Mule with four saddle bags": {
+   "price": 50,
+   "haul": 25
   },
   "Cart": {
-   "price": 80
+   "price": 110,
+   "haul": 40
   },
-  "Horse, draft": {
-   "price": 30
+  "Wagon, small": {
+   "price": 190,
+   "haul": 80
   },
   "Horse, Riding": {
    "price": 40
-  },
-  "Mule": {
-   "price": 20
-  },
-  "Saddle": {
-   "price": 25
-  },
-  "Wagon, small": {
-   "price": 160
   },
   "Warhorse": {
    "price": 200
