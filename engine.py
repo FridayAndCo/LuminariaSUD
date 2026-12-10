@@ -4105,29 +4105,72 @@ class GameEngine:
         self.world.save()
         return True
 
-    def _land_below(self):
-        """Falling obstacle: drop the player into the room on the level below
-        (one floor deeper, z-1) that is nearest to where they fell. The floor
-        is generated lazily if not yet visited. Returns the new room id."""
-        pos = self.player.data["position"]
-        z = pos["z"] - 1
-        if not any(int(rid.split("_")[-1]) == z for rid in self.world.rooms):
-            floor_rooms = self.world.generator.generate_floor(
-                z, salt=self.world.floor_salts.get(f"main:{z}", 0))
-            self.world.rooms.update(floor_rooms)
-            self.world.save()
-        candidates = [rid for rid in self.world.rooms
-                      if int(rid.split("_")[-1]) == z]
+    def _descend_to(self, x, y, z):
+        """Resolve a descent to level z from (x, y): generate that floor if it
+        is not yet present, snap to the NEAREST real room if (x, y) itself has
+        no room there (dungeon floors are sparse - a stairs_down at (x,y) does
+        not imply (x,y) exists one floor down), and guarantee the landing room
+        has stairs_up so the way back up is always linked. Works for the main
+        dungeon AND POI dungeons. Returns (tx, ty, tz) of the landing room, or
+        None if the floor has no rooms at all."""
+        poi = self.world.active_poi
+        rec = self.world.pois.get(poi) if poi else None
+        if poi and rec is not None and rec.get("type") == "dungeon":
+            # POI dungeon: floors live in poi_rooms[poi] and are generated on
+            # demand (get_room -> _ensure_poi_floor). Touch the floor so it
+            # exists, then work off the POI's room list.
+            self.world.get_room(x, y, z)
+            floor = self.world._get_poi(poi)
+            suffix = f"_{z}"
+            candidates = [rid for rid in floor if rid.endswith(suffix)]
+            set_field = lambda rid, field, val: self.world._set_room_field(
+                *map(int, rid.split("_")), field, val)
+        else:
+            # Main dungeon: floors live in world.rooms and are generated on
+            # demand by get_room.
+            if not any(int(rid.split("_")[-1]) == z for rid in self.world.rooms):
+                self.world.rooms.update(self.world.generator.generate_floor(
+                    z, salt=self.world.floor_salts.get(f"main:{z}", 0)))
+                self.world.save()
+            candidates = [rid for rid in self.world.rooms
+                          if int(rid.split("_")[-1]) == z]
+            set_field = lambda rid, field, val: self.world._set_room_field(
+                *map(int, rid.split("_")), field, val)
         if not candidates:
             return None
+        # Snap to the nearest real room on this floor (the same x,y may not
+        # exist - sparse floors).
         target = min(candidates, key=lambda rid: (
-            (int(rid.split("_")[0]) - pos["x"]) ** 2 +
-            (int(rid.split("_")[1]) - pos["y"]) ** 2))
+            (int(rid.split("_")[0]) - x) ** 2 +
+            (int(rid.split("_")[1]) - y) ** 2))
         tx, ty, tz = map(int, target.split("_"))
+        # Guarantee the way back up: the landing room always has stairs_up.
+        landing = self.world.get_room(tx, ty, tz)
+        if not landing.get("stairs_up"):
+            set_field(target, "stairs_up", True)
+            live = self._authoritative_room(target)
+            if live is not None:
+                vt = live.setdefault("visual_tags", [])
+                if "stone stairs leading up" not in vt:
+                    vt.append("stone stairs leading up")
+            self.world.save()
+        return tx, ty, tz
+
+    def _land_below(self):
+        """Falling obstacle: drop the player into the room on the level below
+        (one floor deeper, z-1) that is nearest to where they fell. Delegates
+        to _descend_to, which generates the floor lazily, snaps to the nearest
+        real room (floors are sparse), and guarantees the landing room has
+        stairs_up so the way back up is linked. Returns the new room id."""
+        pos = self.player.data["position"]
+        landed = self._descend_to(pos["x"], pos["y"], pos["z"] - 1)
+        if landed is None:
+            return None
+        tx, ty, tz = landed
         self.player.data["position"] = {"x": tx, "y": ty, "z": tz}
         self.player.data["last_direction"] = None
         self.player.save()
-        return target
+        return f"{tx}_{ty}_{tz}"
 
     def _acid_splash_destroy(self):
         """Acid Splash: a 1-in-6 chance to destroy a randomly chosen EQUIPPED
@@ -4242,20 +4285,17 @@ class GameEngine:
                         "up through the floor, and kick the hatch open behind "
                         "you: a way back down, where none was marked.")
         elif direction == "Down" and current_room.get("stairs_down"):
-            tx, ty, tz = current_pos["x"], current_pos["y"], current_pos["z"] - 1
-            # The shaft itself is always walkable: the floor below always has
-            # stairs leading back up, even though its *marker room* may be
-            # elsewhere on the map. (Written via _set_room_field so it lands in
-            # the right store inside a POI dungeon too.)
-            target_room = self.world.get_room(tx, ty, tz)
-            if not target_room.get("stairs_up"):
-                if self.world._set_room_field(tx, ty, tz, "stairs_up", True):
-                    live = self._authoritative_room(f"{tx}_{ty}_{tz}")
-                    if live is not None:
-                        vt = live.setdefault("visual_tags", [])
-                        if "stone stairs leading up" not in vt:
-                            vt.append("stone stairs leading up")
-                    self.world.save()
+            # Descend to the level below. Dungeon floors are sparse, so the
+            # same x,y may not exist one floor down: _descend_to snaps to the
+            # nearest real room and guarantees that room has stairs_up, so the
+            # way back up is always linked. (The stairs you came down by are
+            # the hatch you retrace - see the "Up" branch / _open_hatch.)
+            landed = self._descend_to(current_pos["x"], current_pos["y"],
+                                      current_pos["z"] - 1)
+            if landed is None:
+                return {"error": "The stairs lead nowhere - the floor below has "
+                                 "collapsed into the dark."}
+            tx, ty, tz = landed
         else:
             return {"error": "You cannot go that way."}
 
