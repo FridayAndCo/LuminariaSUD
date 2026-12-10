@@ -472,6 +472,20 @@ def load_ledger():
             LEDGER_DATA[item] = info["price"] if isinstance(info, dict) else info
 
 
+def weapon_hands(weapon_name):
+    """How many hands a weapon occupies (1 or 2), read from its 'hands' field.
+    Defaults to 1 for unknown / magic / bare-hands weapons (a magic weapon with
+    no explicit 'hands' is treated as one-handed). Module-level so both the
+    engine and PlayerState.equip_item can use it without an engine reference."""
+    if not weapon_name:
+        return 0
+    stats = WEAPON_DATA.get(weapon_name) or RANGED_DATA.get(weapon_name) or {}
+    if stats:
+        return int(stats.get("hands", 1))
+    info = MAGIC_ITEMS_DATA.get(weapon_name) or {}
+    return int(info.get("hands", 1))
+
+
 load_ledger()
 
 
@@ -1479,6 +1493,29 @@ class PlayerState:
                         slot, canonical = "shield", inv_key  # cloak uses shield slot
         if slot is None:
             return {"success": False, "message": f"{inv_key} cannot be equipped."}
+        # Two-handed weapons need BOTH hands: refuse if the shield slot is
+        # occupied (a shield, torch, lantern, or cloak all occupy a hand). The
+        # 'hands' field on the weapon data is the source of truth; the Sling is
+        # hands:1 so it can still be used with a shield. (v0.7.17: the engine
+        # never enforced this before - the data said hands:2 but nothing read
+        # it, so a battle axe could be swung one-handed alongside a shield.)
+        if slot == "weapon":
+            hands = weapon_hands(canonical)
+            if hands >= 2 and self.data["equipped"].get("shield"):
+                blocker = self.data["equipped"]["shield"]
+                return {"success": False,
+                        "message": f"The {canonical} needs both hands - you "
+                                   f"can't wield it with {blocker} in your "
+                                   f"shield hand. Unequip it first."}
+        # The reverse: a shield (or other hand-occupying item) can't go up
+        # while a two-handed weapon is already in the weapon hand.
+        if slot == "shield":
+            worn = self.data["equipped"].get("weapon")
+            if worn and weapon_hands(worn) >= 2:
+                return {"success": False,
+                        "message": f"Your hands are full wielding the {worn} - "
+                                   f"you can't take up {canonical} too. "
+                                   f"Unequip the {worn} first."}
         self.data["equipped"][slot] = canonical
         # A bundle added outside the shop path (loot, narrative, char gen) can
         # arrive with no fuel attached - otherwise the torch equips and stays dark.
@@ -4846,6 +4883,11 @@ class GameEngine:
             return {}
         return WEAPON_DATA.get(weapon_name) or RANGED_DATA.get(weapon_name) or {}
 
+    def _weapon_hands(self, weapon_name):
+        """How many hands a weapon occupies (1 or 2). Thin wrapper over the
+        module-level weapon_hands() so engine-side callers can use it."""
+        return weapon_hands(weapon_name)
+
     def calculate_attack_bonus(self, weapon_name, player=None):
         p = player if player is not None else self.player
         cursed = -1 if "Cursed" in p.data.get("status_effects", []) else 0
@@ -4976,6 +5018,60 @@ class GameEngine:
             dealt = res["damage"] * self._encounter_damage_multiplier(room_id, monster_name)
             self.combat_state[ckey] -= dealt
             res["damage"] = dealt
+        return res
+
+    def _is_throwable(self, weapon_name):
+        """True if a weapon is a thrown weapon (spear, hand axe, dagger): a
+        melee weapon that can be hurled as an opening volley, consuming itself.
+        Read from the weapon's 'type' field == 'throwable'."""
+        if not weapon_name:
+            return False
+        stats = self._weapon_stats(weapon_name)
+        return stats.get("type") == "throwable"
+
+    def resolve_thrown_shot(self, monster_name, weapon_name, player=None):
+        """Hurl a throwable weapon (spear / hand axe / dagger) at a monster as
+        an opening volley. Unlike a bow shot this consumes the WEAPON itself:
+        it is removed from the pack and dropped on the room floor (pick it up
+        after the fight). The throw is a STR-based attack (you are hurling, not
+        aiming) with NO indoor penalty - a hurled spear does not care about the
+        ceiling. Returns a result dict like resolve_ranged_shot plus
+        {"thrown": True} and the weapon that was spent."""
+        p = player if player is not None else self.player
+        if not self._is_throwable(weapon_name):
+            return {"hit": False, "damage": 0, "roll": None, "message": "",
+                    "not_throwable": True}
+        room_id = self._room_id()
+        monster_id = self._find_monster(monster_name)
+        bestiary = self.world.generator.bestiary
+        if not monster_id:
+            return {"hit": False, "damage": 0, "roll": None, "message": ""}
+        ac = bestiary[monster_id]["ac"]
+        is_dark = (not self.room_is_lit()) and not p.is_lit()
+        # Darkness still hurts (-4), but there is NO indoor penalty for a
+        # hurled weapon (unlike a bow's -2 indoors).
+        penalty = (-4 if is_dark else 0)
+        m_specials = bestiary[monster_id].get("special", [])
+        if "flying" in m_specials and not self._buff_active("Fly", "Levitate"):
+            penalty -= 2
+        if "invisible" in m_specials:
+            penalty -= 4
+        # The throw uses the weapon's normal attack roll (STR-based, since a
+        # throwable is not type "ranged") and its normal damage.
+        res = self.resolve_attack(weapon_name, ac, penalty=penalty, player=p)
+        if res["hit"]:
+            ckey = f"{room_id}|{monster_name}"
+            if ckey not in self.combat_state:
+                self.combat_state[ckey] = bestiary[monster_id].get("hp", 10)
+            dealt = res["damage"] * self._encounter_damage_multiplier(room_id, monster_name)
+            self.combat_state[ckey] -= dealt
+            res["damage"] = dealt
+        # The weapon is spent: removed from the pack and dropped on the floor.
+        # (drop=True leaves it on the room floor via add_dropped.) Clearing the
+        # equipped slot is handled by discard_item when the stack empties.
+        p.discard_item(weapon_name, quantity=1, drop=True)
+        res["thrown"] = True
+        res["weapon"] = weapon_name
         return res
 
     def resolve_free_monster_attack(self, monster_name, player=None):

@@ -98,7 +98,9 @@
    "mod": -1,
    "price": 3,
    "slots": 1,
-   "hands": 1
+   "hands": 1,
+   "type": "throwable",
+   "range": 30
   },
   "Flail": {
    "die": 6,

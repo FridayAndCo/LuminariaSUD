@@ -271,7 +271,7 @@ class ClaimReq(BaseModel):
 
 
 # ---- app ----
-app = FastAPI(title="LuminariaSUD API", version="0.7.16")
+app = FastAPI(title="LuminariaSUD API", version="0.7.17")
 
 # Serve generated images as static files (v0.4.9 image gen)
 from pathlib import Path as _Path
@@ -564,7 +564,7 @@ class ImageGenReq(BaseModel):
 @app.get("/api/version")
 def get_version():
     """Return API version for debugging."""
-    return {"version": "0.7.16", "timestamp": "2026-12-10T12:15:00"}
+    return {"version": "0.7.17", "timestamp": "2026-12-10T12:55:00"}
 
 @app.post("/api/image/generate")
 def image_generate(req: ImageGenReq):

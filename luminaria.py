@@ -968,36 +968,43 @@ class Game:
                 "use <item> / cast (mix reagents) / inv / status\n"
                 "(any other words are offered as a parley attempt - spend insight "
                 "to talk, bribe or hide your way out)")
-        # ---- v0.4.0: opening ranged volley ----
+        # ---- v0.4.0: opening ranged volley / v0.7.17: thrown volley ----
         # A ranged weapon lets loose a bonus volley before the regular turn
         # loop: a short bow fires twice, everything else once. The player may
         # decline. If the volley kills the (first) monster, combat resolves
         # before the regular loop begins.
+        #
+        # A THROWABLE weapon (spear / hand axe / dagger) also gets an opening
+        # volley - but it is a SINGLE hurled throw, and taking it CONSUMES the
+        # weapon: it leaves your pack and lands on the room floor (pick it up
+        # after the fight). Declining keeps it equipped as a melee weapon.
         weapon_stats = self.eng._weapon_stats(weapon)
-        if weapon_stats.get("type") == "ranged":
-            shots = self.eng._ranged_volley_shots(weapon)
-            ui.warn(f"Ranged Weapons Fire! You have {weapon} drawn - "
-                    f"{shots} shot{"s" if shots != 1 else ""} before the fight closes.")
-            try:
-                volley_choice = ui.prompt("Loose the volley? (y/n) > ").strip().lower()
-            except (EOFError, KeyboardInterrupt):
-                print()
-                volley_choice = "n"
-            if volley_choice in ("y", "yes", ""):
-                for _ in range(shots):
-                    if monster not in self.eng._encounter_list():
-                        break
-                    m_hp, _ = self._monster_hp(monster)
-                    shot = self.eng.resolve_ranged_shot(monster, weapon)
-                    if shot.get("out_of_ammo"):
-                        ui.warn(f"You reach for ammunition and find none - "
-                                f"the {weapon} stays unstrung.")
-                        break
+        is_throwable = self.eng._is_throwable(weapon)
+        if weapon_stats.get("type") == "ranged" or is_throwable:
+            if is_throwable:
+                ui.warn(f"You have the {weapon} in hand - you could hurl it "
+                        f"before the fight closes (it would land on the floor).")
+                try:
+                    volley_choice = ui.prompt("Throw it? (y/n) > ").strip().lower()
+                except (EOFError, KeyboardInterrupt):
+                    print()
+                    volley_choice = "n"
+                if volley_choice in ("y", "yes", ""):
+                    shot = self.eng.resolve_thrown_shot(monster, weapon)
                     if shot.get("hit"):
-                        ui.say(f"Your {weapon} strikes the {monster} for "
-                              f"{shot['damage']} damage! (roll {shot.get('roll')})")
+                        ui.say(f"You hurl the {weapon} - it strikes the "
+                               f"{monster} for {shot['damage']} damage! "
+                               f"(roll {shot.get('roll')})")
                     else:
-                        ui.say(f"Your {weapon} misses the {monster}. (roll {shot.get('roll')})")
+                        ui.say(f"You hurl the {weapon} - it misses the "
+                               f"{monster}. (roll {shot.get('roll')})")
+                    ui.say(f"The {weapon} spins away and lands on the floor "
+                           f"among the fight - you are bare-handed now.")
+                    # The throw emptied the weapon slot - refresh the local so
+                    # the combat loop fights bare-handed, not with the thrown
+                    # weapon. (Equipping a replacement costs the player their
+                    # turn and gives the monster a free swing.)
+                    weapon = p["equipped"].get("weapon")
                     m_hp, _ = self._monster_hp(monster)
                     if m_hp <= 0:
                         ui.say(f"The {monster} falls before it can close! Virtue +2.")
@@ -1010,9 +1017,47 @@ class Game:
                         m_hp, m_data = self._monster_hp(monster)
                         m_max = m_data.get("hp", 10)
                         ui.warn(f"Another turns on you: {monster} (HP {m_hp}/{m_max})")
-                        break
+                else:
+                    ui.say(f"You keep your {weapon} in hand and let the fight begin.")
             else:
-                ui.say("You hold your fire and let the fight begin.")
+                shots = self.eng._ranged_volley_shots(weapon)
+                ui.warn(f"Ranged Weapons Fire! You have {weapon} drawn - "
+                        f"{shots} shot{"s" if shots != 1 else ""} before the fight closes.")
+                try:
+                    volley_choice = ui.prompt("Loose the volley? (y/n) > ").strip().lower()
+                except (EOFError, KeyboardInterrupt):
+                    print()
+                    volley_choice = "n"
+                if volley_choice in ("y", "yes", ""):
+                    for _ in range(shots):
+                        if monster not in self.eng._encounter_list():
+                            break
+                        m_hp, _ = self._monster_hp(monster)
+                        shot = self.eng.resolve_ranged_shot(monster, weapon)
+                        if shot.get("out_of_ammo"):
+                            ui.warn(f"You reach for ammunition and find none - "
+                                    f"the {weapon} stays unstrung.")
+                            break
+                        if shot.get("hit"):
+                            ui.say(f"Your {weapon} strikes the {monster} for "
+                                  f"{shot['damage']} damage! (roll {shot.get('roll')})")
+                        else:
+                            ui.say(f"Your {weapon} misses the {monster}. (roll {shot.get('roll')})")
+                        m_hp, _ = self._monster_hp(monster)
+                        if m_hp <= 0:
+                            ui.say(f"The {monster} falls before it can close! Virtue +2.")
+                            self.eng.notify_kill(monster)
+                            self.eng._clear_room_monster(self._room_id(), monster)
+                            remaining = self.eng._encounter_list()
+                            if not remaining:
+                                return "won"
+                            monster = remaining[0]
+                            m_hp, m_data = self._monster_hp(monster)
+                            m_max = m_data.get("hp", 10)
+                            ui.warn(f"Another turns on you: {monster} (HP {m_hp}/{m_max})")
+                            break
+                else:
+                    ui.say("You hold your fire and let the fight begin.")
         while True:
             # v0.3.26: an asleep player can't act - only 'flee' is recognised,
             # any other input (including empty) becomes a passive turn.
