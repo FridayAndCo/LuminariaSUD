@@ -231,7 +231,9 @@ def dispatch(engine, player=None):
             if name == "browse_shop":
                 shop_name, shop_data = engine._get_current_shop()
                 if not shop_data:
-                    return json.dumps({"success": False, "message": "There is no merchant here to browse."})
+                    return json.dumps({"success": False,
+                                       "message": engine.closed_shop_hint()
+                                       or "There is no merchant here to browse."})
                 inv = engine.get_shop_inventory(shop_name)
                 return json.dumps({"success": True, "shop": shop_name, "wares": inv})
             if name == "buy_item":

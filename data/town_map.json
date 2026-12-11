@@ -158,7 +158,8 @@
   ],
   "time_descriptions": {
    "morning": "A shop smelling of sulfur and drying herbs. Rows of brown glass bottles line the walls, and the small cauldron in the corner is just beginning to steam for the day.",
-   "evening": "A shop smelling of sulfur and drying herbs. The cauldron has been taken off the fire, and the apothecary measures the last of the day's business by candlelight."
+   "evening": "A shop smelling of sulfur and drying herbs. The cauldron has been taken off the fire, and the apothecary measures the last of the day's business by candlelight.",
+   "night": "A shop smelling of sulfur and drying herbs, dark but for a single candle guttering on the counter. The cauldron is cold and the shelves are stacked for the morrow - the apothecary has locked up for the night."
   },
   "outdoor": false
  },
@@ -329,7 +330,8 @@
   ],
   "time_descriptions": {
    "morning": "A quiet shop smelling of cedar and beeswax. Morning light slants across the fletching bench, where a half-dozen bows hang waiting for owners who may or may not come back.",
-   "evening": "A quiet shop smelling of cedar and beeswax, closed up for the night by the look of it - though a lamp burns in the back, where Zale is clearly working late and pretending not to."
+   "evening": "A quiet shop smelling of cedar and beeswax, closed up for the night by the look of it - though a lamp burns in the back, where Elias is clearly working late and pretending not to.",
+   "night": "A quiet shop smelling of cedar and beeswax, shuttered tight and dark. The fletching bench is cleared and the strung bows hang undisturbed - the fletcher has gone home for the night."
   },
   "outdoor": false
  },

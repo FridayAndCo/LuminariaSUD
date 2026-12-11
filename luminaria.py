@@ -2581,7 +2581,8 @@ class Game:
     def cmd_shop(self):
         shop_name, shop_data = self.eng._get_current_shop()
         if not shop_data:
-            ui.warn("There is no merchant here to trade with.")
+            ui.warn(self.eng.closed_shop_hint()
+                    or "There is no merchant here to trade with.")
             return
         api = ui._is_api()
         # Phase 4: a traveling merchant stocks a LIMITED pack - show just those
@@ -2640,7 +2641,8 @@ class Game:
     def _cmd_trade(self, action, arg):
         shop_name, shop_data = self.eng._get_current_shop()
         if not shop_data:
-            ui.warn("There is no merchant here to trade with.")
+            ui.warn(self.eng.closed_shop_hint()
+                    or "There is no merchant here to trade with.")
             return
         if not arg:
             if action == "buy":

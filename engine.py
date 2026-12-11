@@ -1969,6 +1969,12 @@ def time_of_day_description(room, phase_idx, z):
     if not tdesc:
         return None
     idx = int(phase_idx) % 4
+    # v0.7.26: an exact phase-name key always wins. A room can carry a
+    # 'night' (or 'day') variant without disturbing the count-based
+    # convention below - the convention is now only the fallback.
+    exact = tdesc.get(TIME_PHASES[idx].lower())
+    if exact:
+        return exact
     # 4 keys -> full cycle; 3 keys -> night borrows evening;
     # 2 keys -> Morning/Day share 'morning', Evening/Night share 'evening'.
     table = {4: ["morning", "day", "evening", "night"],
@@ -4564,6 +4570,27 @@ class GameEngine:
         phases = NPC.SHIFTS.get(entry, NPC.SHIFTS["day"])
         return self.current_phase_name() in phases
 
+    def closed_shop_hint(self):
+        """v0.7.26: why is there no merchant here? If the current room has a
+        shop (a shop room, or a vendor whose stash lives here) that is CLOSED
+        right now, return a short message saying so; None otherwise. Turns the
+        bare 'there is no merchant' into 'the shop is closed - the keeper has
+        gone home', which is what the player actually needs to know."""
+        pos = self.player.data["position"]
+        rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
+        room = self.world.get_room(pos["x"], pos["y"], pos["z"])
+        name = room.get("name")
+        if name and name in _load_json("shop_inventory.json", {}) \
+                and not self.shop_is_open(name):
+            return (f"The {name} is closed for now - "
+                    f"the shopkeeper has gone home.")
+        for npc in NPC_REGISTRY.values():
+            shop = getattr(npc, "shop", None)
+            if shop and not self.shop_is_open(shop) \
+                    and self._npc_present_room(npc.name) == rid:
+                return f"{npc.name} is not open for business right now."
+        return None
+
     def doctor(self):
         """Validate + repair the active save set (player + world) and report
         what was wrong. Returns {"ok": bool, "issues": [str], "repaired":
@@ -4721,7 +4748,9 @@ class GameEngine:
             qty = 1
         shop_name, shop_data = self._get_current_shop()
         if not shop_data:
-            return {"success": False, "message": "There is no merchant here to trade with."}
+            return {"success": False,
+                    "message": self.closed_shop_hint()
+                    or "There is no merchant here to trade with."}
         ledger = getattr(self.world, "ledger", {})
         # A traveling merchant stocks a LIMITED pack: only the wares they carry
         # can be bought (and they'll buy anything sellable, as a trader would).
@@ -7627,10 +7656,31 @@ class GameEngine:
         # their shift. Day-shift staff take the night off; 24h necessities
         # ("all") are always present.
         phase = self.current_phase_name()
-        out = [NPC_REGISTRY[k] for k in keys
-               if k in NPC_REGISTRY and NPC_REGISTRY[k].present_in_phase(phase)]
+        # v0.7.26: shopkeeper-hours gate. A shopkeeper is only PRESENT while
+        # their shop is open - shop_hours.json is the single source of truth,
+        # so a closed shop never has its keeper lingering behind the counter.
+        # A keeper is an NPC with an explicit 'shop' (street vendors,
+        # procedural-town keepers) or the legacy single-NPC placement in a
+        # room that IS a shop. Everyone else (residents, temple folk) keeps
+        # shift-only gating.
+        inventories = _load_json("shop_inventory.json", {})
+        room_name = (room or {}).get("name", "")
+        out = []
+        for k in keys:
+            if k not in NPC_REGISTRY:
+                continue
+            npc = NPC_REGISTRY[k]
+            if not npc.present_in_phase(phase):
+                continue
+            shop = npc.shop
+            if not shop and k == room_id and room_name in inventories:
+                shop = room_name
+            if shop and not self.shop_is_open(shop):
+                continue
+            out.append(npc)
         # Procedural-town keepers: materialise the npc dicts stored on the
-        # room (they are not in the global NPC_REGISTRY). Shift-gate them too.
+        # room (they are not in the global NPC_REGISTRY). Shift-gate them too,
+        # plus the shopkeeper-hours gate (keepers always carry a 'shop').
         npc_keys = (room or {}).get("_npc_keys") or {}
         for k in keys:
             data = npc_keys.get(k)
@@ -7640,8 +7690,11 @@ class GameEngine:
                       data.get("traits", []), data.get("hints"),
                       location_id=room_id, shop=data.get("shop"),
                       shift=data.get("shift", "all"))
-            if npc.present_in_phase(phase):
-                out.append(npc)
+            if not npc.present_in_phase(phase):
+                continue
+            if npc.shop and not self.shop_is_open(npc.shop):
+                continue
+            out.append(npc)
         return out
 
     def talk_to_npc(self, name=None):
