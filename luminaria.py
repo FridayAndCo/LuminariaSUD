@@ -2679,9 +2679,9 @@ class Game:
         """The Flagon asks for a tip on top of the purchase. Option A: the tip
         is judged against what you just spent. Tip MORE than the cost and the
         barmaid smiles (virtue, once per sleep); tip exactly the cost (or less)
-        and it is just a regular transaction - no smile, no virtue. The old
-        'smiles at {tip-1}' line is gone: it made a token tip read as a free
-        virtue payout."""
+        and it is just a regular transaction - no smile, no virtue, and (since
+        v0.7.27) no message at all: the gold is spent and the transaction is
+        complete, so a short tip fails silently."""
         gold = self.eng.player.data["gold"]
         try:
             raw = ui.prompt(f"  Add a tip? (gold: {gold}, your meal cost {cost}; "
@@ -2703,15 +2703,15 @@ class Game:
             return
         self.eng.player.update_gold(-tip)
         # Option A: virtue only for tipping MORE than the purchase cost.
+        # A short tip (v0.7.27) is simply a completed transaction - the gold
+        # is already spent, so it says nothing at all. No "fair trade" line:
+        # a lowball tip fails silently.
         if tip > cost and self.eng.tip_virtue():
             ui.say(f"You slide {tip} gold across the bar - more than the meal was "
                    f"worth. The barmaid smiles. (Virtue +1)")
         elif tip > cost:
             ui.say(f"You slide {tip} gold across the bar. Heaven is generous, "
                    "but not twice in one day.")
-        else:
-            ui.say(f"You slide {tip} gold across the bar - just the measure of the "
-                   "meal. The barmaid nods; a fair trade, nothing more.")
 
     # ---------- main loop ----------
     MOVE_VERBS = ("n", "s", "e", "w", "u", "d",
