@@ -84,13 +84,9 @@ MERCHANT_DENSITY = 0.012   # fraction of merchant cells that host one (POIs are 
 MERCHANT_WARES_COUNT = 5   # how many distinct items a merchant stocks (limited pack)
 
 # ---- Overworld movement cost (satiety per step), by terrain ----
-# A standard step across flat ground (Plains) is 25 satiety at a normal
-# pace. Rough ground (Hills, Forest, Marsh) doubles it to 50; a Mountain
-# Pass costs 75. Roads do NOT lower this cost - they guide you (signposts)
-# and, later, carry a safer encounter table - but vehicles/mounts will
-# simply reduce the satiety spent to simulate moving "faster". The cost is
-# charged only on the overworld (z == OVERWORLD_Z); town / dungeon / POI
-# movement keeps its flat per-step cost.
+# Plains 25, rough ground (Hills/Forest/Marsh) 50, Mountain Pass 75. Roads do
+# NOT lower this cost - they guide you. Mounts/vehicles halve it. Cost is
+# charged only on the overworld (z == OVERWORLD_Z); other planes keep the flat -1.
 OVERWORLD_MOVE_COST = {
     "Plains": 25,
     "Hills": 50,
@@ -120,21 +116,12 @@ OVERWORLD_TRAVEL_FLAVOR = {
                       "step drains you (about three-quarters of your day's "
                       "strength)."),
 }
-# Mounts (v0.4.8): riding a horse halves overworld satiety cost (rounded up),
-# giving the illusion of moving twice as fast. One horse per party member.
-# Restrictions: horses cannot cross marsh terrain without a road; the horse
-# is lost on death (the death reset). Horses are not inventory items - they
-# are tracked in player.data["mount"] as a status effect.
-#
-# v0.7.18: the transport roster was split into SPEED MOUNTS (a riding horse or
-# warhorse - they halve overworld travel cost; the warhorse also grants a +1
-# Mounted bonus to AC and STR on overworld encounters) and HAULERS (a mule with
-# saddle bags, a cart, or a wagon - pure extra storage, no speed effect). The
-# old draft horse and standalone mule/saddle were folded into the vehicles'
-# prices and removed. Haulers are tracked in player.data["haul_vehicles"] and
-# their contents live in player.data["haul"] (a second compartment that does
-# NOT count against inventory capacity). The haul is only reachable at z >= 0
-# (town / overworld) - underground, the vehicle is parked at the entrance.
+# Mounts (v0.4.8): riding halves overworld satiety cost (rounded up). One horse
+# per party member; lost on death. Horses cannot cross marsh without a road.
+# v0.7.18: split into SPEED MOUNTS (riding horse / warhorse - halve travel cost;
+# warhorse grants +1 Mounted bonus to AC/STR) and HAULERS (mule / cart / wagon -
+# extra storage only). Haulers tracked in player.data["haul_vehicles"], contents
+# in player.data["haul"] (second compartment, only reachable at z >= 0).
 MOUNT_RIDE_COST_MULT = 0.5  # half cost, rounded up
 # Speed mounts: buying one sets player.data["mount"] (one at a time).
 MOUNT_NAMES = ["Horse, Riding", "Warhorse"]
@@ -147,14 +134,10 @@ MOUNTED_STR_BONUS = 1
 OVERWORLD_DEFAULT_COST = 25   # flat ground / unknown terrain
 
 # ---- Ranged combat (v0.4.0) ----
-# A ranged weapon fires at a -2 to hit INDOORS (dungeon, cave, town - any
-# non-overworld plane); the open sky of the overworld carries no penalty.
-# A crossbow is mechanically compact enough to ignore the indoor penalty.
-# A long bow adds +1 to hit OUTDOORS (a steady mark under open sky). At the
-# start of a fight a ranged weapon lets loose a BONUS volley before the
-# regular turn loop: a short bow fires twice, everything else (and a
-# crossbow, which is slow to reload) fires once. Swapping weapons mid-fight
-# costs the turn - the creature gets a free swing at you.
+# Ranged weapons fire at -2 to hit INDOORS (crossbow ignores this; long bow
+# gets +1 OUTDOORS). At the start of a fight a ranged weapon fires a BONUS
+# volley: short bow fires twice, everything else (and crossbow) fires once.
+# Swapping weapons mid-fight costs the turn - the creature gets a free swing.
 RANGED_INDOOR_PENALTY = -2
 RANGED_OUTDOOR_BONUS = {"Bow, Long": 1}   # +1 to hit under open sky
 RANGED_NO_INDOOR_PENALTY = {"Crossbow"}    # ignores the indoor -2
@@ -1193,7 +1176,6 @@ class DungeonGenerator:
         vaults now on the floor."""
         if not floor_rooms or count <= 0:
             return sum(1 for r in floor_rooms.values() if r.get("magic_item"))
-        # Already have enough? Nothing to do.
         existing = sum(1 for r in floor_rooms.values() if r.get("magic_item"))
         if existing >= count:
             return existing
@@ -1278,14 +1260,12 @@ class PlayerState:
         self.file = file if file is not None else PLAYER_FILE
         self.data = default_player_data()
         _loaded = self.load()
-        # refresh_derived_stats() recomputes max_hp from CON but ALSO resets
-        # hp = max_hp (which die()/respawn and the disease-cure paths rely on).
-        # On LOAD that would instantly heal a wounded character every time the
-        # page refreshed (the game is rebuilt on reload). When a save was loaded,
-        # preserve its HP across the refresh (clamped to the recomputed max_hp)
-        # so a reload keeps your wounds. A FRESH character (no save) still gets
-        # full HP from the refresh - default_player_data's hp/max_hp (10/10) does
-        # not match the CON-derived max_hp, so we must not preserve it.
+        # refresh_derived_stats() recomputes max_hp from CON but ALSO resets hp = max_hp.
+# On LOAD that would instantly heal a wounded character every time the page
+# refreshed. When a save was loaded, preserve its HP across the refresh (clamped
+# to the recomputed max_hp) so a reload keeps your wounds. A FRESH character
+# (no save) still gets full HP - default_player_data's hp/max_hp (10/10) does
+# not match the CON-derived max_hp, so we must not preserve it.
         _loaded_hp = self.data.get("hp")
         self.refresh_derived_stats()
         if _loaded and isinstance(_loaded_hp, int):
@@ -1362,7 +1342,6 @@ class PlayerState:
                 if rec is not None and rec.get("type") == "dungeon":
                     in_dungeon = True
                 elif rec is None:
-                    # Not inside any POI -> the main dungeon.
                     in_dungeon = True
             if in_dungeon and death_z < 0:
                 self.engine.world.reset_dungeons_at_depth(abs(death_z))
@@ -1469,7 +1448,6 @@ class PlayerState:
         pouch_slots = min(inventory.get("Reagent Pouch", 0), 2)
         sack_slots = min(inventory.get("Sack", 0), 2 - pouch_slots)
         capacity += sack_slots * 4
-        # A Bag of Holding adds its capacity bonus while carried.
         for item, qty in inventory.items():
             if qty <= 0:
                 continue
@@ -1535,7 +1513,6 @@ class PlayerState:
         have = inv.get(match, 0)
         qty = int(quantity) if quantity else have
         qty = max(1, min(qty, have))
-        # Check the haul has room (same slot rules as inventory).
         haul = self.data.setdefault("haul", {})
         temp_haul = dict(haul)
         temp_haul[match] = temp_haul.get(match, 0) + qty
@@ -1543,7 +1520,6 @@ class PlayerState:
             return {"success": False,
                     "message": f"Your haul is full! ({self.get_haul_capacity()} "
                                f"slots) Free up space first."}
-        # Move the items.
         self.remove_item(match, qty)
         haul[match] = haul.get(match, 0) + qty
         self.save()
@@ -1567,14 +1543,12 @@ class PlayerState:
         have = haul.get(match, 0)
         qty = int(quantity) if quantity else have
         qty = max(1, min(qty, have))
-        # Check the inventory has room.
         inv = self.data["inventory"]
         temp_inv = dict(inv)
         temp_inv[match] = temp_inv.get(match, 0) + qty
         if self.get_inventory_usage(temp_inv) > self.get_inventory_capacity(temp_inv):
             return {"success": False,
                     "message": "Your inventory is full! Free up space first."}
-        # Move the items.
         haul[match] = haul.get(match, 0) - qty
         if haul[match] <= 0:
             haul.pop(match, None)
@@ -1663,7 +1637,6 @@ class PlayerState:
                     elif armor_type == "shield":
                         slot, canonical = "shield", akey
                 else:
-                    # Magic items (weapons / armor) are equipped by kind.
                     info = MAGIC_ITEMS_DATA.get(inv_key) or {}
                     mkind = info.get("kind")
                     if mkind == "weapon":
@@ -2026,15 +1999,10 @@ def room_features(room):
         else:
             feats.append(f"a {cont}" + (" (locked)" if locked else ""))
     if room.get("trap") and not room.get("disarmed"):
-        # Never name the trap or its type here (that spoils the discovery); the
-        # type is revealed only by 'search' / 'disarm' / triggering. Whether a
-        # hint shows at all depends on the trap's inherent stealth:
-        #   obvious -> a clear wrongness, always shown
-        #   subtle  -> a faint wrongness, shown about half the time (deterministic
-        #              per room, so re-looking doesn't flicker)
-        #   hidden  -> nothing; you must search
-        # The hint is deliberately vague either way, and still lets the improvise
-        # LLM know a trap may be here without spoiling it.
+        # Never name the trap or its type here (that spoils the discovery). Whether a
+# hint shows depends on the trap's stealth: obvious -> always shown; subtle ->
+# shown about half the time (deterministic per room); hidden -> nothing. The
+# hint is deliberately vague but still lets the improvise LLM know a trap may be here.
         stealth = TRAP_DATA.get(room.get("trap_type"), {}).get("stealth", "subtle")
         show = False
         if stealth == "obvious":
@@ -2045,7 +2013,6 @@ def room_features(room):
             # randomized hash(), which varies between runs).
             seed_src = room.get("name", "") + str(room.get("trap_type", ""))
             show = (int(hashlib.md5(seed_src.encode("utf-8")).hexdigest(), 16) % 2) == 0
-        # hidden -> never shown
         if show:
             if stealth == "obvious":
                 feats.append("something about this room is clearly wrong - a trap is likely here")
@@ -2139,11 +2106,9 @@ class WorldMap:
             self.save_version = SAVE_VERSION
             return
         if isinstance(raw, dict) and "save_version" in raw:
-            # New format.
             self.save_version = int(raw.get("save_version", SAVE_VERSION_BASE))
             self.rooms = raw.get("rooms", {})
         else:
-            # Old format: a plain rooms dict (no version field).
             self.rooms = raw if isinstance(raw, dict) else {}
         # v1 -> v2: no room-shape change yet (the version wrapper is the first
         # versioned addition); the hook exists so future steps have a home.
@@ -2313,7 +2278,6 @@ class WorldMap:
             spec = POI_TYPES.get(poi["type"], {})
             label = poi.get("label", poi["type"])
             if poi.get("kind") == "interior":
-                # A cave / town / mine / dungeon: you ENTER it.
                 room["description"] += (f"  A {label} is here - "
                                         f"try 'enter' to go inside.")
             elif spec.get("night_only"):
@@ -2321,7 +2285,6 @@ class WorldMap:
                 # reveal is appended at look-time in get_room once it is dark.
                 room["poi_night_only"] = True
             elif poi["type"] == "flavor":
-                # A pure-flavor landmark: atmosphere, described in place.
                 room["description"] += (f"  Before you stands {poi.get('landmark', 'a strange landmark')}.")
             elif spec.get("shrine"):
                 # The Pilgrim's Shine: a mountain shrine. Meditate here for a
@@ -2332,7 +2295,6 @@ class WorldMap:
                 room["description"] += (f"  {label} stands here - "
                                         f"try 'meditate' to pay your respects.")
             else:
-                # A searchable surface spot (ruins, springs, a wreck, ...).
                 room["searchable_poi"] = poi["type"]
                 room["description"] += (f"  A {label} is here - "
                                         f"try 'search' to pick the place clean.")
@@ -2427,7 +2389,6 @@ class WorldMap:
         h = int(hashlib.md5(key.encode()).hexdigest(), 16)
         if (h % 1000) / 1000.0 > POI_DENSITY:
             return None
-        # Anchor inside the cell (deterministic offset).
         ax = cell[0] * POI_SPACING + (h // 1000) % POI_SPACING
         ay = cell[1] * POI_SPACING + (h // 1000000) % POI_SPACING
         if (ax, ay) == TOWN_GATE_TILE:
@@ -2499,7 +2460,6 @@ class WorldMap:
         h = int(hashlib.md5(key.encode()).hexdigest(), 16)
         if (h % 1000) / 1000.0 > MERCHANT_DENSITY:
             return None
-        # Anchor inside the cell (deterministic offset).
         ax = cell[0] * MERCHANT_SPACING + (h // 1000) % MERCHANT_SPACING
         ay = cell[1] * MERCHANT_SPACING + (h // 1000000) % MERCHANT_SPACING
         if (ax, ay) == TOWN_GATE_TILE:
@@ -2571,10 +2531,8 @@ class WorldMap:
             candidate_rids = [rid for rid in rooms.keys() 
                               if rid.endswith("_-8") and rid != entrance_rid]
             if candidate_rids:
-                # Pick a deterministic room (based on POI seed)
                 room_rid = candidate_rids[hash(rec["id"]) % len(candidate_rids)]
                 room = rooms[room_rid]
-                # Add the Memory Stone fragment as loot
                 fragment_name = f"Memory Stone Fragment - {rec.get('name', rec['id'])}"
                 room["memory_stone_fragment"] = fragment_name
                 room["loot"] = {"item": fragment_name, "gold": 0}
@@ -2605,7 +2563,6 @@ class WorldMap:
                 prev["exits"]["Down"] = floor_id
                 prev["stairs_down"] = True
             if z == 0:
-                # The mouth links down to level 1 if present.
                 ent["exits"]["Up"] = "OVERWORLD"
                 if any(rid.endswith("_-1") for rid in rooms):
                     ent["exits"]["Down"] = "0_0_-1"
@@ -2650,20 +2607,16 @@ class WorldMap:
                 for k in keys:
                     del rooms[k]
                 reset_pois += 1
-        # Track the deepest death (for continuity / future use).
         self.deepest_death = max(getattr(self, "deepest_death", 0), depth)
         self.save()
         return reset_pois
 
     # ---- Overworld roads (Phase 3) ----
-    # A deterministic road network radiating from the town gate, routed
-    # across easy ground (A* with a terrain cost) so it reads like a real
-    # road system rather than following the raw noise. Roads do not speed
-    # you up - they guide you (signposts at the corners) and, later, carry
-    # a safer encounter table. Only road-eligible towns (town / city) get a
-    # road built to their gate; hamlets and villages are left to chance
-    # (a road may pass near them, but none is built for them outright).
-    # The whole network is a pure function of the world seed and cached.
+# A deterministic road network radiating from the town gate, routed across
+# easy ground (A* with terrain cost). Roads do not speed you up - they guide
+# you (signposts) and carry a safer encounter table. Only road-eligible towns
+# (town / city) get a road; hamlets and villages are left to chance. The whole
+# network is a pure function of the world seed and cached.
     ROAD_SCAN_CELLS = 40      # scan this many POI cells each way from the gate
     ROAD_MAX_TILES = 400      # a single trunk may not exceed this many tiles
     ROAD_TRUNK_LEN = 160      # the nominal length of a trunk road, in tiles
@@ -2812,7 +2765,6 @@ class WorldMap:
                     continue
                 ax, ay = poi["anchor"]
                 dist = abs(ax - x) + abs(ay - y)
-                # Keep the closest sighting of each distinct POI.
                 if poi["id"] not in by_id or dist < by_id[poi["id"]][0]:
                     by_id[poi["id"]] = (dist, ax - x, ay - y, poi)
         found = sorted(by_id.values(), key=lambda r: r[0])
@@ -2846,7 +2798,6 @@ class WorldMap:
                 return landmark
             return "a strange landmark"
         label = poi.get("label") or (POI_TYPES.get(ptype, {}) or {}).get("label") or ptype
-        # A light article that reads well for the common labels.
         return f"a {label}" if label[:1].lower() in "bcdfgjklnpqstw" else f"an {label}"
 
     @staticmethod
@@ -2901,14 +2852,12 @@ class WorldMap:
                 "exits": {}, "doors": {}, "obstacles": {},
                 "theme": "Cave", "atmosphere": "a low, echoing hollow",
             }
-        # Link cardinal adjacencies both ways.
         for (cx, cy), room_id in cell_by_grid.items():
             for dx, dy, direction in [(1, 0, "East"), (-1, 0, "West"),
                                       (0, 1, "North"), (0, -1, "South")]:
                 nb = (cx + dx, cy + dy)
                 if nb in cell_by_grid:
                     rooms[room_id]["exits"][direction] = cell_by_grid[nb]
-        # The way back out: 'Up' from the entrance.
         entrance = rooms["0_0_0"]
         entrance["exits"]["Up"] = "OVERWORLD"
         entrance["stairs_up"] = True
@@ -2935,7 +2884,6 @@ class WorldMap:
                 item = random.choice(["Crushed Quartz", "Silver Dust"])
                 return {"item": item, "qty": random.randint(1, 4)}
             return None
-        # Level 3: the rare minerals.
         item = random.choice(["Mercury-Dew", "Obsidian Shard"])
         return {"item": item, "qty": 1}
 
@@ -2983,7 +2931,6 @@ class WorldMap:
             if drop:
                 room["mine_drop"] = drop
             rooms[room_id] = room
-        # Link cardinal adjacencies both ways.
         for (cx, cy), room_id in cell_by_grid.items():
             for dx, dy, direction in [(1, 0, "East"), (-1, 0, "West"),
                                       (0, 1, "North"), (0, -1, "South")]:
@@ -2998,7 +2945,6 @@ class WorldMap:
         1-3. Deterministic per (world_seed, poi_id)."""
         rng = random.Random(f"{self.seed}:{rec['id']}:mine")
         rooms = {}
-        # The mine mouth (surface entrance).
         rooms["0_0_0"] = {
             "name": "Mine Entrance", "type": "Corridor",
             "encounter": "None", "loot": None, "container": None,
@@ -3012,7 +2958,6 @@ class WorldMap:
                             "timber frame. A shaft drops into darkness - 'up' to step "
                             "back into the light.")
         }
-        # Generate each level and stitch them with stairs.
         prev_entrance_id = "0_0_0"
         for depth in range(1, self.MINE_LEVELS + 1):
             level = self._gen_mine_level(rec, depth, rng)
@@ -3023,7 +2968,6 @@ class WorldMap:
             level_entrance = rooms[f"0_0_{-depth}"]
             level_entrance["exits"]["Up"] = up_id
             level_entrance["stairs_up"] = True
-            # Link the previous level's entrance down to this one.
             prev = rooms[prev_entrance_id]
             prev["exits"]["Down"] = f"0_0_{-depth}"
             prev["stairs_down"] = True
@@ -3047,7 +2991,6 @@ class WorldMap:
         # A POI-seeded generator so these floors differ from the main dungeon's.
         gen = DungeonGenerator(f"{self.seed}:{rec['id']}:dungeon")
         rooms = {}
-        # The dungeon mouth (surface entrance).
         rooms["0_0_0"] = {
             "name": "Dungeon Entrance", "type": "Corridor",
             "encounter": "None", "loot": None, "container": None,
@@ -3094,7 +3037,6 @@ class WorldMap:
                 if prev is not None:
                     prev["exits"]["Down"] = entrance_id
                     prev["stairs_down"] = True
-        # The mouth (0,0,0) links down to level 1 (0,0,-1).
         mouth = rooms.get("0_0_0")
         level1 = rooms.get("0_0_-1")
         if mouth is not None and level1 is not None:
@@ -3220,7 +3162,6 @@ class WorldMap:
         # Place it adjacent to the gate, with a "Down" exit to the dungeon.
         # The entrance is a special room that leads to the town's dungeon POI.
         gate_cell = cells[0]  # (0, 0)
-        # Find an adjacent cell that's not already used
         dungeon_cell = None
         for dx, dy in [(0, -1), (1, 0), (-1, 0), (0, 1)]:
             nc = (gate_cell[0] + dx, gate_cell[1] + dy)
@@ -3247,13 +3188,10 @@ class WorldMap:
                 "npcs": [],
             }
             rooms[dungeon_rid] = dungeon_room
-            # Add to cell_by_grid so cardinal adjacency linking works
             cell_by_grid[dungeon_cell] = dungeon_rid
             seen.add(dungeon_cell)
-            # Link the gate to the dungeon entrance
             gate_rid = cell_by_grid[gate_cell]
             rooms[gate_rid]["exits"]["South"] = dungeon_rid
-            # Link the dungeon entrance back to the gate
             dungeon_room["exits"]["North"] = gate_rid
 
         # ---- link cardinal adjacencies both ways ----
@@ -3524,7 +3462,6 @@ class GameEngine:
                 sat.update_gold(-qty)
                 self.player.update_gold(qty)
                 return {"success": True, "message": f"{slot} hands you {qty} gold."}
-        # item transfer
         if direction == "to":
             if self.player.data["inventory"].get(item, 0) < qty:
                 return {"success": False, "message": f"You do not have {qty} x {item}."}
@@ -3533,7 +3470,6 @@ class GameEngine:
                 return {"success": False, "message": rm.get("message", f"Cannot hand {item}.")}
             add = sat.add_item(item, qty)
             if isinstance(add, dict) and not add.get("success"):
-                # refund and report
                 self.player.add_item(item, qty)
                 return {"success": False, "message": add.get("message", f"{slot} cannot carry {item}.")}
             return {"success": True, "message": f"You hand {qty} x {item} to {slot}."}
@@ -3699,6 +3635,12 @@ class GameEngine:
         # The equipped torch burns down with the clock and is consumed at zero.
         for _ in range(int(ticks)):
             msg = self._tick_light_fuel()
+            if msg:
+                self.pending_food_msgs.append(msg)
+        # v0.7.20: the poison arc burns down with the clock too, so the
+        # 'Poisoned' flag can never linger after combat ends early.
+        for _ in range(int(ticks)):
+            msg = self._tick_poison_clock()
             if msg:
                 self.pending_food_msgs.append(msg)
         self._inn_tick()
@@ -3883,7 +3825,6 @@ class GameEngine:
             # We need the actual mount name - store it separately
             # Actually, let's store the mount name in mount_parked_at too
             pass
-        # Better approach: store mount name in a separate field
         if self.player.data.get("mount_parked_name") and not self.player.data.get("mount"):
             mount_name = self.player.data.pop("mount_parked_name")
             self.player.data.pop("mount_parked_at", None)
@@ -4002,7 +3943,6 @@ class GameEngine:
         # Don't stack an ambush on a place of interest or the town gate.
         if tile.get("poi_ref") or (x, y) == TOWN_GATE_TILE:
             return None
-        # Don't re-roll a tile that already has something in it.
         if self._normalize_encounter(tile.get("encounter")):
             return None
         on_road = bool(tile.get("road")) or world._is_road(x, y)
@@ -4083,7 +4023,6 @@ class GameEngine:
             opposites = {"North": "South", "South": "North", "East": "West", "West": "East",
                          "Up": "Down", "Down": "Up"}
             if old_last_dir and direction == opposites.get(old_last_dir):
-                # Slipping back the way you came past a hostile = a flee.
                 self.player.update_virtue(-1)
                 res["control_note"] = (f"You vanish and slip back past the {monsters[0]}, the way "
                                        f"you came. The Protector ran. (Virtue -1)")
@@ -4100,20 +4039,13 @@ class GameEngine:
         if "error" not in res:
             if was_underground and res.get("position", {}).get("z", 0) == 0:
                 res["emerged"] = True
-            # Overworld steps cost terrain-based satiety (Plains 25, rough
-            # ground 50, mountain 75); every other plane keeps the flat -1.
-            # v0.7.18: the cost is keyed off the tile you are LEAVING
-            # (current_pos), not the one you are entering - you pay for the
-            # ground you trudge out of. Over a journey this is the same total
-            # as the old destination model (it just shifts which tile pays),
-            # and it makes the flavor honest: the terrain you stand on tells
-            # you exactly what the next step costs. Roads do not change the
-            # cost (they guide + later carry safer encounters); mounts halve
-            # it. The marsh mount block stays a DESTINATION check - the horse
-            # refuses to ENTER a marsh tile that is not on a road.
+            # Overworld steps cost terrain-based satiety (Plains 25, rough 50, mountain 75);
+# other planes keep the flat -1. v0.7.18: cost is keyed off the tile you are
+# LEAVING (you pay for the ground you trudge out of). Roads do not change the
+# cost; mounts halve it. The marsh mount block is a DESTINATION check - the
+# horse refuses to ENTER a marsh tile that is not on a road.
             dest = res.get("position", {})
             if current_pos.get("z") == OVERWORLD_Z:
-                # Cost: the terrain of the tile being LEFT.
                 terrain = self.world._ow_terrain(current_pos.get("x", 0),
                                                  current_pos.get("y", 0))
                 cost = OVERWORLD_MOVE_COST.get(terrain, OVERWORLD_DEFAULT_COST)
@@ -4484,7 +4416,6 @@ class GameEngine:
                                      "Key will open it - Mistress Valerica keeps them, "
                                      "after dark ('shop' at the front desk).",
                             "position": current_pos, "room": current_room}
-            # open: go through
             tx, ty, tz = -1, -2, 0
         # The inn's locked stairway: a consumable Inn Key is the only key that
         # fits (the generic dungeon keys and lockpicks do not).
@@ -4510,7 +4441,6 @@ class GameEngine:
                     return {"error": "The stairway door is locked. Only the inn's own "
                                      "key will open it - ask the barkeep ('shop').",
                             "position": current_pos, "room": current_room}
-            # open: go up
             tx, ty, tz = -1, -1, 1
         elif direction in current_room.get("doors", {}):
             # Clicking / moving into a closed or locked door ACTS on it instead
@@ -4645,7 +4575,6 @@ class GameEngine:
         pver = self.player.data.get("save_version")
         if pver is None:
             issues.append(f"player save missing save_version ({pfile})")
-        # Required keys (re-set to defaults if missing/corrupt).
         for key, default in (("position", {"x": 0, "y": 0, "z": 0}),
                              ("time", {"day": 1, "phase": 0, "tick": 0}),
                              ("stats", {"STR": 10, "DEX": 10, "CON": 10,
@@ -4758,7 +4687,6 @@ class GameEngine:
                 wares = [w["item"] for w in merchant.get("wares", [])]
                 return "A traveling merchant", {"merchant": True, "wares": wares}
         inventories = _load_json("shop_inventory.json", {})
-        # A dedicated shop room is keyed by its own name...
         shop_name = room.get("name")
         shop_data = inventories.get(shop_name)
         if shop_data and self.shop_is_open(shop_name):
@@ -4809,7 +4737,6 @@ class GameEngine:
                 return {"success": False,
                         "message": f"{shop_name} doesn't have any {item_name} to sell."}
             if not is_merchant and shop_category is None:
-                # Fall back: a merchant-style wares list keyed directly.
                 shop_category = next((k for k in ledger
                                       if item_name in ledger.get(k, {})), None)
             if price is None or (shop_category is None and not is_merchant):
@@ -5456,6 +5383,27 @@ class GameEngine:
         ]
         p.save()
 
+    def _tick_poison_clock(self):
+        """v0.7.20: burn the poison arc down on the WORLD clock as well as in
+        combat rounds. The combat tick (_tick_poison) deals the damage and
+        counts rounds, but if combat ends early (e.g. a 1-HP monster dies
+        fast) nothing was ever ticking the duration down again - the
+        'Poisoned' flag could linger on the HUD forever. This world-clock
+        burn-down guarantees the venom always works itself out. No damage
+        here (the combat tick owns the damage); it just counts down and
+        clears the flag at zero. Returns a message when the poison ends,
+        else None."""
+        p = self.player.data
+        if "Poisoned" not in p.get("status_effects", []):
+            return None
+        duration = int(p.get("poison_duration", 1)) - 1
+        if duration > 0:
+            p["poison_duration"] = duration
+            self.player.save()
+            return None
+        self._clear_poison()
+        return "The last of the venom burns through you and is spent. (Poisoned resolved)"
+
     def _disease_progress(self):
         """(elapsed, total) of the disease recovery arc, or (0, 0) if healthy.
         For the HUD - the player should see the malaise burning itself out."""
@@ -5480,7 +5428,6 @@ class GameEngine:
             p["disease_ticks"] = remaining
             self.player.save()
             return None
-        # The arc is complete: the fever breaks.
         effects = p["status_effects"]
         effects.remove("Diseased")
         p.pop("disease_ticks", None)
@@ -5499,7 +5446,6 @@ class GameEngine:
         damage = 1
         hp_result = p.update_hp(-damage)
         if isinstance(hp_result, str):
-            # the Caller died (satellites route to 'down' and return 0)
             self._clear_poison(p)
             return {"damage": damage, "remaining": 0, "player_died": True,
                     "target": p, "death_message": hp_result, "message": "The poison finishes you."}
@@ -5600,7 +5546,6 @@ class GameEngine:
             return ("The %s's eyes lock on %s - a warm, irresistible pull takes "
                     "hold. %s can't bring themselves to strike it for %d round(s)."
                     % (monster_name, who, who.title(), duration))
-        # single player
         bonus = self.get_stat_bonus("CHA")
         roll = self.roll_dice(20, bonus)
         if roll >= 12:
@@ -6038,7 +5983,6 @@ class GameEngine:
             return {"success": False,
                     "message": "You are already at full health - the staff's "
                                "light waits. (No charge spent.)"}
-        # 1d4 + the staff's base heal (4), capped at max HP.
         heal = random.randint(1, 4) + int(info.get("heal", 4))
         heal = min(heal, p.data["max_hp"] - p.data["hp"])
         p.update_hp(heal)
@@ -6595,7 +6539,6 @@ class GameEngine:
                     far["exits"].pop(back)
                     far.setdefault("doors", {})[back] = {"to": rid, "state": "locked"}
             sealed_dirs.append(d)
-        # 3. Seal both stairways (reversible *_sealed flags).
         stairs = []
         if room.get("stairs_up") and not room.get("stairs_up_sealed"):
             room["stairs_up_sealed"] = True
@@ -6642,7 +6585,6 @@ class GameEngine:
                     if back in far.get("doors", {}):
                         far["doors"][back]["state"] = "closed"
                 unlocked.append(d)
-        # 2. Open both sealed stairways (clear the *_sealed flags).
         stairs = []
         if room.get("stairs_up_sealed"):
             room["stairs_up_sealed"] = False
@@ -6738,7 +6680,6 @@ class GameEngine:
             return {"success": True, "spell": "Teleport",
                     "message": f"You fold space and step out in {room.get('name', 'a room')} ({x}, {y}, {z}).",
                     "position": {"x": x, "y": y, "z": z}, "room": room}
-        # Out-of-bounds: The Void or elsewhere. Comedic death.
         self.player.die()
         self.death_message = (
             f"You fold space and materialize at ({x}, {y}, {z}) - which is The Void, "
@@ -6765,7 +6706,6 @@ class GameEngine:
         target = target.strip()
         pos = self.player.data["position"]
         z = pos["z"]
-        # NPC?
         if target in NPC_ROOM_BY_NAME:
             npc_rid = NPC_ROOM_BY_NAME[target]
             nx, ny, nz = map(int, npc_rid.split("_"))
@@ -6773,7 +6713,6 @@ class GameEngine:
                 return {"success": True, "spell": "Locate Object or Person",
                         "message": f"{target} is not on this floor."}
             return self._locate_report(pos, npc_rid, f"{target}")
-        # Item: BFS the floor's rooms for a drop match.
         start = f"{pos['x']}_{pos['y']}_{pos['z']}"
         self.world.get_room(pos["x"], pos["y"], pos["z"])
         rooms = self.world.rooms
@@ -6806,7 +6745,6 @@ class GameEngine:
         if (tx, ty, tz) == (pos["x"], pos["y"], pos["z"]):
             return {"success": True, "spell": "Locate Object or Person",
                     "message": f"{label} is right here with you."}
-        # direction from current room
         room = self.world.get_room(pos["x"], pos["y"], pos["z"])
         exits = room.get("exits", {})
         dirs = []
@@ -6814,7 +6752,6 @@ class GameEngine:
             if to == target_rid:
                 dirs.append(d)
         dist = None
-        # BFS distance (reuse simple search)
         from collections import deque
         start = f"{pos['x']}_{pos['y']}_{pos['z']}"
         seen = {start: 0}
@@ -6865,12 +6802,10 @@ class GameEngine:
         p = self.player.data
         buffs_before = [b.get("name") for b in p.get("buffs", [])]
         p["buffs"] = []
-        # clear room's magical monster-control state
         rid = f"{p['position']['x']}_{p['position']['y']}_{p['position']['z']}"
         ctrl = self.monster_control.get(rid, {})
         had_ctrl = {k: v for k, v in ctrl.items() if v > 0}
         self._clear_monster_control(rid)
-        # clear continuous light (spell light)
         p["light_duration"] = 0
         self.player.save()
         self.world.save()
@@ -7074,7 +7009,6 @@ class GameEngine:
         if not corpses:
             return {"success": True, "spell": "Commune with the Dead",
                     "message": "The incense curls - but there is no corpse here to commune with. (The reagents are spent.)"}
-        # Several corpses: let the unsearched one speak first.
         unsearched = [c for c in corpses if not c.get("searched")]
         corpse = (unsearched or corpses)[0]
         monster = corpse.get("monster", "it")
@@ -7152,7 +7086,6 @@ class GameEngine:
 
     # --- The inn's upper guest room (Inn Key / free sleep / auto re-lock) ---
     def _inn_door(self):
-        # Live dict of the inn's locked stairway door, or None.
         room = self.world.town_rooms.get(INN_BASE_ID)
         if room is None:
             return None
@@ -8606,7 +8539,6 @@ class GameEngine:
                 return "The pool keeps nothing else from you."
             return flavor + " Nothing but the bottom."
 
-        # Archway / Altar / Fountain default
         return flavor
 
     def discovery_drink(self):
@@ -8648,7 +8580,6 @@ class GameEngine:
         if liquid == "Refreshing Water":
             self.player.update_satiety(10)
             return "You drink deeply. It is only water, and it is wonderful. (+10 Satiety)"
-        # Rancid
         msg = self._apply_disease()
         return "You drink, and regret it instantly. " + msg
 
@@ -8697,7 +8628,6 @@ class GameEngine:
                 msg = self._apply_disease()
                 return "You wade in sewage up to your knees. " + msg + repeat
             return "You are already steeped in sewage." + repeat
-        # Ichor
         if not already:
             save = self._roll_poison_save(dc=12)
             if save.get("applied") and not save.get("already_poisoned"):
@@ -8788,13 +8718,11 @@ class GameEngine:
         poi, _tile = self._surface_poi_here()
         if not poi:
             return None
-        # The shrine flag lives on the POI type spec (not the rec).
         spec = POI_TYPES.get(poi["type"], {})
         if not spec.get("shrine"):
             return None
         if poi.get("pilgrims_shine_used"):
             return {"first_visit": False}
-        # First visit: the big one-time virtue boost.
         self.player.data["virtue"] = self.player.data.get("virtue", 0) + 10
         self.player.refresh_derived_stats()
         self.player.save()
@@ -8826,7 +8754,6 @@ class GameEngine:
                 return (f"You pick your way across the {label}, but by daylight "
                         f"there is nothing to see here. Perhaps after dark.")
 
-        # One-time find: already searched?
         if tile.get("poi_searched"):
             return f"You have already searched this {label} over. Nothing more here."
 
@@ -8909,7 +8836,6 @@ class GameEngine:
         pos = self.player.data["position"]
         room_id = f"{pos['x']}_{pos['y']}_{pos['z']}"
         room = self.world.get_room(pos["x"], pos["y"], pos["z"])
-        # Searching costs an hour of careful work.
         p.update_satiety(-1)
 
         if not room.get("trap"):
@@ -9447,7 +9373,6 @@ class GameEngine:
             return {"success": False,
                     "message": f"You try to {what} (roll {roll} vs DC {dc}) but it stays open."}
 
-        # Stairways (up / down)
         if word in ("up", "down"):
             flag = "stairs_up" if word == "up" else "stairs_down"
             sealed_flag = f"{flag}_sealed"
@@ -9459,13 +9384,11 @@ class GameEngine:
                 room[sealed_flag] = True
                 self.world.save()
             return _seal_outcome(roll >= dc, f"barricade the stairway {word}")
-        # Four ways
         direction = self._resolve_direction(direction_word)
         if not direction:
             return {"success": False, "message": "Which way? (north, south, east, west, up, down)"}
         doors = room.get("doors", {})
         if direction in room.get("exits", {}):
-            # open passage -> warded locked door
             far_id = room["exits"].pop(direction)
             if roll >= dc:
                 room.setdefault("doors", {})[direction] = {"to": far_id, "state": "locked"}
@@ -9477,13 +9400,11 @@ class GameEngine:
                         far.setdefault("doors", {})[back] = {"to": rid, "state": "locked"}
                 self.world.save()
             else:
-                # it was open; leave it open (the barricade failed)
                 room["exits"][direction] = far_id
             return _seal_outcome(roll >= dc, f"barricade the passage to the {direction}")
         if direction in doors:
             if doors[direction].get("state") == "locked":
                 return {"success": True, "message": f"The door to the {direction} is already locked."}
-            # closed door -> wedge it locked
             if roll >= dc:
                 doors[direction]["state"] = "locked"
                 pair = self._edge_rooms(rid, direction)
@@ -9634,7 +9555,6 @@ class GameEngine:
                              f"({stat} {roll} vs DC {dc}). The way to the "
                              f"{direction} is open. (Virtue +1)" + extra),
                     "moved": True, "direction": direction}
-        # Failure: the obstacle's consequence.
         if name in OBSTACLE_FALL:
             fall = sum(self.roll_dice(6) for _ in range(3))
             landed = self._land_below()
@@ -9704,7 +9624,6 @@ class GameEngine:
         if target:
             direction = self._resolve_direction(target)
             if not direction:
-                # Not a direction - is it the container's name?
                 cont_visual = room.get("container")
                 generic = {"chest", "container", "box", "crate", "lockbox",
                            "urn", "coffer", "case"}
