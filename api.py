@@ -277,7 +277,7 @@ class ClaimReq(BaseModel):
 
 
 # ---- app ----
-app = FastAPI(title="LuminariaSUD API", version="0.7.24")
+app = FastAPI(title="LuminariaSUD API", version="0.7.25")
 
 # Serve generated images as static files (v0.4.9 image gen)
 from pathlib import Path as _Path
@@ -590,8 +590,45 @@ class ImageGenReq(BaseModel):
 
 @app.get("/api/version")
 def get_version():
-    """Return API version for debugging."""
-    return {"version": "0.7.17", "timestamp": "2026-12-10T12:55:00"}
+    """Return API version for debugging. v0.7.25: derived from the app's
+    own version - the old hardcoded literal went stale and lied."""
+    import time as _time
+    return {"version": app.version,
+            "timestamp": _time.strftime("%Y-%m-%dT%H:%M:%S")}
+
+def _find_npc_visual(name, npcs_data=None, world=None):
+    """v0.7.25: (description, traits_str) for an NPC by name.
+
+    Searches data/npcs.json first, then the world's Backrooms Provider
+    roster (world.providers) - Providers are rolled per-world and live
+    nowhere in npcs.json, so without this fallback their portraits fall
+    through to the generic default prompt. Returns ("", "") when the name
+    matches nothing. npcs_data/world are injectable for tests.
+    """
+    import json as _json
+    target = (name or "").lower().strip()
+    if not target:
+        return "", ""
+    if npcs_data is None:
+        try:
+            npcs_data = _json.loads(_Path("data/npcs.json").read_text())
+        except Exception:
+            npcs_data = {}
+    for npc in (npcs_data or {}).values():
+        if npc.get("name", "").lower().strip() == target:
+            traits = npc.get("traits", [])
+            return npc.get("description", ""), (", ".join(traits) if traits else "")
+    if world is None:
+        try:
+            world = _current_game().eng.world
+        except Exception:
+            world = None
+    for prov in (getattr(world, "providers", None) or []):
+        if prov.get("name", "").lower().strip() == target:
+            traits = prov.get("traits", [])
+            return prov.get("description", ""), (", ".join(traits) if traits else "")
+    return "", ""
+
 
 @app.post("/api/image/generate")
 def image_generate(req: ImageGenReq):
@@ -629,22 +666,11 @@ def image_generate(req: ImageGenReq):
         res = cfg["resolution"]["background"]
     elif req.type == "npc":
         # Use LLM to generate a rich, detailed prompt from NPC data
-        npc_desc = ""
-        npc_traits = ""
         npc_name = req.npc_name
-        try:
-            import json as _json
-            npcs_data = _json.loads(_Path("data/npcs.json").read_text())
-            target = npc_name.lower().strip()
-            for room_id, npc in npcs_data.items():
-                if npc.get("name", "").lower().strip() == target:
-                    npc_desc = npc.get("description", "")
-                    traits = npc.get("traits", [])
-                    if traits:
-                        npc_traits = ", ".join(traits)
-                    break
-        except Exception:
-            pass
+        # v0.7.25: npcs.json first, then the world's Provider roster, so
+        # Backrooms Providers get their rolled description (body, wardrobe,
+        # manner) instead of the generic fallback prompt.
+        npc_desc, npc_traits = _find_npc_visual(npc_name)
         
         # Build a detailed prompt using LLM if we have description data
         if npc_desc and not req.prompt:
