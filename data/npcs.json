@@ -579,5 +579,21 @@
   },
   "location_id": "99_99_19",
   "notes": "Dyer of the canal district (flavor NPC, sharp). Intended use: canal district quests, flavor, quest givers for dye/cloth quests. Relationships: supplies Mistress Valerica with silks; Cato's customer; the kids' dare subject."
+ },
+ "-1_2_0": {
+  "name": "Sergeant Mara of the Watch",
+  "description": "A duty-sergeant with a drill-sergeant's posture and a quartermaster's ledger, who can match a traveller to a trade - blade, bow, pack, or pick - for a price.",
+  "traits": [
+   "Blunt",
+   "Disciplined",
+   "Measures a hireling's worth",
+   "Off duty after dark"
+  ],
+  "hints": {
+   "Hiring": "I match travellers to trades - blade, bow, pack, or pick - for the right price. The going rate's on the board. I don't hire cause I like your face; I hire because you can carry your weight."
+  },
+  "location_id": "-1_2_0",
+  "shift": "day",
+  "greeting": "Open as a duty-sergeant sizing up a potential hire: blunt, businesslike, and not here to make friends. You list the trades available for hire and the going rate, and make clear the barracks is closed after dark. Keep it terse and professional."
  }
 }

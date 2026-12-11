@@ -51,7 +51,8 @@
   "type": "Town",
   "description": "The seat of power in Luminaria. A squat keep of dark stone, its banners faded sun-bleached, squatting among the whitewashed timber houses.",
   "exits": {
-   "South": "0_1_0"
+   "South": "0_1_0",
+   "West": "-1_2_0"
   },
   "visual_tags": [
    "dark stone keep",
@@ -455,5 +456,26 @@
   "npcs": [],
   "outdoor": false,
   "hotspots": []
+ },
+ "-1_2_0": {
+  "name": "The Luminaria Barracks",
+  "type": "Town",
+  "description": "The Luminaria Barracks: a long stone hall west of the Keep where the city watch drills at dawn and weapons are kept oiled. A duty-sergeant stands by a notice board listing the trades a traveller might hire - blade, bow, pack, and pick. The shutter is down after dark.",
+  "exits": {
+   "East": "0_2_0"
+  },
+  "visual_tags": [
+   "barracks",
+   "drill yard",
+   "notice board",
+   "weapon racks"
+  ],
+  "time_descriptions": {
+   "morning": "The Luminaria Barracks at morning: the watch is falling in, boots on stone, and the duty-sergeant is already barking orders over a notice board of available trades.",
+   "day": "The Luminaria Barracks: a long stone hall where drills are called and weapons are kept oiled. A duty-sergeant stands by a notice board listing the trades a traveller might hire - blade, bow, pack, and pick.",
+   "evening": "The Luminaria Barracks at evening: the drills have ended and the watch is breaking for supper. The duty-sergeant is still at the notice board, but the shutter is coming down.",
+   "night": "The Luminaria Barracks at night: dark and quiet, the shutter down, the watch off duty. Gotta sleep sometime."
+  },
+  "outdoor": false
  }
 }
