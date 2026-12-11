@@ -4506,18 +4506,23 @@ class GameEngine:
         else:
             return {"error": "You cannot go that way."}
 
-        # Leaving the inn's guest room: if the guest slept and the stairway
-        # stands open, it re-locks behind them (the door lives on the base inn).
+        # Leaving the inn's guest room: if the guest slept, the stairway
+        # re-locks behind them no matter what state the door is in (the door
+        # lives on the base inn). The old code only re-locked when the door was
+        # exactly "closed" - if a stale save left it in any other state, the
+        # re-lock silently skipped, inn_slept stayed True, and the guest could
+        # walk in and out for free sleep forever. Now the lock is unconditional
+        # and inn_slept is ALWAYS cleared on exit.
         if (current_pos["x"] == -1 and current_pos["y"] == -1 and current_pos["z"] == 1
                 and (tx, ty, tz) != (-1, -1, 1)
                 and self.player.data.get("inn_slept")):
             door = self._inn_door()
-            if door is not None and door.get("state") == "closed":
+            if door is not None:
                 door["state"] = "locked"
-                self.player.data["inn_key"] = None
-                self.player.data["inn_slept"] = False
-                self.player.save()
-                self._save_room(INN_BASE_ID)
+            self.player.data["inn_key"] = None
+            self.player.data["inn_slept"] = False
+            self.player.save()
+            self._save_room(INN_BASE_ID)
 
         self.player.data["position"] = {"x": tx, "y": ty, "z": tz}
         self.player.data["last_direction"] = direction
@@ -7218,8 +7223,11 @@ class GameEngine:
         p = self.player.data
         if p.get("inn_key"):
             door = self._inn_door()
-            if door is not None and door.get("state") == "closed" \
+            if door is not None \
                     and p["satiety"] <= p["inn_key"] - INN_LOCK_TICKS:
+                # Re-lock regardless of the door's current state (the old
+                # "closed"-only guard could skip the lock on a stale save and
+                # leave the guest with a free ride in and out).
                 door["state"] = "locked"
                 p["inn_key"] = None
                 p["inn_slept"] = False
