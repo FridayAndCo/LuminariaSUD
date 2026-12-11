@@ -223,7 +223,11 @@ class NPC:
     # A named shift lists the phases the NPC is present; "day" is the
     # day-shift bundle, "night" the night-shift bundle.
     DAY_PHASES = ("Morning", "Day", "Evening")
-    NIGHT_PHASES = ("Evening", "Night")
+    # v0.7.22: "night" means NIGHT only. Evening is its own phase and belongs
+    # to the day side - the old ("Evening", "Night") tuple leaked evening into
+    # night shifts (Valerica showed up at the Inn in the evening, and her
+    # Backrooms Key stock was buyable then too).
+    NIGHT_PHASES = ("Night",)
     SHIFTS = {
         "all": ("Morning", "Day", "Evening", "Night"),
         "day": DAY_PHASES,
