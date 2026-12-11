@@ -2587,6 +2587,31 @@ class Game:
             self.eng.player.update_gold(rate)
             ui.warn(res.get("message", "The hire fell through."))
 
+    def cmd_roster(self, arg):
+        """'roster' at a barracks - browse your hirelings and the going rates.
+        Works anywhere (not gated to the barracks) so the player can always
+        check their payroll."""
+        cap = self.eng.hireling_cap()
+        current = self.eng.player.data.get("hirelings", [])
+        lines = []
+        if current:
+            lines.append(f"Your hirelings ({len(current)}/{cap}):")
+            for h in current:
+                posted = h.get("posted_at", "party")
+                where = "with you" if posted == "party" else "posted to wait"
+                lines.append(f"  {h['name']} - {h['role']} ({where})")
+        else:
+            lines.append(f"You have no hirelings (you may keep up to {cap}).")
+        lines.append("")
+        lines.append("Trades you can hire at a barracks:")
+        for r, rate in self.HIRE_ROLES.items():
+            lines.append(f"  hire {r} - {rate} gp")
+        lines.append("")
+        lines.append("Type 'hire <role>' at a barracks to take one on, "
+                     "'release <name>' to dismiss, 'roster' to browse again.")
+        for line in lines:
+            ui.say(line)
+
     def cmd_release_hireling(self, arg):
         """'release <name>' at a barracks - dismiss a hireling."""
         is_barracks, is_open, room = self._at_barracks()
@@ -3126,6 +3151,8 @@ class Game:
             self.cmd_mount(arg)
         elif verb == "hire":
             self.cmd_hire(arg)
+        elif verb == "roster":
+            self.cmd_roster(arg)
         elif verb == "post":
             self.cmd_post_hireling(arg)
         elif verb == "recall":
@@ -3340,6 +3367,7 @@ class Game:
         _is_barracks, _barracks_open, _ = self._at_barracks()
         if _is_barracks and _barracks_open:
             acts["hire"] = "hire"
+            acts["roster"] = "roster"
             if self.eng.player.data.get("hirelings"):
                 acts["release_hireling"] = "release"
         # v0.8.x: post a hireling to wait at an inn; recall a posted hireling

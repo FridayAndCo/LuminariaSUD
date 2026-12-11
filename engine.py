@@ -3372,7 +3372,8 @@ class WorldMap:
                     f"called at dawn and weapons are kept oiled. A duty-sergeant "
                     f"stands by a notice board listing the trades a traveller might "
                     f"hire - blade, bow, pack, and pick. The shutter is down after "
-                    f"dark.")
+                    f"dark. You may \"hire\" help here - just type \"roster\" to "
+                    f"browse the trades and the going rates.")
                 room["visual_tags"] = ["barracks", "drill yard", "notice board",
                                        "weapon racks"]
                 # A deterministic barracks keeper (day-shift). Stored as a plain

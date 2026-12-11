@@ -613,6 +613,12 @@ function renderActions(s){
      + abtnHtml('cast','Cast',acts) + '</div></div>';
   h += '<div class="actcluster"><div class="clabel">Trade</div><div class="actrow">'
      + abtnHtml('browse','Browse',acts) + abtnHtml('buy','Buy',acts) + abtnHtml('sell','Sell',acts) + '</div></div>';
+  // --- BARRACKS: hire / roster / release (lit only at an open barracks) ---
+  if('hire' in acts || 'roster' in acts || 'release_hireling' in acts){
+    h += '<div class="actcluster"><div class="clabel">Barracks</div><div class="actrow">'
+       + abtnHtml('hire','Hire',acts) + abtnHtml('roster','Roster',acts)
+       + abtnHtml('release_hireling','Release',acts) + '</div></div>';
+  }
   // --- QUEST ---
   h += '<div class="actcluster"><div class="clabel">Quest</div><div class="actrow">'
      + abtnHtml('quest_report','Report',acts)
