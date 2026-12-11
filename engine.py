@@ -5840,6 +5840,29 @@ class GameEngine:
                 "text": info.get("text", ""),
                 "message": info.get("text", f"The {match} holds no legible text.")}
 
+    def read_signpost(self):
+        """v0.7.23: read the signpost in the current room (if any). Signposts
+        come in two flavors: town_map rooms carry a 'signpost' STRING (e.g. the
+        Lantern Close's arrow to the city gates), overworld road corners carry
+        a LIST of direction strings from _road_signpost(). Both are pure
+        information - no roll, no cost. Returns a dict for the callers."""
+        pos = self.player.data["position"]
+        room = self.world.get_room(pos["x"], pos["y"], pos["z"])
+        sign = room.get("signpost")
+        if not sign:
+            return {"success": False,
+                    "message": "There is no signpost here to read."}
+        if isinstance(sign, str):
+            lines = [sign]
+        else:
+            lines = [str(s) for s in sign if s]
+        if not lines:
+            return {"success": False,
+                    "message": "There is no signpost here to read."}
+        text = "\n".join(lines)
+        return {"success": True, "lines": lines,
+                "message": "You read the signpost:\n" + text}
+
     # ---- Magic items (the magic-item vault) -------------------------------
     # The vault holds items from data/magic_items.json. They are NOT in the
     # ledger (so no shop sells them) and are not tradeable. Each carries a

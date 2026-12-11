@@ -257,7 +257,7 @@
 <body>
 <div id="page-bg"></div>
 <div class="wrap">
-  <header><h1>LUMINARIA</h1><span class="sub">the city that forgets itself</span><span id="busydot" title="the game is working"></span><span id="clock" class="sub" style="margin-left:auto"></span><span id="modebadge" class="sub"></span><span id="musicwrap" class="sub"><button id="musicbtn" type="button" title="procedural music">♪ off</button><input id="musicvol" type="range" min="0" max="100" value="50" title="music volume"></span><span class="sub">v0.7.22</span></header>
+  <header><h1>LUMINARIA</h1><span class="sub">the city that forgets itself</span><span id="busydot" title="the game is working"></span><span id="clock" class="sub" style="margin-left:auto"></span><span id="modebadge" class="sub"></span><span id="musicwrap" class="sub"><button id="musicbtn" type="button" title="procedural music">♪ off</button><input id="musicvol" type="range" min="0" max="100" value="50" title="music volume"></span><span class="sub">v0.7.23</span></header>
   <div id="left">
     <div id="room" class="panel"><h2>Room</h2><div id="roombadge" style="display:none"></div><div id="roombody"></div></div>
     <div id="inv" class="panel"><h2>Inventory</h2><div id="invbody"></div></div>
@@ -669,7 +669,7 @@ function renderSnapshot(s){
   // room, and the panel is dense enough that chips at the bottom meant
   // scrolling to find them. Description + details follow underneath.
   // The compass moved into the ACTIONS panel (v0.3.28).
-  const KEEP_HS = {npc:1, corpse:1, shrine:1, drop:1, container:1};
+  const KEEP_HS = {npc:1, corpse:1, shrine:1, drop:1, container:1, signpost:1};
   const hs = (r.hotspots||[]).filter(x=>KEEP_HS[x.type]);
   let h = '';
   if(hs.length){

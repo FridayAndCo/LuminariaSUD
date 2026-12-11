@@ -2087,6 +2087,14 @@ class Game:
 
     def cmd_read(self, item):
         res = self.eng.read_item(item or "")
+        # v0.7.23: a read that finds no carried readable falls back to the
+        # room's signpost - 'read' / 'read signpost' / 'study sign' all work
+        # when there is a signpost in the room and nothing in the pack to read.
+        if isinstance(res, dict) and not res.get("success"):
+            pos = self.eng.player.data["position"]
+            room = self.eng.world.get_room(pos["x"], pos["y"], pos["z"])
+            if room.get("signpost"):
+                res = self.eng.read_signpost()
         if isinstance(res, dict):
             ui.say(res.get("message", str(res)))
         else:
@@ -2948,7 +2956,7 @@ class Game:
             self.cmd_use(arg or "")
         elif verb in ("play",):
             self.cmd_play(arg or "")
-        elif verb in ("read", "study", "peruse"):
+        elif verb in ("read", "study", "peruse", "examine", "inspect"):
             self.cmd_read(arg or "")
         elif verb in ("cast", "mix", "m"):
             self.cmd_cast()
@@ -3133,6 +3141,10 @@ class Game:
         # Disarm: a trap the player has spotted but not yet defused.
         if room.get("trap") and room.get("trap_spotted") and not room.get("disarmed"):
             acts["disarm"] = "disarm"
+        # v0.7.23: Read Signpost - lights iff the room has a signpost. Pure
+        # information, but it is usually the most actionable thing here.
+        if room.get("signpost"):
+            acts["read_signpost"] = "read signpost"
         # Obstacle: the button that RELABELS. One button per obstacle way,
         # each carrying the verb the engine resolves for THAT obstacle
         # (jump / bash / improvise) so the label is always the real action.
@@ -3312,6 +3324,11 @@ class Game:
                              "cmd": None if c.get("searched") else "search corpse"})
         if room.get("shrine") or room.get("type") == "Shrine":
             hotspots.append({"type": "shrine", "label": "shrine", "cmd": "pray"})
+        # v0.7.23: a signpost in the room gets its own chip - reading it is
+        # pure information and usually the most useful thing in the room.
+        if room.get("signpost"):
+            hotspots.append({"type": "signpost", "label": "signpost",
+                             "cmd": "read signpost"})
         drop_counts = {}
         for d in (room.get("dropped_items") or []):
             drop_counts[d["name"]] = drop_counts.get(d["name"], 0) + 1
