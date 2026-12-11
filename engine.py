@@ -73,6 +73,10 @@ TOWN_GATE_TILE = (0, -2)   # the overworld tile just outside the Lantern Close
 # Plains regardless of the noise bands. A comfortable starting meadow that
 # still gives way to the wider, rougher world a few steps out.
 TOWN_PLAINS_RADIUS = 4
+# v0.8.x: the chance a procedural town MAY have a Temple (a Priestess tending a
+# shrine). Road-eligible towns always get an Inn + a Barracks; the Temple is the
+# optional extra. Luminaria's Temple of Radiance is separate and unaffected.
+TEMPLE_CHANCE = 0.45
 
 # ---- Overworld merchants (Phase 4) ----
 # Traveling merchants are RARE: they sit on a sparser coarse grid than POIs
@@ -346,6 +350,11 @@ INN_ROOM_ID = "-1_-1_1"
 INN_BASE_ID = "-1_-1_0"
 INN_KEY_ITEM = "Inn Key"
 INN_LOCK_TICKS = 50
+# v0.8.x: a procedural-town Inn charges a flat fee for a night's rest (a bed,
+# a hot meal, and a lock on the door). Luminaria's Gilded Flagon is exempt - it
+# keeps its Inn Key / locked-guest-room economy. The fee is small and in scale
+# with the Inn Key (3 gp) and a ration (1 gp).
+INN_REST_COST = 5
 TEMPLE_POS = {"x": -1, "y": 1, "z": 0}  # The Temple of Radiance (respawn point)
 
 
@@ -444,6 +453,36 @@ VIRTUE_DATA = _load_json("virtue.json", {})
 SPELL_DATA = _load_json("spells.json", {})
 MAGIC_DATA = _load_json("magic.json", {})
 MAGIC_ITEMS_DATA = _load_json("magic_items.json", {})
+# v0.8.x: hireling role mechanics + generation tables.
+HIRELING_DATA = _load_json("hirelings.json", {})
+
+
+def _hireling_mechanic_config(role):
+    """The mechanic config dict for a typed role name (e.g. 'shield-bearer'),
+    or {} if the role has no mechanics. Module-level so both PlayerState and
+    GameEngine can resolve a hireling's effect without an engine reference."""
+    table = HIRELING_DATA.get("role_mechanics", {})
+    mapping = HIRELING_DATA.get("role_to_mechanic", {})
+    mech_name = mapping.get(role)
+    return table.get(mech_name, {}) if mech_name else {}
+
+
+def _hireling_effect_sum(hirelings, effect, key):
+    """Sum the numeric `key` across all hirelings (a list of hireling dicts)
+    whose role grants `effect` (e.g. sum ac_bonus across shield-bearers).
+    Returns 0 if none."""
+    total = 0
+    for h in hirelings:
+        cfg = _hireling_mechanic_config(h.get("role", ""))
+        if cfg.get("effect") == effect:
+            total += int(cfg.get(key, 0))
+    return total
+
+
+def _hireling_has_effect(hirelings, effect):
+    """True if any hireling (a list of hireling dicts) grants `effect`."""
+    return any(_hireling_mechanic_config(h.get("role", "")).get("effect") == effect
+               for h in hirelings)
 
 
 def load_magic_items():
@@ -1252,6 +1291,19 @@ def default_player_data():
         # owns it ('set appearance <text>'); a portrait generation also writes
         # its prompt here. Basic or detailed - the player's call.
         "appearance": "a hooded wanderer in a plain cloth robe",
+        # v0.8.x: Hirelings - procedurally generated party members hired at a
+        # town barracks. Caller-only (satellites cannot hire). Each entry is a
+        # dict: {name, role, gender, age, appearance, hired_day}. The max number
+        # of hirelings equals the Caller's CHA bonus (CHA - 10); a CHA of 11 or
+        # higher is required to hire anyone. Stage 1 gives them a name, an
+        # appearance, and a conversational memory; their job mechanics arrive in
+        # later stages.
+        "hirelings": [],
+        # A monotonic counter so each hire generates a DISTINCT candidate (the
+        # seed for a hireling includes this nonce, so re-hiring the same role
+        # after a release yields a different person, and two players rarely get
+        # identical parties). Incremented on every generation attempt.
+        "hire_nonce": 0,
     }
 
 
@@ -1430,7 +1482,23 @@ class PlayerState:
         return False
 
     def update_gold(self, amount):
-        self.data["gold"] = max(0, min(self.data["gold"] + int(amount), 1000000))
+        # v0.8.x: hirelings skim a % cut of POSITIVE gold gains (quest rewards,
+        # loot, sales). Each hireling skims their own cut; the cuts stack. The
+        # skim is rounded DOWN per hireling (a 1-2gp find gives nothing - the
+        # comedy of a hireling taking "nothing" from a small find is intended).
+        # Negative gains (spending) are never skimmed. The skimmed gold is not
+        # tracked as a separate pot - it is notionally "sent to the hireling's
+        # cut" and simply never enters the player's purse.
+        amount = int(amount)
+        if amount > 0 and self.data.get("hirelings"):
+            skim = 0
+            for h in self.data["hirelings"]:
+                cfg = _hireling_mechanic_config(h.get("role", ""))
+                cut = cfg.get("cut", 0)
+                if cut > 0:
+                    skim += int(amount * cut)   # round down per hireling
+            amount -= skim
+        self.data["gold"] = max(0, min(self.data["gold"] + amount, 1000000))
         self.save()
 
     def move(self, dx, dy, dz):
@@ -1458,6 +1526,9 @@ class PlayerState:
             info = MAGIC_ITEMS_DATA.get(item) or {}
             if info.get("kind") == "container":
                 capacity += int(info.get("capacity_bonus", 0))
+        # v0.8.x: a hauler hireling lugs the heavy loads (+carry capacity).
+        capacity += _hireling_effect_sum(self.data.get("hirelings", []),
+                                         "carry_bonus", "carry_bonus")
         return capacity
 
     # ---- v0.7.18: the haul (a second storage compartment) ----
@@ -1661,10 +1732,19 @@ class PlayerState:
             hands = weapon_hands(canonical)
             if hands >= 2 and self.data["equipped"].get("shield"):
                 blocker = self.data["equipped"]["shield"]
-                return {"success": False,
-                        "message": f"The {canonical} needs both hands - you "
-                                   f"can't wield it with {blocker} in your "
-                                   f"shield hand. Unequip it first."}
+                # v0.8.x: a torch-bearer hireling carries your light source, so
+                # an equipped torch/lantern does NOT occupy a hand and does not
+                # block a two-handed weapon. A real shield / cloak still does.
+                torch_bearer = _hireling_has_effect(
+                    self.data.get("hirelings", []), "torch_oil_stack")
+                light_blocker = blocker in ("Torch", "Lantern")
+                if torch_bearer and light_blocker:
+                    pass   # the torch-bearer holds the light; both hands are free
+                else:
+                    return {"success": False,
+                            "message": f"The {canonical} needs both hands - you "
+                                       f"can't wield it with {blocker} in your "
+                                       f"shield hand. Unequip it first."}
         # The reverse: a shield (or other hand-occupying item) can't go up
         # while a two-handed weapon is already in the weapon hand.
         if slot == "shield":
@@ -1951,6 +2031,79 @@ def generate_shopkeeper(seed, poi_id, shop_name):
         "hints": {},
         "shop": shop_name,
         "shift": "all",
+    }
+
+
+# v0.8.x: procedural town special-building staff. The barracks keeper and the
+# temple Priestess are plain dicts (serialisable onto the room) materialised by
+# _npcs_in_room, like shopkeepers. Both are day-gated (the barracks closes at
+# night; the Priestess keeps temple hours). Neither carries a 'shop' field, so
+# the shopkeeper-hours gate does NOT apply to them - their shift alone governs
+# presence. Hiring at the barracks is a separate command, not a trade.
+_BARRACKS_KEEPER_FIRST = ["Sergeant Mara", "Corporal Dorn", "Sergeant Vela",
+                          "Quartermaster Hob", "Sergeant Baelin", "Brigade Sten",
+                          "Sergeant Yora", "Master-at-Arms Gerrit"]
+_BARRACKS_KEEPER_LAST = ["of the Watch", "of the Gate", "of the Road",
+                         "of the Marches", "of the Hall", "of the Standard"]
+_BARRACKS_DESC = (
+    "A duty-sergeant with a drill-sergeant's posture and a quartermaster's ledger, "
+    "who can match a traveller to a trade - blade, bow, pack, or pick - for a price.")
+_BARRACKS_TRAITS = ["Blunt", "Disciplined", "Measures a hireling's worth",
+                    "Off duty after dark"]
+_TEMPLE_PRIESTESS_FIRST = ["Sister Odessa", "Elder Maren", "Sister Olive",
+                           "Mother Isolde", "Sister Petra", "Deaconess Hale",
+                           "Sister Tamsin", "Elder Rowan"]
+_TEMPLE_PRIESTESS_LAST = ["of the Flame", "of the Dawn", "of the Quiet",
+                          "of the Light", "of the Hearth", "of the Saint"]
+_TEMPLE_DESC = (
+    "A Priestess who keeps the candles trimmed and the floor swept, tending the "
+    "shrine for those who come to meditate. She offers no grand prophecies and "
+    "turns away no one who is weary.")
+_TEMPLE_TRAITS = ["Serene", "Hospitable", "Keeps the shrine", "Weary of grandees"]
+
+
+def generate_barracks_keeper(seed, poi_id, town_name):
+    """A deterministic barracks duty-sergeant NPC dict for a road-eligible
+    town. Day-gated (the barracks closes at night). No 'shop' field - hiring is
+    a command, not a trade. Returns a plain dict for room["npc_obj"]."""
+    h = int(hashlib.md5(f"{seed}:barracks:{poi_id}:{town_name}".encode()).hexdigest(), 16)
+    first = _BARRACKS_KEEPER_FIRST[h % len(_BARRACKS_KEEPER_FIRST)]
+    last = _BARRACKS_KEEPER_LAST[(h // len(_BARRACKS_KEEPER_FIRST)) % len(_BARRACKS_KEEPER_LAST)]
+    name = f"{first} {last}" if last.startswith("of") else f"{first} {last}"
+    return {
+        "name": name,
+        "description": _BARRACKS_DESC,
+        "traits": list(_BARRACKS_TRAITS),
+        "hints": {},
+        "shift": "day",
+        "greeting": (
+            "Open as a duty-sergeant sizing up a potential hire: blunt, businesslike, "
+            "and not here to make friends. {Pronoun} lists the trades available for "
+            "hire and the going rate, and makes clear the barracks is closed after "
+            "dark. Keep it terse and professional."),
+    }
+
+
+def generate_temple_priestess(seed, poi_id, town_name):
+    """A deterministic temple Priestess NPC dict for a town that MAY have a
+    temple. Day-gated (temple hours). A Priestess, NOT a High Priestess - she
+    tends the shrine for meditation but does NOT turn in Memory Stones (that is
+    Luminaria-only). Returns a plain dict for room["npc_obj"]."""
+    h = int(hashlib.md5(f"{seed}:temple:{poi_id}:{town_name}".encode()).hexdigest(), 16)
+    first = _TEMPLE_PRIESTESS_FIRST[h % len(_TEMPLE_PRIESTESS_FIRST)]
+    last = _TEMPLE_PRIESTESS_LAST[(h // len(_TEMPLE_PRIESTESS_FIRST)) % len(_TEMPLE_PRIESTESS_LAST)]
+    name = f"{first} {last}"
+    return {
+        "name": name,
+        "description": _TEMPLE_DESC,
+        "traits": list(_TEMPLE_TRAITS),
+        "hints": {},
+        "shift": "day",
+        "greeting": (
+            "Open with quiet, unhurried warmth - {pronoun} is glad of the company and "
+            "does not press a traveller with questions. {Pronoun} may mention the "
+            "shrine and meditation for those carrying guilt, but offers no prophecy "
+            "and no grand quest. Keep it gentle and brief."),
     }
 
 
@@ -3093,19 +3246,49 @@ class WorldMap:
             if (nx, ny) not in seen:
                 cells.append((nx, ny))
                 seen.add((nx, ny))
+
+        # ---- v0.8.x: special buildings. Every town gets an Inn (a safe place
+        # to rest); road-eligible towns (town/city) ALSO get a Barracks (where
+        # hirelings are hired); and a town MAY have a Temple (a Priestess tends
+        # a shrine the player can meditate at - NOT a High Priestess, no Memory
+        # Stone turn-in; that stays Luminaria-only). Reserve cells for these
+        # BEFORE filling homes so they always fit. ----
+        road_eligible = town_size_tier(self.seed, rec["id"])["name"] in ("town", "city")
+        special_roles = ["inn"]
+        if road_eligible:
+            special_roles.append("barracks")
+        if random.random() < TEMPLE_CHANCE:
+            special_roles.append("temple")
+        # Make sure the walk produced enough cells for gate + plaza + shops +
+        # specials + at least one home. Extend the walk if it came up short.
+        needed = 2 + len(chosen_shops) + len(special_roles) + 1
+        while len(cells) < needed:
+            cx, cy = random.choice(cells)
+            dx, dy = random.choice([(1, 0), (-1, 0), (0, 1), (0, -1)])
+            nx, ny = cx + dx, cy + dy
+            if (nx, ny) not in seen:
+                cells.append((nx, ny))
+                seen.add((nx, ny))
+            # (the walk is guaranteed to terminate: the grid is unbounded)
+        # Build the grid->room-id map AFTER the walk is final (the extension
+        # loop above may have added cells).
         cell_by_grid = {c: f"{c[0]}_{c[1]}_0" for c in cells}
 
-        # ---- assign roles: gate, plaza, then shops, then homes/stalls ----
-        # cells[0] = gate, cells[1] = plaza; the rest are filled shops first
-        # (so shops cluster near the plaza) then plain homes.
+        # ---- assign roles: gate, plaza, then specials, then shops, then homes ----
+        # cells[0] = gate, cells[1] = plaza; the rest are filled specials first
+        # (so the inn/barracks/temple cluster near the plaza), then shops, then
+        # plain homes.
         roles = {cells[0]: "gate", cells[1]: "plaza"}
         remaining = cells[2:]
         random.shuffle(remaining)
-        for i, c in enumerate(remaining):
-            if i < len(chosen_shops):
-                roles[c] = "shop"
-            else:
-                roles[c] = "home"
+        ri = 0
+        for role in special_roles:
+            roles[remaining[ri]] = role
+            ri += 1
+        for c in remaining[ri:ri + len(chosen_shops)]:
+            roles[c] = "shop"
+        for c in remaining[ri + len(chosen_shops):]:
+            roles[c] = "home"
 
         # ---- build the rooms ----
         home_names = ["a crooked cottage", "a timbered longhouse",
@@ -3159,6 +3342,66 @@ class WorldMap:
                 room["npc_obj"] = keeper
                 room["npcs"] = [keeper_key]
                 room["_npc_keys"] = {keeper_key: keeper}
+            elif role == "inn":
+                # v0.8.x: every town gets an Inn - a safe place to rest between
+                # delves. The is_inn flag drives the generic inn shop fallback
+                # (standard provisions + a paid rest) and the sleep command.
+                # Luminaria's Gilded Flagon is NOT flagged is_inn (it keeps its
+                # own Inn Key / locked-guest-room economy), so this fallback
+                # never touches it.
+                room["name"] = f"The {town_name} Inn"
+                room["is_inn"] = True
+                room["description"] = (
+                    f"The {town_name} Inn: a low-ceilinged common room smelling of "
+                    f"woodsmoke and stew, a hearth crackling under a mantelpiece of "
+                    f"mugs. A board by the door reads: You may \"sleep\" here, with "
+                    f"an included meal, for 5 gp. Rations and supplies are sold at "
+                    f"the bar.")
+                room["visual_tags"] = ["inn", "hearth", "common room", "tavern"]
+                # NOTE: no "shop" field - the inn is NOT a name-keyed shop. The
+                # is_inn flag drives a standard-inn fallback in _get_current_shop
+                # (provisions + supplies), so the inn never gets counted as a
+                # trade shop and Luminaria's Gilded Flagon is untouched.
+            elif role == "barracks":
+                # v0.8.x: road-eligible towns get a Barracks, where hirelings are
+                # hired and released. The keeper is day-gated (the barracks closes
+                # at night - gotta sleep sometime).
+                room["name"] = f"The {town_name} Barracks"
+                room["description"] = (
+                    f"The {town_name} Barracks: a long stone hall where drills are "
+                    f"called at dawn and weapons are kept oiled. A duty-sergeant "
+                    f"stands by a notice board listing the trades a traveller might "
+                    f"hire - blade, bow, pack, and pick. The shutter is down after "
+                    f"dark.")
+                room["visual_tags"] = ["barracks", "drill yard", "notice board",
+                                       "weapon racks"]
+                # A deterministic barracks keeper (day-shift). Stored as a plain
+                # dict on the room (serialisable, round-trips through poi_rooms);
+                # _npcs_in_room materialises it when the player is inside.
+                keeper = generate_barracks_keeper(self.seed, rec["id"], town_name)
+                keeper_key = f"poi_barracks_{rec['id']}"
+                room["npc_obj"] = keeper
+                room["npcs"] = [keeper_key]
+                room["_npc_keys"] = {keeper_key: keeper}
+            elif role == "temple":
+                # v0.8.x: a town MAY have a Temple. A Priestess (NOT a High
+                # Priestess) tends a shrine here that the player can meditate at
+                # to trade Virtue for a stat. No Memory Stone turn-in - that stays
+                # Luminaria-only.
+                room["name"] = f"The {town_name} Temple"
+                room["shrine"] = True
+                room["description"] = (
+                    f"A small stone temple to {town_name}'s patron saint. A Priestess "
+                    f"keeps the candles trimmed and the floor swept; the air is quiet "
+                    f"and consecrated. You may meditate here, as at any shrine.")
+                room["visual_tags"] = ["temple", "shrine", "candles", "stone chapel"]
+                # A deterministic Priestess (NOT a High Priestess). Day-gated like
+                # other temple staff.
+                priestess = generate_temple_priestess(self.seed, rec["id"], town_name)
+                priestess_key = f"poi_temple_{rec['id']}"
+                room["npc_obj"] = priestess
+                room["npcs"] = [priestess_key]
+                room["_npc_keys"] = {priestess_key: priestess}
             else:  # home
                 hn = random.choice(home_names)
                 room["name"] = hn.capitalize()
@@ -3813,6 +4056,12 @@ class GameEngine:
         msg = f"You step into the {poi['type']}."
         if mount_parked:
             msg += f" You leave {mount_parked} tied to a post outside."
+        # v0.8.x: returning to a town is when excess hirelings slip away (if the
+        # Caller's CHA has dropped below the party size). Apollo-confirmed.
+        if poi.get("type") == "town":
+            orphan_msgs = self._check_hireling_orphaning()
+            if orphan_msgs:
+                msg += " " + " ".join(orphan_msgs)
         return {"success": True, "poi": poi["id"], "type": poi["type"],
                 "message": msg,
                 "position": self.player.data["position"],
@@ -4661,13 +4910,20 @@ class GameEngine:
         return {"ok": ok, "issues": issues, "repaired": repaired,
                 "player_file": pfile, "world_file": wfile}
 
-    def get_shop_inventory(self, shop_name):
-        inventories = _load_json("shop_inventory.json", {})
-        if not inventories:
-            return {"error": "Shop inventory database not found."}
-        if shop_name not in inventories:
-            return {"error": f"No inventory records found for {shop_name}."}
-        shop_data = inventories[shop_name]
+    def get_shop_inventory(self, shop_name, shop_data=None):
+        # v0.8.x: an optional shop_data override lets callers that already
+        # resolved the shop (e.g. _get_current_shop, which returns the is_inn
+        # fallback {"provisions": "provisions"} for a procedural inn) pass it
+        # straight in, bypassing the name-keyed catalog lookup. A procedural
+        # inn is not named in shop_inventory.json, so without this its wares
+        # would not browse.
+        if shop_data is None:
+            inventories = _load_json("shop_inventory.json", {})
+            if not inventories:
+                return {"error": "Shop inventory database not found."}
+            if shop_name not in inventories:
+                return {"error": f"No inventory records found for {shop_name}."}
+            shop_data = inventories[shop_name]
         detailed_inventory = {}
         ledger = self.world.ledger if hasattr(self.world, "ledger") else {}
         # A shop may list items it will not SELL (but will still BUY) via a
@@ -4727,6 +4983,21 @@ class GameEngine:
         shop_data = inventories.get(shop_name)
         if shop_data and self.shop_is_open(shop_name):
             return shop_name, shop_data
+        # v0.8.x: a procedural-town Inn (is_inn flag) is a standard merchant -
+        # it sells provisions (rations and the like) at the bar. This fallback
+        # standardises "what it means to be an Inn" without naming every
+        # dynamically-generated inn in shop_inventory.json. Luminaria's Gilded
+        # Flagon is NOT flagged is_inn (it keeps its own name-keyed shop + Inn
+        # Key economy), so this never touches it. The inn is open whenever the
+        # player can rest (inns do not close - a safe place to rest is the
+        # point), so no shop_is_open gate here.
+        if room.get("is_inn"):
+            # Return the SAME shape a name-keyed shop uses ({label: ledger_key})
+            # so trade_item / get_shop_inventory resolve it against the ledger
+            # naturally. A town inn stocks the provisions category (rations and
+            # the like) - NOT inn_supplies (that carries the Luminaria-specific
+            # Inn Key / Backrooms Key).
+            return room.get("name") or "The Inn", {"provisions": "provisions"}
         # ...but a street merchant (Slippery Pete) shares a public room, so
         for npc in self._npcs_in_room(room_id):
             if getattr(npc, "shop", None) and npc.shop in inventories \
@@ -5132,6 +5403,223 @@ class GameEngine:
         return (p.data.get("mount") == "Warhorse"
                 and p.data["position"]["z"] == OVERWORLD_Z)
 
+    # ---- v0.8.x: Hirelings (the party system core) -------------------------
+    # Hirelings are procedurally generated party members hired at a town
+    # barracks. They live on the CALLER's player.data["hirelings"] (satellites
+    # cannot hire - Caller-only, which keeps the wiring simple). Max hirelings
+    # = the Caller's CHA bonus (CHA - 10); a CHA of 11+ is required to hire.
+    # Stage 1 gives them a name, an appearance, and a conversational memory;
+    # their job mechanics (torch-bearer, shield-bearer, etc.) arrive later.
+
+    def hireling_cap(self, player=None):
+        """The maximum number of hirelings the Caller may keep: their CHA bonus
+        (CHA - 10), floored at 0. A CHA of 11 or higher is required to hire."""
+        p = player if player is not None else self.player
+        return max(0, self.get_stat_bonus("CHA", p))
+
+    # --- v0.8.x: hireling role mechanics ---------------------------------
+    # Each hireling role carries a mechanical effect. The config lives in
+    # data/hirelings.json under "role_mechanics" (keyed by mechanic name) and
+    # "role_to_mechanic" (maps the typed role name -> mechanic name). These
+    # helpers resolve a hireling's role to its mechanic config so the engine
+    # hooks (AC, carry, lockpick, combat, rest, gold cut) can query them.
+
+    def _hireling_mechanic_config(self, role):
+        """The mechanic config dict for a typed role name (delegates to the
+        module-level helper so PlayerState and GameEngine share one source)."""
+        return _hireling_mechanic_config(role)
+
+    def _has_hireling_with_effect(self, effect, player=None):
+        """True if the Caller has at least one hireling whose role grants the
+        given mechanic effect (e.g. 'ac_bonus', 'carry_bonus')."""
+        p = player if player is not None else self.player
+        return _hireling_has_effect(p.data.get("hirelings", []), effect)
+
+    def _hireling_effect_value(self, effect, key, player=None):
+        """Sum the numeric `key` across all hirelings granting `effect`
+        (e.g. sum ac_bonus across shield-bearers). Returns 0 if none."""
+        p = player if player is not None else self.player
+        return _hireling_effect_sum(p.data.get("hirelings", []), effect, key)
+
+    def _generate_hireling(self, role, player=None):
+        """Roll a deterministic-ish hireling from data/hirelings.json. The roll
+        is seeded by the world seed + the current hireling count + the role, so
+        a given barracks visit yields a stable candidate. Returns a hireling
+        dict: {name, role, gender, age, appearance, hired_day}."""
+        p = player if player is not None else self.player
+        table = _load_json("hirelings.json", {})
+        firsts_f = table.get("first_names_female", ["Brynn"])
+        firsts_m = table.get("first_names_male", ["Torvald"])
+        lasts = table.get("last_names", ["Ashdown"])
+        ages = table.get("ages", [25])
+        builds = table.get("builds", ["wiry and quick"])
+        features = table.get("features", ["a scarred chin"])
+        # v0.8.x: kit is role-appropriate - a sellsword carries weapons, a miner
+        # carries picks, etc. Falls back to the generic pool for unknown roles.
+        kits_by_role = table.get("kits_by_role", {})
+        kits = kits_by_role.get(role) or table.get("kit_descriptions", ["a worn pack"])
+        demeanors = table.get("demeanors", ["and speaks only when spoken to"])
+        # Seed by world seed + role + a monotonic nonce so each hire generates a
+        # DISTINCT candidate (re-hiring the same role after a release yields a
+        # different person). The nonce increments on every generation attempt.
+        nonce = p.data.get("hire_nonce", 0)
+        p.data["hire_nonce"] = nonce + 1
+        seed_str = f"{self.world.seed}:hireling:{role}:{nonce}"
+        rng = random.Random(seed_str)
+        female = rng.random() < 0.5
+        first = rng.choice(firsts_f if female else firsts_m)
+        last = rng.choice(lasts)
+        age = rng.choice(ages)
+        build = rng.choice(builds)
+        feature = rng.choice(features)
+        kit = rng.choice(kits)
+        demeanor = rng.choice(demeanors)
+        pronoun = "she" if female else "he"
+        possessive = "her" if female else "his"
+        appearance = (f"{first} {last}, {age}, {build}, with {feature}. Carries "
+                      f"{kit}, {demeanor}.")
+        return {
+            "name": f"{first} {last}",
+            "role": role,
+            "gender": "female" if female else "male",
+            "age": age,
+            "appearance": appearance,
+            "hired_day": p.data["time"]["day"],
+            "pronoun": pronoun,
+            "possessive": possessive,
+            # v0.8.x: where the hireling is. "party" = travels with you (present
+            # wherever you are); a room_id string = posted to wait at that room
+            # (e.g. the town inn). Stage 1 defaults to "party".
+            "posted_at": "party",
+        }
+
+    def hire_hireling(self, role, player=None):
+        """Hire a hireling of the given role at a barracks. Enforces the CHA cap
+        (max hirelings = CHA bonus) and refuses if the cap is reached. Returns a
+        result dict. Caller-only (the Caller's player.data is authoritative)."""
+        p = player if player is not None else self.player
+        cap = self.hireling_cap(p)
+        current = p.data.setdefault("hirelings", [])
+        if cap <= 0:
+            return {"success": False,
+                    "message": ("You have no reputation to draw hirelings to your "
+                                "cause - your presence is not inspiring (you need a "
+                                "CHARISMA of 11 or higher to hire anyone).")}
+        if len(current) >= cap:
+            names = ", ".join(h["name"] for h in current)
+            return {"success": False,
+                    "message": (f"Your cause already draws {len(current)} to your "
+                                f"banner ({names}) - the limit your reputation "
+                                f"allows. Release one before hiring another.")}
+        hireling = self._generate_hireling(role, p)
+        current.append(hireling)
+        # v0.8.x: some roles come with starting gear (a healer's herbs, a
+        # thief's lockpicks). Grant it on hire.
+        gear_note = self._grant_role_starting_gear(hireling, p)
+        p.save()
+        msg = (f"{hireling['name']} falls in with your cause. "
+               f"({len(current)}/{cap} hirelings)") + " " + hireling["appearance"]
+        if gear_note:
+            msg += " " + gear_note
+        return {"success": True,
+                "hireling": hireling,
+                "message": msg}
+
+    def _grant_role_starting_gear(self, hireling, player=None):
+        """Grant the starting equipment a hireling role arrives with (a healer's
+        Medical Herbs, a thief's lockpicks). Returns a short note for the hire
+        message, or '' if the role brings nothing extra."""
+        p = player if player is not None else self.player
+        cfg = _hireling_mechanic_config(hireling.get("role", ""))
+        effect = cfg.get("effect")
+        note = ""
+        if effect == "restHerbs":
+            herbs = int(cfg.get("herbs_on_hire", 10))
+            p.add_item("Medical Herbs", herbs)
+            note = f"{hireling['name']} brings {herbs} Medical Herbs to the party."
+        elif effect == "lockpick_bonus":
+            picks = int(cfg.get("lockpicks", 3))
+            p.add_item("Lockpick", picks)
+            note = f"{hireling['name']} brings {picks} lockpicks."
+        return note
+
+    def release_hireling(self, name, player=None):
+        """Release (dismiss) a hireling by name. Returns a result dict."""
+        p = player if player is not None else self.player
+        current = p.data.get("hirelings", [])
+        target = None
+        for h in current:
+            if h["name"].lower() == name.lower():
+                target = h
+                break
+        if target is None:
+            return {"success": False,
+                    "message": f"You have no hireling named {name}."}
+        current.remove(target)
+        p.save()
+        obj = "her" if target.get("gender") == "female" else "him"
+        return {"success": True,
+                "message": (f"{target['name']} takes their leave, {target['possessive']} "
+                            f"pay packet and all. The road is quieter without "
+                            f"{obj}.")}
+
+    def post_hireling(self, name, room_id, player=None):
+        """v0.8.x: post a hireling to WAIT at a room (e.g. the town inn) instead
+        of traveling with the party. They stay there (talkable) until recalled.
+        Returns a result dict."""
+        p = player if player is not None else self.player
+        for h in p.data.get("hirelings", []):
+            if h["name"].lower() == name.lower():
+                h["posted_at"] = room_id
+                p.save()
+                subj = "She" if h.get("gender") == "female" else "He"
+                return {"success": True,
+                        "message": (f"You post {h['name']} to wait here. "
+                                    f"{subj} will keep an eye on "
+                                    f"the door until you return.")}
+        return {"success": False, "message": f"You have no hireling named {name}."}
+
+    def recall_hireling(self, name, player=None):
+        """v0.8.x: recall a hireling from a posted location back to the party
+        (posted_at = 'party'), so they travel with you again. Returns a result
+        dict."""
+        p = player if player is not None else self.player
+        for h in p.data.get("hirelings", []):
+            if h["name"].lower() == name.lower():
+                if h.get("posted_at", "party") == "party":
+                    return {"success": False,
+                            "message": f"{h['name']} is already with you."}
+                h["posted_at"] = "party"
+                p.save()
+                return {"success": True,
+                        "message": f"You call {h['name']} back into the party."}
+        return {"success": False, "message": f"You have no hireling named {name}."}
+
+    def _check_hireling_orphaning(self, player=None):
+        """v0.8.x: when the Caller's CHA drops below the number of hirelings
+        (e.g. a CHA-draining event), the EXCESS hirelings leave. They leave the
+        next time the player rests at an inn or returns to a town, with a
+        farewell message (Apollo-confirmed). This method is called from the inn
+        rest + town entry paths and trims the party to the current cap, returning
+        any farewell messages. Returns a list of message strings."""
+        p = player if player is not None else self.player
+        current = p.data.get("hirelings", [])
+        cap = self.hireling_cap(p)
+        if len(current) <= cap:
+            return []
+        # Trim the excess (oldest first - they have served longest and are the
+        # most likely to peel away cleanly).
+        excess = len(current) - cap
+        leaving = current[:excess]
+        p.data["hirelings"] = current[excess:]
+        p.save()
+        msgs = []
+        for h in leaving:
+            obj = "her" if h.get("gender") == "female" else "him"
+            msgs.append(f"{h['name']} slips away in the night - the cause no longer "
+                        f"holds {obj} as strongly as it once did.")
+        return msgs
+
     def calculate_ac(self, player=None):
         p = player if player is not None else self.player
         poly = self._polymorph_active(p)
@@ -5148,7 +5636,10 @@ class GameEngine:
         magic_ac = self._magic_ac_bonus(p)
         # v0.7.18: the warhorse grants +1 AC while mounted on the overworld.
         mounted_ac = MOUNTED_AC_BONUS if self._mounted_bonus_active(p) else 0
-        return armor_bonus + shield_bonus + dex + buff_ac + magic_ac + mounted_ac
+        # v0.8.x: a shield-bearer hireling keeps a spare shield ready (+AC).
+        hireling_ac = self._hireling_effect_value("ac_bonus", "ac_bonus", p)
+        return (armor_bonus + shield_bonus + dex + buff_ac + magic_ac
+                + mounted_ac + hireling_ac)
 
     def _weapon_stats(self, weapon_name):
         """Stats for a weapon by name, from EITHER the melee or the ranged
@@ -7290,10 +7781,61 @@ class GameEngine:
             self.player.save()
             self._save_room(INN_BASE_ID)
 
+    def _rest_at_inn(self):
+        """v0.8.x: a night's rest at a procedural-town Inn (is_inn room). Charges
+        a flat fee (INN_REST_COST), heals to full, advances the clock to the next
+        Morning, and serves a hot meal (satiety). This is the generic inn rest -
+        Luminaria's Gilded Flagon keeps its own Inn Key / guest-room path and
+        never reaches here (its rooms are not flagged is_inn). Returns a result
+        dict like sleep()."""
+        room = self.world.get_room(self.player.data["position"]["x"],
+                                   self.player.data["position"]["y"],
+                                   self.player.data["position"]["z"])
+        if not room or not room.get("is_inn"):
+            return {"success": False, "message": "There is no inn here to rest at."}
+        if self.player.data["gold"] < INN_REST_COST:
+            return {"success": False,
+                    "message": (f"A night's rest here costs {INN_REST_COST} gp, and "
+                                f"you cannot spare the coin.")}
+        if self.player.data["satiety"] < 15:
+            return {"success": False,
+                    "message": "You are too hungry to sleep properly; you need more food."}
+        self.player.update_gold(-INN_REST_COST)
+        # A full night's rest: heal, feed, and let the clock run to morning.
+        self.player.update_hp(self.player.data["max_hp"] - self.player.data["hp"])
+        self.player.update_satiety(20)   # the included hot meal
+        self._bump_virtue_day()
+        self.sleep_until_morning()
+        for _ in range(len(TIME_PHASES) * PHASE_TICKS):
+            msg = self._tick_disease()
+            if msg:
+                self.pending_food_msgs.append(msg)
+        self.player.save()
+        label = self.time_label()
+        msg = (f"You pay the {INN_REST_COST} gp, eat a hot meal, and sleep "
+               f"the night away in the inn's common room. You wake fully "
+               f"refreshed." + (f" It is {label}." if label else ""))
+        # v0.8.x: a night at the inn is when excess hirelings slip away (if the
+        # Caller's CHA has dropped below the party size). Apollo-confirmed.
+        orphan_msgs = self._check_hireling_orphaning()
+        if orphan_msgs:
+            msg += " " + " ".join(orphan_msgs)
+        # v0.8.x: a healer hireling gathers herbs after a rest (once per day).
+        herb_note = self._healer_rest_herbs()
+        if herb_note:
+            msg += " " + herb_note
+        return {"success": True, "message": msg}
+
     def sleep(self):
         pos = self.player.data["position"]
         z = pos["z"]
         satiety_cost = 15
+        # v0.8.x: a procedural-town Inn (is_inn room) - a paid night's rest.
+        # Checked BEFORE the Luminaria guest-room branch, but Luminaria's inn
+        # rooms are never flagged is_inn, so the two paths never collide.
+        room = self.world.get_room(pos["x"], pos["y"], z)
+        if room and room.get("is_inn"):
+            return self._rest_at_inn()
         # The inn's upper guest room: a full, restful sleep. The Inn Key (3 gp)
         # was the whole transaction, so nothing is charged here.
         if pos["x"] == -1 and pos["y"] == -1 and z == 1:
@@ -7430,6 +7972,55 @@ class GameEngine:
             p_res["message"] = spell_res.get("message", "The mixture fizzles.")
             p_res["spell"] = spell_res.get("spell")
             p_res["auras"] = spell_res.get("auras")
+        # ---- v0.8.x: hirelings act in combat ----
+        # A soldier grants one extra attack each round (+1 to hit, 1d6 damage);
+        # an archer looses a free volley with the player's longbow (unlimited
+        # ammo - handwaved, no inventory ammo consumed). Both only fire when the
+        # player is actually fighting (not asleep/charmed/mixing) and the monster
+        # is still alive. These are optional flourishes layered on the player's
+        # own action, not separate turns.
+        hireling_results = []
+        player_is_actively_fighting = (player_action == "fight"
+                                       and p_sleep_now == 0 and not p_charmed_now)
+        if player_is_actively_fighting and self.combat_state.get(ckey, 0) > 0:
+            for h in self.player.data.get("hirelings", []):
+                cfg = self._hireling_mechanic_config(h.get("role", ""))
+                effect = cfg.get("effect")
+                h_res = {"name": h["name"], "hit": False, "damage": 0, "message": ""}
+                if effect == "extra_attack":
+                    # Soldier: +1 to hit, 1d6 damage.
+                    atk_bonus = int(cfg.get("attack_bonus", 1))
+                    roll = self.roll_dice(20, self.get_stat_bonus("STR") + atk_bonus
+                                          + attack_penalty)
+                    if roll >= bestiary[monster_id]["ac"]:
+                        dmg = self.roll_dice(6, 1) * dmg_mult
+                        self.combat_state[ckey] -= dmg
+                        h_res.update({"hit": True, "damage": dmg,
+                                      "message": f"{h['name']} strikes for {dmg}."})
+                    else:
+                        h_res["message"] = f"{h['name']} attacks but misses."
+                elif effect == "free_volley":
+                    # Archer: a free volley with the player's ranged weapon,
+                    # unlimited ammo (no _consume_ammo). Uses resolve_attack so
+                    # the weapon's die/mod are handled exactly as a normal shot.
+                    weapon = self.player.data["equipped"].get("weapon")
+                    wstats = self._weapon_stats(weapon) if weapon else {}
+                    if wstats.get("type") == "ranged":
+                        ranged_mod = self._ranged_to_hit_mod(weapon)
+                        a_res = self.resolve_attack(
+                            weapon, bestiary[monster_id]["ac"],
+                            penalty=attack_penalty + ranged_mod)
+                        if a_res["hit"]:
+                            dmg = a_res["damage"] * dmg_mult
+                            self.combat_state[ckey] -= dmg
+                            h_res.update({"hit": True, "damage": dmg,
+                                          "message": f"{h['name']}'s arrow strikes for {dmg}."})
+                        else:
+                            h_res["message"] = f"{h['name']}'s arrow flies wide."
+                    else:
+                        h_res["message"] = f"{h['name']} has no bow ready."
+                if h_res["message"]:
+                    hireling_results.append(h_res)
         # ---- satellites act (C6: v1 verbs are 'fight' and 'pass') ----
         sat_results = []
         sat_actions = satellite_actions or {}
@@ -7489,6 +8080,12 @@ class GameEngine:
             m_res = self.resolve_monster_attack(monster_name, player=self._pick_monster_target())
             if m_res["hit"]:
                 m_res["target"].update_hp(-m_res["damage"])
+                # v0.8.x: a hireling may take a mortal wound when the Protector
+                # is struck (2% per hit). Only the Caller's hirelings are at risk.
+                if m_res["target"] is self.player:
+                    death_msg = self._hireling_death_check()
+                    if death_msg:
+                        m_res["message"] = (m_res.get("message") or "") + " " + death_msg
         elif monster_action == "special":
             special_msg = self.apply_monster_special(monster_name)
             m_res["message"] = special_msg or "The monster bellows menacingly!"
@@ -7529,6 +8126,7 @@ class GameEngine:
         sat_down = [s.slot for s in self.satellites if s.is_down()]
         return {"player_attack": p_res, "monster_attack": m_res, "poison_tick": poison_tick,
                 "satellite_attacks": sat_results, "sat_down": sat_down,
+                "hireling_attacks": hireling_results,
                 "monster_hp": self.combat_state.get(ckey, 0), "monster_dead": monster_dead,
                 "player_dead": player_dead, "virtue_msg": virtue_msg,
                 "drop_lines": drop_lines, "control_msgs": control_msgs,
@@ -7624,6 +8222,30 @@ class GameEngine:
         self.last_parley_verdict = result
         return result
 
+    def _hireling_to_npc(self, h, room_id):
+        """Materialise a hireling as an NPC object so the existing conversation
+        + npc_memory machinery works on them. The hireling's appearance becomes
+        their description; their role + demeanor become traits. They are always
+        present (shift 'all') - a hireling travels with you or waits where you
+        posted them."""
+        desc = h.get("appearance", "A hireling in your employ.")
+        role = h.get("role", "hireling")
+        traits = [f"a {role} in your employ", "loyal to your cause"]
+        return NPC(h.get("name", "hireling"), desc, traits,
+                   location_id=room_id, shift="all", greeting=None)
+
+    def _hirelings_present_in_room(self, room_id):
+        """v0.8.x: the hirelings present in a room - those traveling with the
+        party (posted_at == 'party') and those posted to wait here (posted_at ==
+        room_id). Returns a list of NPC objects (see _hireling_to_npc). Only the
+        Caller's hirelings count (satellites cannot hire)."""
+        out = []
+        for h in self.player.data.get("hirelings", []):
+            posted = h.get("posted_at", "party")
+            if posted == "party" or posted == room_id:
+                out.append(self._hireling_to_npc(h, room_id))
+        return out
+
     def _npcs_in_room(self, room_id=None):
         """NPC objects present in a room (current room by default). The union
         of three placements:
@@ -7695,6 +8317,14 @@ class GameEngine:
             if npc.shop and not self.shop_is_open(npc.shop):
                 continue
             out.append(npc)
+        # v0.8.x: hirelings - those traveling with the party or posted here.
+        # They are always present (no shift gating) and carry no shop.
+        for hnpc in self._hirelings_present_in_room(room_id):
+            # Avoid a name clash with a real NPC of the same name (unlikely but
+            # cheap to guard): skip if a same-named NPC is already present.
+            if any(existing.name == hnpc.name for existing in out):
+                continue
+            out.append(hnpc)
         return out
 
     def talk_to_npc(self, name=None):
@@ -7866,6 +8496,41 @@ class GameEngine:
         self.player.save()
         self.player.update_virtue(1)
         return True
+
+    def _healer_rest_herbs(self):
+        """v0.8.x: a healer hireling gathers 1d6 Medical Herbs after a rest,
+        ONCE PER DAY (the virtue-ledger day clock - not per-sleep, to prevent
+        spam). Returns a short note if herbs were gathered, else ''."""
+        if not _hireling_has_effect(self.player.data.get("hirelings", []),
+                                    "restHerbs"):
+            return ""
+        led = self._virtue_ledger()
+        day = self._virtue_day()
+        if led.get("healer_herb_day") == day:
+            return ""
+        led["healer_herb_day"] = day
+        self.player.save()
+        herbs = self.roll_dice(6, 1)   # 1d6
+        self.player.add_item("Medical Herbs", herbs)
+        return f"Your healer gathers {herbs} Medical Herbs on the road."
+
+    def _hireling_death_check(self):
+        """v0.8.x: hireling death. Fires when the Protector (the Caller) is HIT
+        AND TOOK DAMAGE. A 2% chance per hit struck that ONE hireling is mortally
+        wounded - instant death, no revival. The dead hireling's gold paid out so
+        far is lost (already skimmed as their cut). Returns a farewell message if
+        a hireling died, else ''. Only the Caller's hirelings are at risk."""
+        hirelings = self.player.data.get("hirelings", [])
+        if not hirelings:
+            return ""
+        if random.random() >= 0.02:   # 2% chance
+            return ""
+        victim = random.choice(hirelings)
+        hirelings.remove(victim)
+        self.player.save()
+        obj = "her" if victim.get("gender") == "female" else "him"
+        return (f"A blow meant for you finds {victim['name']} instead - "
+                f"{obj} falls mortally wounded. The party is weaker for it.")
 
     def confess(self):
         """Shrine coin slot: 50 gold for 1 virtue, once per sleep."""
@@ -9389,7 +10054,10 @@ class GameEngine:
             floor_level = abs(int(pos["z"]))
             dc = 11 + floor_level
             self.player.update_satiety(-1)
-            roll = self.roll_dice(20, self.get_stat_bonus("DEX"))
+            # v0.8.x: a thief hireling grants a bonus to the picking roll.
+            thief_bonus = self._hireling_effect_value("lockpick_bonus",
+                                                       "lockpick_bonus")
+            roll = self.roll_dice(20, self.get_stat_bonus("DEX") + thief_bonus)
             if roll >= dc:
                 self._promote_edge(pair, direction)
                 self.world.save()

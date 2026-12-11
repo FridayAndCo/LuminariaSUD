@@ -1,0 +1,226 @@
+{
+ "_comment": "v0.8.x Stage 1: Hirelings - procedurally generated party members hired at a town barracks. Name/gender/appearance are rolled per hireling from these tables (seeded). Stage 1 gives them a name, an appearance line, and a conversational memory; their JOB mechanics (torch-bearer, shield-bearer, etc.) arrive in later stages. Ages are adults (18+).",
+ "first_names_female": [
+  "Brynn",
+  "Katta",
+  "Sera",
+  "Mirren",
+  "Olive",
+  "Tamsin",
+  "Rowan",
+  "Isolde",
+  "Petra",
+  "Willa",
+  "Bess",
+  "Elsgith",
+  "Hale",
+  "Maren",
+  "Cressa",
+  "Dora"
+ ],
+ "first_names_male": [
+  "Torvald",
+  "Ferran",
+  "Odell",
+  "Cael",
+  "Bram",
+  "Rurik",
+  "Edric",
+  "Sten",
+  "Corin",
+  "Hob",
+  "Aldous",
+  "Meric",
+  "Tobin",
+  "Garrik",
+  "Wendel",
+  "Osric"
+ ],
+ "last_names": [
+  "Ashdown",
+  "Blacksmith",
+  "Cooper",
+  "Dunmore",
+  "Elder",
+  "Fenwick",
+  "Grimsby",
+  "Hollow",
+  "Ironside",
+  "Kettle",
+  "Locke",
+  "Marchand",
+  "Nettle",
+  "Oakhart",
+  "Pike",
+  "Quaint",
+  "Rook",
+  "Sturdy",
+  "Thatcher",
+  "Vane"
+ ],
+ "ages": [
+  19,
+  21,
+  23,
+  25,
+  27,
+  29,
+  31,
+  33,
+  36,
+  40,
+  44,
+  49
+ ],
+ "builds": [
+  "wiry and quick, built for long roads and short tempers",
+  "broad-shouldered and solid, the kind that braces a door or a shield line",
+  "lean and weathered, sun-darkened from years on the road",
+  "tall and gangling, always seeming a little surprised by their own hands",
+  "compact and strong, with hands that know how to hold a rein or a rope",
+  "sturdy middle-aged, moving with the careful economy of someone who has learned cost",
+  "slight and sharp-eyed, noticing more than they let on",
+  "heavyset and calm, with a patience that reads as slow but is only thorough"
+ ],
+ "features": [
+  "a scarred chin and a habit of squinting at the horizon",
+  "calloused hands and ink-stained fingers, a reader as well as a doer",
+  "a broad grin that arrives before they do",
+  "quiet eyes that miss nothing, and a way of listening with the whole body",
+  "a limp from an old fall that they have never once explained",
+  "spectacles mended with waxed thread, forever sliding down a broad nose",
+  "a braid weighted with small charms and older scars",
+  "hands that never quite still, testing the edge of a knife or a belt buckle"
+ ],
+ "kit_descriptions": [
+  "a worn pack, a bedroll, and a tool or two kept sharp out of habit",
+  "a good coat patched twice and a waterskin that has never leaked",
+  "a short weapon they polish more than they use, and little else",
+  "a lantern, a length of rope, and the air of someone who expects the road to misbehave",
+  "a cook set blackened with use and a sack of salted odds and ends",
+  "a shield with no crest left on it, and a spare grip wrapped in leather",
+  "a set of thin files and a roll of picks, kept oiled and quiet",
+  "a heavy cloak and a hood, as if always half-prepared to leave"
+ ],
+ "demeanors": [
+  "and speaks only when spoken to, but watches everything",
+  "and greets every new employer with a blunt, honest friendliness",
+  "and keeps to themselves, content to let the silence do the work",
+  "and has a dry, understated way of commenting on the road",
+  "and is politely, professionally distant - this is a job, after all",
+  "and hums under their breath while they work, never the same tune twice",
+  "and is cheerfully fatalistic about whatever the dungeon throws next",
+  "and seems genuinely pleased simply to be employed and on the move"
+ ],
+ "greetings": [
+  "Open by addressing the player as their new employer with a soldierly, straightforward manner - {pronoun} is glad to be hired and means to earn {poss} keep. Keep {pronoun} concise, grounded, and a little proud of the trade.",
+  "Open by being warmly, plainly glad to travel with the player. {Pronoun} is honest about the road ahead and loyal to the paycheck. Keep it brief and in-character for a working hireling, not a courtier.",
+  "Open with a quiet, watchful greeting - {pronoun} lets the player know {pronoun} is present and attentive without making a fuss. Keep it spare and dependable."
+ ],
+ "kits_by_role": {
+  "torch-bearer": [
+   "a lantern, a length of rope, and the air of someone who expects the road to misbehave",
+   "a hood of oilcloth and a bundle of pitch-soaked rags that never seem to run out",
+   "a storm lantern hung from the wrist and a tin of spare wicks and tallow"
+  ],
+  "shield-bearer": [
+   "a shield with no crest left on it, and a spare grip wrapped in leather",
+   "a buckler dented in a dozen places and a cloak pinned shut with a brooch",
+   "a heavy wooden shield banded in iron, worn smooth at the rim"
+  ],
+  "soldier": [
+   "a short weapon they polish more than they use, and little else",
+   "a mail shirt gone rust-red at the rings and a blade it has never needed",
+   "a belt of throwing knives and a dagger worn to a mirror edge",
+   "a spear kept oiled and a round shield with a splinted boss"
+  ],
+  "thief": [
+   "a set of thin tools wrapped in oilcloth and fingers that never quite still",
+   "a hood, soft boots, and a satchel of implements that click when they walk",
+   "a coat with too many inner pockets and a way of looking at locks like old friends"
+  ],
+  "hauler": [
+   "a worn pack, a bedroll, and a tool or two kept sharp out of habit",
+   "a cook set blackened with use and a sack of salted odds and ends",
+   "a cart mule's halter, a coil of rope, and a ledger of other people's cargo"
+  ],
+  "healer": [
+   "a satchel of bundled herbs and a mortar worn to a smooth bowl",
+   "a coat lined with folded bandages and a pouch of tinctures stoppered in wax",
+   "a walking staff with a bundle of drying sage tied to the pommel"
+  ],
+  "archer": [
+   "a self-bow strung with waxed sinew and a quill-fletched quiver",
+   "a case of spare strings, a sickle for brush, and a hip-quiver of arrows",
+   "a hunting bow worn smooth at the grip and a belt of barbed heads"
+  ]
+ },
+ "role_mechanics": {
+  "torch_bearer": {
+   "label": "Torch-bearer",
+   "cost": 10,
+   "cut": 0.05,
+   "effect": "torch_oil_stack",
+   "desc": "Carries your torches and lantern oil - the light source stacks to 40, and equipping a torch or lantern takes no hand slot."
+  },
+  "shield_bearer": {
+   "label": "Shield-bearer",
+   "cost": 20,
+   "cut": 0.2,
+   "effect": "ac_bonus",
+   "ac_bonus": 1,
+   "desc": "Keeps a spare shield ready in your name - +1 AC."
+  },
+  "soldier": {
+   "label": "Soldier",
+   "cost": 20,
+   "cut": 0.2,
+   "effect": "extra_attack",
+   "attack_bonus": 1,
+   "attack_damage": "1d6",
+   "desc": "Fights beside you - one extra attack each round (+1 to hit, 1d6 damage)."
+  },
+  "thief": {
+   "label": "Thief",
+   "cost": 75,
+   "cut": 0.25,
+   "effect": "lockpick_bonus",
+   "lockpick_bonus": 2,
+   "lockpicks": 3,
+   "desc": "Comes with 3 lockpicks (they stack to 100) and a +2 bonus to lockpicking."
+  },
+  "hauler": {
+   "label": "Hauler",
+   "cost": 15,
+   "cut": 0.1,
+   "effect": "carry_bonus",
+   "carry_bonus": 20,
+   "desc": "Lugs the heavy loads - +20 carry capacity."
+  },
+  "healer": {
+   "label": "Healer",
+   "cost": 30,
+   "cut": 0.15,
+   "effect": "restHerbs",
+   "herbs_per_rest": "1d6",
+   "desc": "Comes with 10 Medical Herbs (they stack to 40) and gathers 1d6 more after each rest, once per day.",
+   "herbs_on_hire": 10
+  },
+  "archer": {
+   "label": "Archer",
+   "cost": 60,
+   "cut": 0.2,
+   "effect": "free_volley",
+   "desc": "Looses a free volley each round with your longbow - unlimited ammunition (handwaved)."
+  }
+ },
+ "role_to_mechanic": {
+  "torch-bearer": "torch_bearer",
+  "shield-bearer": "shield_bearer",
+  "soldier": "soldier",
+  "thief": "thief",
+  "hauler": "hauler",
+  "healer": "healer",
+  "archer": "archer"
+ }
+}

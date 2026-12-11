@@ -1207,6 +1207,10 @@ class Game:
                     ui.say(f"{sr['slot']} strikes the {monster} for {sr['damage']} damage! (roll {sr.get('roll')})")
                 else:
                     ui.say(f"{sr['slot']} misses the {monster}. (roll {sr.get('roll')})")
+            # ---- v0.8.x: hireling combat results (soldier / archer) ----
+            for hr in res.get("hireling_attacks", []):
+                if hr.get("message"):
+                    ui.say(hr["message"])
             ma = res.get("monster_attack", {})
             if ma.get("message") and "perished" not in ma["message"]:
                 (ui.bad if ma.get("hit") else ui.say)(ma["message"])
@@ -2505,6 +2509,150 @@ class Game:
 
         ui.warn("Usage: mount / dismount / release mount")
 
+    # ---- v0.8.x: Hirelings (the party system) ------------------------------
+    # Hirelings are hired/released at a town barracks (day-gated - the barracks
+    # closes at night). Caller-only: satellites cannot hire (the hireling state
+    # lives on the Caller's player.data). Stage 1 roles are listed with a going
+    # rate; their job mechanics arrive in later stages.
+
+    # The trades a barracks offers in Stage 1. (role -> going rate, gold.)
+    # v0.8.x: the seven hireling roles and their upfront cost (gp). Each role
+    # carries a mechanical effect (see data/hirelings.json role_mechanics):
+    # passive modifiers (torch-bearer, shield-bearer, thief, hauler) and active
+    # combat/rest hooks (soldier, archer, healer). A hireling also skims a % cut
+    # of the player's positive gold gains (the cut is in role_mechanics).
+    HIRE_ROLES = {
+        "torch-bearer": 10,
+        "shield-bearer": 20,
+        "soldier": 20,
+        "thief": 75,
+        "hauler": 15,
+        "healer": 30,
+        "archer": 60,
+    }
+
+    def _at_barracks(self):
+        """True if the player is standing in a barracks room (and it is open -
+        the barracks closes at night). Returns (is_barracks, is_open, room)."""
+        pos = self.eng.player.data["position"]
+        room = self.eng.world.get_room(pos["x"], pos["y"], pos["z"])
+        if not room:
+            return False, False, None
+        is_barracks = room.get("name", "").endswith("Barracks")
+        if not is_barracks:
+            return False, False, room
+        # Day-gated: the barracks keeper is on shift during day phases only.
+        # Phase 0 = Morning, 1 = Day, 2 = Evening, 3 = Night. Open Morning/Day.
+        phase = self.eng.player.data["time"].get("phase", 0)
+        is_open = phase in (0, 1)
+        return True, is_open, room
+
+    def cmd_hire(self, arg):
+        """'hire <role>' at a barracks - take a hireling into your cause."""
+        is_barracks, is_open, room = self._at_barracks()
+        if not is_barracks:
+            ui.warn("There is no barracks here to hire from. Road-connected towns "
+                    "keep a barracks - look for the duty-sergeant.")
+            return
+        if not is_open:
+            ui.warn("The barracks is closed - the duty-sergeant is off duty. "
+                    "Gotta sleep sometime. Try again in the morning.")
+            return
+        role = (arg or "").strip().lower()
+        if not role:
+            cap = self.eng.hireling_cap()
+            current = self.eng.player.data.get("hirelings", [])
+            lines = [f"The duty-sergeant lists the trades you can hire "
+                     f"(you may keep {cap - len(current)} more, {cap} total):"]
+            for r, rate in self.HIRE_ROLES.items():
+                lines.append(f"  hire {r} - {rate} gp")
+            for line in lines:
+                ui.say(line)
+            return
+        if role not in self.HIRE_ROLES:
+            ui.warn(f"The barracks has no {role}. Trades available: "
+                    + ", ".join(self.HIRE_ROLES.keys()))
+            return
+        rate = self.HIRE_ROLES[role]
+        if self.eng.player.data["gold"] < rate:
+            ui.warn(f"A {role} wants {rate} gp to fall in with your cause, and "
+                    f"you cannot spare the coin.")
+            return
+        self.eng.player.update_gold(-rate)
+        res = self.eng.hire_hireling(role)
+        if res.get("success"):
+            ui.say(res.get("message", ""))
+        else:
+            # Refund if the hire failed (e.g. cap reached).
+            self.eng.player.update_gold(rate)
+            ui.warn(res.get("message", "The hire fell through."))
+
+    def cmd_release_hireling(self, arg):
+        """'release <name>' at a barracks - dismiss a hireling."""
+        is_barracks, is_open, room = self._at_barracks()
+        if not is_barracks:
+            ui.warn("There is no barracks here. Road-connected towns keep one.")
+            return
+        if not is_open:
+            ui.warn("The barracks is closed - the duty-sergeant is off duty.")
+            return
+        name = (arg or "").strip()
+        if not name:
+            current = self.eng.player.data.get("hirelings", [])
+            if not current:
+                ui.warn("You have no hirelings to release.")
+                return
+            ui.say("Your hirelings: " + ", ".join(h["name"] for h in current))
+            ui.say("Usage: release <name>")
+            return
+        res = self.eng.release_hireling(name)
+        if res.get("success"):
+            ui.say(res.get("message", ""))
+        else:
+            ui.warn(res.get("message", "Release failed."))
+
+    def cmd_post_hireling(self, arg):
+        """'post <name>' at an inn - leave a hireling to wait here while you
+        go. 'post' with no name lists hirelings who can be posted."""
+        pos = self.eng.player.data["position"]
+        room = self.eng.world.get_room(pos["x"], pos["y"], pos["z"])
+        if not room or not room.get("is_inn"):
+            ui.warn("You can only post a hireling to wait at an inn.")
+            return
+        name = (arg or "").strip()
+        current = self.eng.player.data.get("hirelings", [])
+        if not name:
+            if not current:
+                ui.warn("You have no hirelings to post.")
+                return
+            ui.say("Your hirelings: " + ", ".join(h["name"] for h in current))
+            ui.say("Usage: post <name>")
+            return
+        room_id = f"{pos['x']}_{pos['y']}_{pos['z']}"
+        res = self.eng.post_hireling(name, room_id)
+        if res.get("success"):
+            ui.say(res.get("message", ""))
+        else:
+            ui.warn(res.get("message", "Could not post that hireling."))
+
+    def cmd_recall_hireling(self, arg):
+        """'recall <name>' - call a posted hireling back into the party."""
+        name = (arg or "").strip()
+        current = self.eng.player.data.get("hirelings", [])
+        if not name:
+            posted = [h for h in current if h.get("posted_at", "party") != "party"]
+            if not posted:
+                ui.warn("None of your hirelings are posted elsewhere.")
+                return
+            ui.say("Posted hirelings: " + ", ".join(h["name"] for h in posted))
+            ui.say("Usage: recall <name>")
+            return
+        res = self.eng.recall_hireling(name)
+        if res.get("success"):
+            ui.say(res.get("message", ""))
+        else:
+            ui.warn(res.get("message", "Could not recall that hireling."))
+
     def cmd_haul(self, arg):
         """v0.7.18: the haul compartment - a second storage provided by owned
         haulers (mule with saddle bags / cart / wagon). 'haul' shows the haul
@@ -2590,7 +2738,7 @@ class Game:
         if shop_data.get("merchant"):
             self._show_merchant_wares(shop_name, shop_data.get("wares", []))
             return
-        inv = self.eng.get_shop_inventory(shop_name)
+        inv = self.eng.get_shop_inventory(shop_name, shop_data)
         if api:
             ui.say(f"{shop_name} deals in:  (buy <item> [qty] / sell <item> [qty])")
         elif ui.RICH:
@@ -2652,7 +2800,7 @@ class Game:
             return
         if action == "buy":
             candidates = []
-            inv = self.eng.get_shop_inventory(shop_name)
+            inv = self.eng.get_shop_inventory(shop_name, shop_data)
             for items in inv.values():
                 candidates.extend(it["item"] for it in items)
         else:
@@ -2976,6 +3124,16 @@ class Game:
             self._cmd_trade("sell", arg)
         elif verb in ("mount", "dismount", "leave mount", "release mount"):
             self.cmd_mount(arg)
+        elif verb == "hire":
+            self.cmd_hire(arg)
+        elif verb == "post":
+            self.cmd_post_hireling(arg)
+        elif verb == "recall":
+            self.cmd_recall_hireling(arg)
+        elif verb in ("release", "dismiss"):
+            # 'release <name>' dismisses a hireling; 'release mount' is handled
+            # above. A bare 'release' with a hireling name releases the hireling.
+            self.cmd_release_hireling(arg)
         elif verb in ("haul", "load", "unload", "stash", "cart", "wagon"):
             self.cmd_haul(arg)
         elif verb == "roll":
@@ -3053,6 +3211,13 @@ class Game:
             "inventory": [{"name": n, "qty": q} for n, q in sorted(inv.items())],
             "inv_usage": p.get_inventory_usage(inv), "inv_cap": p.get_inventory_capacity(inv),
             "mount": d.get("mount"),  # Current mount name or None
+            # v0.8.x: hirelings (the party). Only the Caller's pack carries them
+            # (satellites cannot hire); a satellite's pack shows an empty list.
+            "hirelings": [{"name": h["name"], "role": h["role"],
+                           "gender": h.get("gender"), "age": h.get("age"),
+                           "appearance": h.get("appearance", "")}
+                          for h in d.get("hirelings", [])],
+            "hireling_cap": self.eng.hireling_cap(p),
             # v0.7.18: the haul (a second storage compartment from owned haulers).
             "haul_vehicles": list(d.get("haul_vehicles", [])),
             "haul": [{"name": n, "qty": q} for n, q in sorted(d.get("haul", {}).items())],
@@ -3169,6 +3334,23 @@ class Game:
             acts["browse"] = "shop"
             acts["buy"] = "buy"
             acts["sell"] = "sell"
+        # --- HIRE: a barracks is present and open (day phases). "hire" lists /
+        # takes a role; "release" dismisses a hireling. Caller-only (the engine
+        # holds the hireling state on the Caller).
+        _is_barracks, _barracks_open, _ = self._at_barracks()
+        if _is_barracks and _barracks_open:
+            acts["hire"] = "hire"
+            if self.eng.player.data.get("hirelings"):
+                acts["release_hireling"] = "release"
+        # v0.8.x: post a hireling to wait at an inn; recall a posted hireling
+        # from anywhere.
+        _pos = self.eng.player.data["position"]
+        _room = self.eng.world.get_room(_pos["x"], _pos["y"], _pos["z"])
+        if _room and _room.get("is_inn") and self.eng.player.data.get("hirelings"):
+            acts["post_hireling"] = "post"
+        if any(h.get("posted_at", "party") != "party"
+               for h in self.eng.player.data.get("hirelings", [])):
+            acts["recall_hireling"] = "recall"
         # --- QUEST: the desk (bare 'quest') is always on the table; accept /
         # decline act on a pending offer; abandon gives up the active quest.
         acts["quest_report"] = "quest"
