@@ -257,7 +257,7 @@
 <body>
 <div id="page-bg"></div>
 <div class="wrap">
-  <header><h1>LUMINARIA</h1><span class="sub">the city that forgets itself</span><span id="busydot" title="the game is working"></span><span id="clock" class="sub" style="margin-left:auto"></span><span id="modebadge" class="sub"></span><span id="musicwrap" class="sub"><button id="musicbtn" type="button" title="procedural music">♪ off</button><input id="musicvol" type="range" min="0" max="100" value="50" title="music volume"></span><span class="sub">v0.7.20</span></header>
+  <header><h1>LUMINARIA</h1><span class="sub">the city that forgets itself</span><span id="busydot" title="the game is working"></span><span id="clock" class="sub" style="margin-left:auto"></span><span id="modebadge" class="sub"></span><span id="musicwrap" class="sub"><button id="musicbtn" type="button" title="procedural music">♪ off</button><input id="musicvol" type="range" min="0" max="100" value="50" title="music volume"></span><span class="sub">v0.7.21</span></header>
   <div id="left">
     <div id="room" class="panel"><h2>Room</h2><div id="roombadge" style="display:none"></div><div id="roombody"></div></div>
     <div id="inv" class="panel"><h2>Inventory</h2><div id="invbody"></div></div>
@@ -664,16 +664,16 @@ function renderSnapshot(s){
       rb.style.display = '';
     } else { rb.style.display = 'none'; }
   }
-  let h = '<strong>'+esc(r.name)+'</strong><br>'+ esc(r.description||'');
-  if(r.visual_elements && r.visual_elements!=='none') h += '<br><span style="color:var(--dim)">Details: '+esc(r.visual_elements)+'</span>';
-  if(r.npc_presence) h += '<br>'+esc(r.npc_presence);
-  if(r.contents) h += '<br><span style="color:var(--dim)">Contents: '+esc(r.contents)+'</span>';
-  // The compass moved into the ACTIONS panel (v0.3.28) - the room panel now
-  // shows only the description + per-target hotspot chips.
+  // v0.7.21: the hotspot chips (NPCs, containers, shrines, drops, corpses)
+  // lead the Room panel - they're usually the most actionable things in the
+  // room, and the panel is dense enough that chips at the bottom meant
+  // scrolling to find them. Description + details follow underneath.
+  // The compass moved into the ACTIONS panel (v0.3.28).
   const KEEP_HS = {npc:1, corpse:1, shrine:1, drop:1, container:1};
   const hs = (r.hotspots||[]).filter(x=>KEEP_HS[x.type]);
+  let h = '';
   if(hs.length){
-    h += '<div class="hotspots">';
+    h += '<div class="hotspots" style="margin-top:0">';
     hs.forEach(x=>{
       const label = x.label || (x.type + (x.name ? ' ' + x.name : (x.monster ? ' ' + x.monster : '')));
       if(x.cmd){ h += '<button class="hot" data-cmd="'+esc(x.cmd)+'" title="'+esc(x.cmd)+'">'+esc(label)+'</button>'; }
@@ -681,6 +681,10 @@ function renderSnapshot(s){
     });
     h += '</div>';
   }
+  h += '<strong>'+esc(r.name)+'</strong><br>'+ esc(r.description||'');
+  if(r.visual_elements && r.visual_elements!=='none') h += '<br><span style="color:var(--dim)">Details: '+esc(r.visual_elements)+'</span>';
+  if(r.npc_presence) h += '<br>'+esc(r.npc_presence);
+  if(r.contents) h += '<br><span style="color:var(--dim)">Contents: '+esc(r.contents)+'</span>';
   $('#roombody').innerHTML = h;
   // Each browser renders ITS OWN pack: the Caller sees the Caller's (P1), a
   // satellite sees its own (its slot) - not a party-wide roster.
