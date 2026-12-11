@@ -254,7 +254,6 @@
    "stone altar",
    "incense"
   ],
-  "encounter": "None",
   "shrine": true,
   "time_descriptions": {
    "morning": "A plain stone chapel with leaded windows and a swept stone floor. Morning light comes through the leaded glass in pale colors, and the Priestess is already here, looking already bored.",
@@ -283,6 +282,11 @@
    "Inn Key": {
     "to": "-1_-1_1",
     "state": "closed"
+   },
+   "South": {
+    "to": "-1_-2_0",
+    "state": "locked",
+    "locked_by": "Backrooms Key"
    }
   },
   "npcs": [
@@ -323,7 +327,6 @@
    "fletching tools",
    "cedar scent"
   ],
-  "encounter": "None",
   "time_descriptions": {
    "morning": "A quiet shop smelling of cedar and beeswax. Morning light slants across the fletching bench, where a half-dozen bows hang waiting for owners who may or may not come back.",
    "evening": "A quiet shop smelling of cedar and beeswax, closed up for the night by the look of it - though a lamp burns in the back, where Zale is clearly working late and pretending not to."
@@ -440,5 +443,15 @@
    "99_99_4"
   ],
   "outdoor": true
+ },
+ "-1_-2_0": {
+  "name": "The Backrooms",
+  "description": "A narrow corridor leads behind the inn to a heavy door, barely visible in the dim light. The air here is warm and carries a faint scent of perfume. A small sign reads 'STAFF ONLY' in faded letters.",
+  "exits": {
+   "North": "-1_-1_0"
+  },
+  "npcs": [],
+  "outdoor": false,
+  "hotspots": []
  }
 }

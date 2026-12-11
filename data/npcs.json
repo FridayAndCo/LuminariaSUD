@@ -73,18 +73,22 @@
  },
  "-1_-1_0": {
   "name": "Mistress Valerica",
-  "description": "A woman who fills a doorway like she owns the building behind it, in a corset that should be impossible and is worn like armor. Every word she says is priced.",
+  "description": "A tall woman with sharp features and a slow, knowing smile, dressed in a dark gown that would be immodest anywhere else but reads as authority here. Mistress Valerica runs the night desk of the Gilded Flagon with the calm of a woman who has seen every kind of traveler and judged none of them too harshly. Her voice never rises; it never needs to.",
   "traits": [
-   "Commanding",
-   "Flirtatious by habit, not intent",
-   "Counts everything",
-   "Knows everyone's price"
+   "Sultry",
+   "Composed",
+   "Perceptive",
+   "Worldly",
+   "Amusing"
   ],
   "hints": {
-   "Accommodations": "I have rooms for the weary, and I have rooms for those who'd rather not be weary in public. The back ones don't appear on the board. You didn't hear the order I said that in."
+   "The Inn": "The Gilded Flagon is respectable by day. After dark, Valerica keeps the desk and the keys - the Inn Key (3 gold) for the guest rooms, and, for the right coin and the right discretion, the Backrooms Key (25 gold).",
+   "The Backrooms": "Valerica does not discuss the Backrooms unless asked directly, and then only in a lowered voice. What lies behind the heavy door is none of a guest's business - but she will sell the key to anyone who can pay and can keep their voice down."
   },
   "location_id": "-1_-1_0",
-  "greeting": "Open like you own the room, because in a sense you do - you count everything and you know everyone's price. Flirt by habit, not intent. Make the player feel that a room like yours is never free, and that you can offer accommodations to those who can pay. Leave them aware that rest has a cost here, and that you decide who gets it."
+  "greeting": "Open by greeting the player with warm, unhurried professionalism - she is the night desk, and she has all the time in the world. Mention the Inn Key (3 gold) for the guest rooms. If the player seems discerning or wealthy, let a hint of the Backrooms Key (25 gold) slip - 'for those who appreciate the finer, more... private comforts' - without ever naming what lies behind the door unless asked.",
+  "shift": "night",
+  "shop": "The Gilded Flagon Inn"
  },
  "1_-1_0": {
   "name": "Xylos the Archivist",
@@ -246,21 +250,21 @@
  },
  "99_99_0": {
   "name": "Bram 'Nightowl' Ketch",
-  "description": "A heavyset man behind the inn's back counter with eyelids like closing shutters and a lantern burning low, because the back counter is the only part of the inn that never closes.",
+  "description": "A heavyset man behind the counter with a friendly demeanor and rolled-up sleeves, because the day shift is when the real work gets done.",
   "traits": [
-   "Sleep-deprived",
-   "Long-serving",
-   "Knows every regular by their cough",
+   "Hardworking",
+   "Friendly",
+   "Knows every regular by their order",
    "Polite to a fault"
   ],
   "hints": {
-   "The Night Shift": "Mistress Valerica keeps the front till the lamps go blue; after that, the back rooms are mine. If a guest asks for the bill at dawn, tell her it was paid in sleep. She'll believe it, because she's tired too.",
-   "Regulars": "The lamp-keeper comes in when the light is dimmest. The sergeant comes in when he's off the wall. The preacher comes in when he's out of words. I keep a shelf of mugs for the three of them and I've never once had to ask which was which.",
+   "The Day Shift": "I keep the counter during daylight hours. Mistress Valerica takes the night watch - she prefers the quiet hours. If you need supplies or a room key, I'm your man until the sun goes down.",
+   "Regulars": "The lamp-keeper comes in for his morning oil before his shift. The sergeant stops by when he's off the wall. The preacher comes in when he's out of words. I keep a shelf of mugs for the three of them and I've never once had to ask which was which.",
    "Lost Things": "Coats, keys, one very frightened cat. If you lost something, it's on that shelf. If it's not, I'll find it by morning - and you'll pay for the night it stayed, because I don't run a lost-property office, I run an inn."
   },
   "location_id": "99_99_0",
-  "notes": "Second-shift innkeeper at Mistress Valerica's inn (all-night business). Intended use: night-shift staff, shopkeeper flavor, lost-guest/lost-item quest givers. Relationships: works under Mistress Valerica; keeps mugs for lamp-keeper Ivo, Sergeant Dool, and Preacher Hollis; runs the lost-thing shelf.",
-  "shift": "night"
+  "notes": "Day-shift innkeeper at Mistress Valerica's inn. Intended use: day-shift staff, shopkeeper flavor, lost-guest/lost-item quest givers. Relationships: works under Mistress Valerica; keeps mugs for lamp-keeper Ivo, Sergeant Dool, and Preacher Hollis; runs the lost-thing shelf.",
+  "shift": "day"
  },
  "99_99_1": {
   "name": "Oona Fitch",

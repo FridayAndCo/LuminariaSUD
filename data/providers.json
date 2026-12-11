@@ -1,0 +1,103 @@
+{
+ "_comment": "v0.7.19: The Backrooms' Providers. One works each day-phase. The roster is rolled once per world (seeded) and persists; it resets only on a full world reset. Ages are NEVER below 18.",
+ "phases": [
+  "Morning",
+  "Day",
+  "Evening",
+  "Night"
+ ],
+ "first_names_female": [
+  "Sable",
+  "Rue",
+  "Ivy",
+  "Carmine",
+  "Lilith",
+  "Vesper",
+  "Dahlia",
+  "Nadia",
+  "Pearl",
+  "Roxie",
+  "Genevieve",
+  "Sasha"
+ ],
+ "first_names_male": [
+  "Dante",
+  "Lucien",
+  "Cassian",
+  "Ravi",
+  "Mateo",
+  "Julian",
+  "Kai",
+  "Emil",
+  "Rook",
+  "Soren",
+  "Tobias",
+  "Angelo"
+ ],
+ "last_names": [
+  "Vane",
+  "Croft",
+  "Marlowe",
+  "Devereaux",
+  "Ash",
+  "Blackwood",
+  "Roux",
+  "Kade",
+  "Sinclair",
+  "Moreau",
+  "Thorne",
+  "Vale"
+ ],
+ "body_descriptions": [
+  "lean and wiry, the kind of fit that comes from moving through small spaces",
+  "soft and full-figured, with a warmth that puts strangers instantly at ease",
+  "tall and statuesque, carrying themselves like they were made to be looked at",
+  "stocky and broad, with a strength that is barely contained",
+  "slender and willowy, all sharp angles and lazy grace",
+  "heavyset and comfortable in their own skin, with a belly that invites a hand",
+  "athletic and toned, with the easy confidence of someone who knows what their body does to a room",
+  "thin and angular, with a delicate, almost elvish beauty",
+  "curvy and generous, built for comfort and company in equal measure",
+  "wiry and compact, with a coiled energy that suggests they are never quite still"
+ ],
+ "style_descriptions": [
+  "dressed in sheer black lace that leaves little to the imagination, with a single garter and stockings",
+  "clad in crimson silk that clings to every curve, with thin straps that could slip at any moment",
+  "wearing a corset laced tight over a loose chemise, one shoulder bare",
+  "in fishnets and a harness of straps and buckles, more ornament than armor",
+  "draped in translucent gauze that does nothing to hide what it covers",
+  "in a short, tight leather outfit that creaks softly with every movement",
+  "wearing only a silk robe, loosely tied, with nothing beneath it worth mentioning",
+  "clad in a babydoll nightie that rides high on the thighs, with matching stockings"
+ ],
+ "manner_descriptions": [
+  "with a slow, knowing smile that suggests they are always amused by something you have not noticed yet",
+  "with a lazy, half-lidded gaze that makes every glance feel like a private invitation",
+  "with a warm, welcoming laugh that makes you feel like the only person in the room",
+  "with a coy, playful energy that makes you feel like a schoolboy on a first date",
+  "with a cool, composed elegance that makes you want to impress them",
+  "with a raucous, bawdy charm that does not mind a loud laugh or a rough joke",
+  "with a quiet, intense focus that makes you feel like the only thing that matters right now",
+  "with a mischievous twinkle that suggests they are about to suggest something you will regret - or not"
+ ],
+ "job_descriptions": [
+  "They are a Provider - they keep the Backrooms' guests satisfied, body and spirit, for a price. What exactly that means depends on what the guest wants, and what the Provider is willing to give.",
+  "They are a Companion - hired for the evening, they offer conversation, comfort, and whatever else the guest desires, within the bounds of the house. The bounds are flexible.",
+  "They are an Entertainer - they dance, they pour, they listen, and they touch, and they are very good at all of it. The night is theirs to give away.",
+  "They are a courtesan of the old school - trained in the arts of pleasure, patience, and persuasion. They do not rush. They savor."
+ ],
+ "ages": [
+  19,
+  21,
+  23,
+  25,
+  27,
+  29,
+  31,
+  34,
+  38,
+  42,
+  47,
+  53
+ ]
+}

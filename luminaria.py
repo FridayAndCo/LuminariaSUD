@@ -838,6 +838,10 @@ class Game:
             parts.append(f"You move. {room.get('name', 'Somewhere new')}.")
             if res.get("inn_key_unlock"):
                 parts.append("You turn the Inn Key (consumed) - the stairway door swings open, and you climb to the guest room.")
+            if res.get("backrooms_key_unlock"):
+                parts.append("You turn the Backrooms Key (consumed) - the heavy door swings open on its hinges, and warm, perfumed air breathes against your face.")
+            if res.get("backrooms_virtue"):
+                parts.append("You step behind the door and into the Backrooms. Whatever virtue you carried, the room takes its cut. (Virtue -4)")
             if res.get("control_note"):
                 parts.append(res["control_note"])
             if res.get("emerged"):
@@ -3114,7 +3118,7 @@ class Game:
                            if (doors[d] or {}).get("state") == "locked"]
             if closed_dirs:
                 acts["open"] = "open " + closed_dirs[0].lower()
-            if locked_dirs:
+            if locked_dirs and not (E._is_inn(room_id) or E._is_backrooms(room_id)):
                 acts["bash"] = "bash " + locked_dirs[0].lower()
         # Bash is UNIVERSAL (like Search): the button is always lit. A locked
         # door above wins with a directed 'bash <way>'; everywhere else the
@@ -3124,7 +3128,7 @@ class Game:
         # The inn is off-limits to bashing (the owner's economy), so the
         # button is not even offered there - no point lighting a button that
         # can only refuse.
-        if not E._is_inn(room_id):
+        if not (E._is_inn(room_id) or E._is_backrooms(room_id)):
             acts.setdefault("bash", "bash")
         # Disarm: a trap the player has spotted but not yet defused.
         if room.get("trap") and room.get("trap_spotted") and not room.get("disarmed"):

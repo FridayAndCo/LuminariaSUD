@@ -1,54 +1,55 @@
 {
- "The Iron Anvil Blacksmith": {
-  "weapons": "weapons",
-  "armor": "armor",
-  "no_stock": [
-   "Fine Clothes",
-   "Old Clothes",
-   "Decorative Sword",
-   "Cast Iron Pan",
-   "Decorative Shield",
-   "Cloth Robe"
-  ]
- },
- "The Hearth & Harvest": {
-  "provisions": "provisions",
-  "no_stock": [
-   "Exotic Spices"
-  ]
- },
- "The Wayfarer's Kit": {
-  "supplies": "general",
-  "no_stock": [
-   "Bagpipes",
-   "Pipe Flute",
-   "Drum",
-   "Silver Candelabra",
-   "Wooden Spoon",
-   "Torn Fabric"
-  ]
- },
- "The Royal Stables": {
-  "mounts": "transport"
- },
- "Slippery Pete's Stash": {
-  "specialty": "lockpicks"
- },
- "The Gilded Flagon Inn": {
-  "provisions": "provisions",
-  "rooms": "inn_supplies"
- },
- "The Black Candle": {
-  "reagents": "reagents",
-  "containers": "pouches",
-  "readables": "readables"
- },
- "The Mortar & Pestle": {
-  "potions": "potions",
-  "reagents": "reagents"
- },
- "The Bowyer's Loft": {
-  "weapons": "ranged_weapons",
-  "supplies": "ammunition"
- }
+  "The Iron Anvil Blacksmith": {
+    "weapons": "weapons",
+    "armor": "armor",
+    "no_stock": [
+      "Fine Clothes",
+      "Old Clothes",
+      "Decorative Sword",
+      "Cast Iron Pan",
+      "Decorative Shield",
+      "Cloth Robe"
+    ]
+  },
+  "The Hearth & Harvest": {
+    "provisions": "provisions",
+    "no_stock": [
+      "Exotic Spices"
+    ]
+  },
+  "The Wayfarer's Kit": {
+    "supplies": "general",
+    "no_stock": [
+      "Bagpipes",
+      "Pipe Flute",
+      "Drum",
+      "Silver Candelabra",
+      "Wooden Spoon",
+      "Torn Fabric"
+    ]
+  },
+  "The Royal Stables": {
+    "mounts": "transport"
+  },
+  "Slippery Pete's Stash": {
+    "specialty": "lockpicks"
+  },
+  "The Gilded Flagon Inn": {
+    "provisions": "provisions",
+    "rooms": "inn_supplies",
+    "backrooms_key": "backrooms_key"
+  },
+  "The Black Candle": {
+    "reagents": "reagents",
+    "containers": "pouches",
+    "readables": "readables"
+  },
+  "The Mortar & Pestle": {
+    "potions": "potions",
+    "reagents": "reagents"
+  },
+  "The Bowyer's Loft": {
+    "weapons": "ranged_weapons",
+    "supplies": "ammunition"
+  }
 }

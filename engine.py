@@ -247,6 +247,12 @@ class NPC:
         "night": NIGHT_PHASES,
         "morning": ("Morning", "Day"),
         "evening": ("Evening", "Night"),
+        # v0.7.19: single-phase shifts (the Backrooms' Providers each work
+        # exactly one day-phase).
+        "Morning": ("Morning",),
+        "Day": ("Day",),
+        "Evening": ("Evening",),
+        "Night": ("Night",),
     }
 
     def __init__(self, name, description, traits, hints=None, location_id=None,
@@ -361,6 +367,27 @@ def _is_inn(room_id):
     Bashing is disabled here - the inn's stairway is keyed to a consumable
     Inn Key, and a player smashing their way in would break that economy."""
     return room_id in (INN_BASE_ID, INN_ROOM_ID)
+
+
+# --------------------------------------------------------------------------- #
+# The Backrooms (v0.7.19): a negative-virtue brothel south of the Gilded Flagon.
+# The inn's South door is LOCKED and keyed to a consumable Backrooms Key (25g,
+# sold ONLY by Mistress Valerica on the night shift). Consuming the key opens
+# the door for BACKROOMS_KEY_TICKS satiety ticks, then it re-locks - long
+# enough for a player to visit at each day-phase and meet a different Provider.
+# Entering / using the Backrooms is a NEGATIVE virtue event (-4, "a whopper").
+# --------------------------------------------------------------------------- #
+BACKROOMS_ROOM_ID = "-1_-2_0"
+BACKROOMS_KEY_ITEM = "Backrooms Key"
+BACKROOMS_KEY_TICKS = 100
+BACKROOMS_VIRTUE_HIT = -4
+
+
+def _is_backrooms(room_id):
+    """True if room_id is the Backrooms room itself (the brothel behind the
+    inn). Bashing is disabled here too - like the inn, its door economy runs
+    on a consumable key, and smashing in would bypass it."""
+    return room_id == BACKROOMS_ROOM_ID
 
 
 TRAP_DATA = _load_json("traps.json", {})
@@ -2057,6 +2084,7 @@ class WorldMap:
         # variety). dungeon_key is "main" for the main dungeon or the poi_id
         # for a Dungeon POI. Persisted so the variety survives a relaunch.
         self.floor_salts = {}
+        self.providers = None          # v0.7.19: Backrooms Provider roster
         self.weather = WEATHER_CLEAR   # Clear / Cloudy / Rainy (v0.6.0)
         self.rainy_streak = 0          # consecutive rainy days at dawn
         self.ledger = {}
@@ -2086,6 +2114,7 @@ class WorldMap:
                 self.active_poi = raw.get("active_poi", None)
                 self.deepest_death = int(raw.get("deepest_death", 0) or 0)
                 self.floor_salts = raw.get("floor_salts", {}) or {}
+                self.providers = raw.get("providers", None)
                 self.weather = raw.get("weather", WEATHER_CLEAR) or WEATHER_CLEAR
                 self.rainy_streak = int(raw.get("rainy_streak", 0) or 0)
         self.town_rooms = _load_json("town_map.json", {})
@@ -2201,6 +2230,7 @@ class WorldMap:
                        "active_poi": self.active_poi,
                        "deepest_death": getattr(self, "deepest_death", 0),
                        "floor_salts": self.floor_salts,
+                       "providers": self.providers,
                        "weather": self.weather,
                        "rainy_streak": self.rainy_streak},
                       f, indent=4)
@@ -3775,6 +3805,7 @@ class GameEngine:
         self.world.pois = {}
         self.world.poi_rooms = {}
         self.world.floor_salts = {}   # brand-new world: no reset history
+        self.world.providers = None   # v0.7.19: fresh roster on world reset
         self.world.active_poi = None
         self.world.weather = WEATHER_CLEAR  # a brand-new world starts clear
         self.world.rainy_streak = 0
@@ -4427,9 +4458,37 @@ class GameEngine:
                     self.world.save()
                     return {"error": res["msg"], "position": current_pos, "room": current_room}
 
+        # The inn's locked South door (v0.7.19): the consumable Backrooms Key
+        # is the only key that fits. Turning it opens the door for
+        # BACKROOMS_KEY_TICKS satiety ticks (the key is consumed), so a player
+        # can make the round trip at each day-phase without re-buying.
+        if (direction == "South" and current_pos["x"] == -1 and current_pos["y"] == -1
+                and current_pos["z"] == 0
+                and current_room.get("doors", {}).get("South", {}).get("locked_by") == BACKROOMS_KEY_ITEM):
+            door = current_room["doors"]["South"]
+            if door.get("state") == "locked":
+                inv = self.player.data["inventory"]
+                if inv.get(BACKROOMS_KEY_ITEM, 0) > 0:
+                    self.player.remove_item(BACKROOMS_KEY_ITEM, 1)
+                    _ages = self.player.data.get("backrooms_key_ages")
+                    if _ages:
+                        _ages.pop(0)
+                    door["state"] = "closed"
+                    self.player.data["backrooms_door_open_at"] = self.player.data["satiety"]
+                    self.player.save()
+                    self._save_room(INN_BASE_ID)
+                    tx, ty, tz = -1, -2, 0
+                    self._backrooms_unlock_msg = True
+                else:
+                    return {"error": "The heavy door is locked. Only the Backrooms "
+                                     "Key will open it - Mistress Valerica keeps them, "
+                                     "after dark ('shop' at the front desk).",
+                            "position": current_pos, "room": current_room}
+            # open: go through
+            tx, ty, tz = -1, -2, 0
         # The inn's locked stairway: a consumable Inn Key is the only key that
         # fits (the generic dungeon keys and lockpicks do not).
-        if (direction == "Up" and current_pos["x"] == -1 and current_pos["y"] == -1
+        elif (direction == "Up" and current_pos["x"] == -1 and current_pos["y"] == -1
                 and current_pos["z"] == 0 and INN_KEY_ITEM in current_room.get("doors", {})):
             door = current_room["doors"][INN_KEY_ITEM]
             if door.get("state") == "locked":
@@ -4536,6 +4595,16 @@ class GameEngine:
         if getattr(self, "_inn_unlock_msg", False):
             res["inn_key_unlock"] = True
             self._inn_unlock_msg = False
+        if getattr(self, "_backrooms_unlock_msg", False):
+            res["backrooms_key_unlock"] = True
+            self._backrooms_unlock_msg = False
+        # v0.7.19: stepping into the Backrooms is a negative-virtue event -
+        # a whopper (-4). Charged once per entry (the flag is per-move), and
+        # the note rides the move result so the driver can narrate it.
+        if (tx, ty, tz) == (-1, -2, 0) and not self.player.data.get("backrooms_visited_once"):
+            self.player.data["backrooms_visited_once"] = True
+            self.player.update_virtue(BACKROOMS_VIRTUE_HIT)
+            res["backrooms_virtue"] = BACKROOMS_VIRTUE_HIT
         return res
 
     # --- town / shops ---
@@ -4666,6 +4735,16 @@ class GameEngine:
                 return category[item_name]
         return None
 
+    def _backrooms_key_available(self):
+        """v0.7.19: the Backrooms Key is sold ONLY by Mistress Valerica, and
+        only while she is on shift (night). Bram keeps the day counter but does
+        not stock her key. Returns True if the key can be bought right now."""
+        if self.current_phase_name() not in NPC.SHIFTS["night"]:
+            return False
+        # Valerica's registry key is the inn's room id (-1_-1_0); she is only
+        # present during her shift, so phase-gating is sufficient.
+        return True
+
     def _get_current_shop(self):
         pos = self.player.data["position"]
         room_id = f"{pos['x']}_{pos['y']}_{pos['z']}"
@@ -4735,6 +4814,13 @@ class GameEngine:
                                       if item_name in ledger.get(k, {})), None)
             if price is None or (shop_category is None and not is_merchant):
                 return {"success": False, "message": f"{shop_name} doesn't deal in {item_name}."}
+            # v0.7.19: the Backrooms Key is Valerica's exclusive stock - she is
+            # only at the desk after dark, so the key is only buyable at night.
+            if item_name == BACKROOMS_KEY_ITEM and not self._backrooms_key_available():
+                return {"success": False,
+                        "message": "The Gilded Flagon doesn't have a Backrooms Key "
+                                   "right now. Mistress Valerica keeps them - she "
+                                   "works the night desk. Come back after dark."}
             ledger_info = ledger.get(shop_category, {}).get(item_name)
             if isinstance(ledger_info, dict) and ledger_info.get("tradeable", True) is False:
                 return {"success": False, "message": f"{shop_name} doesn't stock {item_name}."}
@@ -4788,6 +4874,12 @@ class GameEngine:
             if item_name == INN_KEY_ITEM:
                 # A key is only "fresh" for a 50-tick window (anti-stockpile).
                 p.data.setdefault("inn_key_ages", []).extend(
+                    [p.data["satiety"]] * qty)
+                p.save()
+            if item_name == BACKROOMS_KEY_ITEM:
+                # v0.7.19: same anti-stockpile rule - a Backrooms Key is only
+                # "fresh" for a 100-tick window.
+                p.data.setdefault("backrooms_key_ages", []).extend(
                     [p.data["satiety"]] * qty)
                 p.save()
             message = f"You bought {qty}x {item_name} for {total} gold."
@@ -7066,6 +7158,97 @@ class GameEngine:
             return None
         return room.get("doors", {}).get(INN_KEY_ITEM)
 
+    def _backrooms_door(self):
+        # Live dict of the inn's locked South door (the Backrooms), or None.
+        room = self.world.town_rooms.get(INN_BASE_ID)
+        if room is None:
+            return None
+        return room.get("doors", {}).get("South")
+
+    def _roll_providers(self):
+        """v0.7.19: roll the Backrooms' Provider roster - one per day-phase.
+        Called on world reset (and lazily if the roster is missing). The roster
+        is stored on the world (persisted in the save) so the same four
+        Providers keep their shifts until the world is reset. Ages are NEVER
+        below 18 (the table's minimum is 19)."""
+        table = _load_json("providers.json", {})
+        if not table:
+            return
+        rng = random.Random(self.world.seed)
+        firsts_f = table.get("first_names_female", ["Sable"])
+        firsts_m = table.get("first_names_male", ["Dante"])
+        lasts = table.get("last_names", ["Vane"])
+        bodies = table.get("body_descriptions", [""])
+        styles = table.get("style_descriptions", [""])
+        manners = table.get("manner_descriptions", [""])
+        jobs = table.get("job_descriptions", [""])
+        ages = table.get("ages", [25])
+        roster = []
+        used_names = set()
+        for phase in table.get("phases", ["Morning", "Day", "Evening", "Night"]):
+            # Alternate genders loosely (rng-driven, not strict) so a roster
+            # has a mix of men and women.
+            female = rng.random() < 0.5
+            first = rng.choice(firsts_f if female else firsts_m)
+            last = rng.choice(lasts)
+            while f"{first} {last}" in used_names:
+                first = rng.choice(firsts_f if female else firsts_m)
+                last = rng.choice(lasts)
+            used_names.add(f"{first} {last}")
+            age = rng.choice(ages)
+            body = rng.choice(bodies)
+            style = rng.choice(styles)
+            manner = rng.choice(manners)
+            job = rng.choice(jobs)
+            pronoun = "she" if female else "he"
+            possessive = "her" if female else "his"
+            desc = (f"{first} {last} is {age} years old, {body}. {possessive.capitalize()} "
+                    f"wardrobe tonight: {style}. {pronoun.capitalize()} carries "
+                    f"{possessive}self {manner}. {job}")
+            roster.append({
+                "name": f"{first} {last}",
+                "phase": phase,
+                "description": desc,
+                "traits": ["Sensual", "Attentive", "Worldly"],
+                "shift": phase,''  # single-phase shift key (SHIFTS["Morning"] etc.)
+                "greeting": (f"Open by welcoming the player warmly - {pronoun} is "
+                             f"off duty the moment {pronoun} sees a new face, and "
+                             f"{pronoun} makes it clear that whatever {pronoun} "
+                             f"offers is on the house for a first-timer. Let "
+                             f"{pronoun} be flirtatious but never explicit; the "
+                             f"Backrooms is a place of suggestion, not spectacle."),
+            })
+        self.world.providers = roster
+        self.world.save()
+        return roster
+
+    def _ensure_providers(self):
+        """Materialise the Provider roster into the Backrooms room's _npc_keys
+        (the same mechanism procedural-town keepers use), with phase gating so
+        only the on-shift Provider is present. Called lazily from _npcs_in_room
+        when the player is in the Backrooms."""
+        if not getattr(self.world, "providers", None):
+            self._roll_providers()
+        roster = getattr(self.world, "providers", None) or []
+        room = self.world.town_rooms.get(BACKROOMS_ROOM_ID)
+        if room is None:
+            return
+        npc_keys = room.setdefault("_npc_keys", {})
+        room_npcs = room.setdefault("npcs", [])
+        for i, prov in enumerate(roster):
+            key = f"provider_{i}"
+            npc_keys[key] = {
+                "name": prov["name"],
+                "description": prov["description"],
+                "traits": prov.get("traits", []),
+                "hints": {},
+                "shop": None,
+                "shift": prov.get("shift", "all"),
+                "greeting": prov.get("greeting"),
+            }
+            if key not in room_npcs:
+                room_npcs.append(key)
+
     def _inn_tick(self):
         # Per-tick inn upkeep (runs as the satiety clock advances):
         #   (a) an open stairway re-locks on its own after INN_LOCK_TICKS ticks;
@@ -7090,6 +7273,25 @@ class GameEngine:
                 p["inventory"][INN_KEY_ITEM] = max(0, p["inventory"][INN_KEY_ITEM] - expired)
                 p["inn_key_ages"] = keep
                 self.player.save()
+        # v0.7.19: the Backrooms Key follows the same anti-stockpile rule -
+        # unused keys expire after BACKROOMS_KEY_TICKS satiety ticks - and the
+        # inn's South door re-locks once the 100-tick window has passed.
+        bages = p.get("backrooms_key_ages")
+        if bages and p["inventory"].get(BACKROOMS_KEY_ITEM, 0) > 0:
+            keep = [a for a in bages if p["satiety"] > a - BACKROOMS_KEY_TICKS]
+            expired = len(bages) - len(keep)
+            if expired > 0:
+                p["inventory"][BACKROOMS_KEY_ITEM] = max(0, p["inventory"][BACKROOMS_KEY_ITEM] - expired)
+                p["backrooms_key_ages"] = keep
+                self.player.save()
+        open_at = p.get("backrooms_door_open_at")
+        if open_at and p["satiety"] <= open_at - BACKROOMS_KEY_TICKS:
+            door = self._backrooms_door()
+            if door is not None:
+                door["state"] = "locked"
+            p["backrooms_door_open_at"] = None
+            self.player.save()
+            self._save_room(INN_BASE_ID)
 
     def sleep(self):
         pos = self.player.data["position"]
@@ -7445,6 +7647,11 @@ class GameEngine:
         # "0_1_0" NPC - only the POI room's own npcs/_npc_keys count.
         if not self.world.active_poi and room_id in NPC_REGISTRY:
             keys.add(room_id)
+        # v0.7.19: the Backrooms materialise their Provider roster lazily
+        # (the same way procedural-town keepers work) so the on-shift Provider
+        # is present without hand-editing the town map.
+        if room_id == BACKROOMS_ROOM_ID:
+            self._ensure_providers()
         room = self._authoritative_room(room_id)
         for k in (room or {}).get("npcs") or []:
             keys.add(k)
@@ -9144,6 +9351,19 @@ class GameEngine:
             self.world.save()
             return f"You open the door to the {direction}."
         # locked
+        # v0.7.19: a special lock (locked_by) only yields to its named key -
+        # generic dungeon keys and lockpicks slide right off it. The Backrooms
+        # door is the first of these; the actual key-turn is handled in
+        # _execute_move when the player walks through.
+        locked_by = door.get("locked_by")
+        if locked_by:
+            inventory = self.player.data["inventory"]
+            if inventory.get(locked_by, 0) > 0:
+                return (f"The {locked_by} fits this lock - step through to turn "
+                        f"it (it will be consumed).")
+            return (f"The door to the {direction} is locked tight. Only a "
+                    f"{locked_by} will turn this lock - no key, no lockpick, "
+                    f"no muscle will open it.")
         inventory = self.player.data["inventory"]
         found_key = next((k for k in KEY_DATA if inventory.get(k, 0) > 0), None)
         if found_key:
@@ -9463,7 +9683,7 @@ class GameEngine:
         # The inn is off-limits to bashing: the stairway door is keyed to a
         # consumable Inn Key, and smashing it (or anything here) would let an
         # overly-creative player bypass the inn's whole economy.
-        if _is_inn(rid):
+        if _is_inn(rid) or _is_backrooms(rid):
             return {"text": "The Gilded Flagon's owner gives you a withering "
                             "look. Put your hands off the furniture - the key "
                             "is right there at the front desk."}
