@@ -434,6 +434,7 @@ function buildLine(e){
         img.src = pUrl + (pUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
         img.className = 'log-portrait';
         img.style.cssText = 'float:right;width:60px;height:90px;object-fit:cover;border-radius:4px;margin-left:8px;border:1px solid var(--border)';
+        _guardPortraitImg(img);
         d.prepend(img);
       }
     }
@@ -457,6 +458,7 @@ function buildLine(e){
           img.src = pUrl + (pUrl.includes('?') ? '&' : '?') + 't=' + Date.now();
           img.className = 'log-portrait';
           img.style.cssText = 'float:right;width:60px;height:60px;object-fit:cover;border-radius:4px;margin-left:8px;border:1px solid var(--border)';
+          _guardPortraitImg(img);
           d.prepend(img);
         }
       }
@@ -1058,6 +1060,33 @@ function _loadImgState(){
 function _saveImgState(){
   try { localStorage.setItem('lum_img', JSON.stringify(_imgState)); } catch(e){}
 }
+// v0.8.6.2: dead-URL pruning. Cached image URLs (localStorage) can point at
+// files the server no longer has (fresh install, cleared cache, server moved).
+// Without this, every re-render re-requests the dead URL forever - the
+// 404 retry loop. When an image fails to load, forget it everywhere so the
+// browser stops asking.
+function _pruneDeadImg(url){
+  if(!url) return;
+  let changed = false;
+  if(_imgState.background === url){ _imgState.background = null; changed = true; }
+  for(const k of Object.keys(_imgState.portraits || {})){
+    if(_imgState.portraits[k] === url){ delete _imgState.portraits[k]; changed = true; }
+  }
+  if(changed) _saveImgState();
+}
+// Attach to any dynamically-created portrait img: on load error, prune the
+// dead URL and remove the element.
+function _guardPortraitImg(img){
+  img.addEventListener('error', ()=>{
+    const src = img.getAttribute('src') || '';
+    const base = src.split('?')[0];
+    // Prune by base path (the stored URL may carry a cache-buster).
+    for(const u of [_imgState.background, ...Object.values(_imgState.portraits || {})]){
+      if(u && u.split('?')[0] === base){ _pruneDeadImg(u); }
+    }
+    img.remove();
+  });
+}
 _loadImgState();
 
 // v0.7.0: restore the Debug-mode preference (default OFF = Standard view).
@@ -1078,6 +1107,12 @@ function _restoreBackground(){
     if(bg){
       bg.style.backgroundImage = 'url('+_imgState.background+')';
       bg.classList.add('dimmed');
+      // v0.8.6.2: CSS background-image does not fire an error event, so probe
+      // the URL once; a dead background would otherwise be re-applied (and
+      // re-requested) on every snapshot render.
+      const probe = new Image();
+      probe.onerror = ()=>{ _pruneDeadImg(_imgState.background); bg.style.backgroundImage = 'none'; bg.classList.remove('dimmed'); };
+      probe.src = _imgState.background;
     }
   }
 }
@@ -1238,6 +1273,7 @@ function _updateHudPortrait(){
     frame.className = 'portrait-frame square';
     frame.style.cssText = 'display:inline-block;margin:0 0 8px 0;text-align:center';
     frame.innerHTML = '<img src="'+_imgState.portraits['player']+'" alt="Your portrait" style="max-width:120px;max-height:120px">';
+    _guardPortraitImg(frame.querySelector('img'));
     hud.prepend(frame);
   }
 }
