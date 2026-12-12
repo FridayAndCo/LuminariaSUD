@@ -1012,8 +1012,14 @@ class Game:
                     m_hp, _ = self._monster_hp(monster)
                     if m_hp <= 0:
                         ui.say(f"The {monster} falls before it can close! Virtue +2.")
-                        self.eng.notify_kill(monster)
-                        self.eng._clear_room_monster(self._room_id(), monster)
+                        qline = self.eng.notify_kill(monster)
+                        if qline:
+                            ui.warn(qline)
+                        # v0.8.6.3: complete the death the way the regular
+                        # combat loop does - corpse + combat_state cleanup
+                        # (the old path left a stale combat_state key, so the
+                        # combat music never stopped and no corpse spawned).
+                        ui.say(self.eng._kill_from_volley(monster))
                         remaining = self.eng._encounter_list()
                         if not remaining:
                             return "won"
@@ -1050,8 +1056,14 @@ class Game:
                         m_hp, _ = self._monster_hp(monster)
                         if m_hp <= 0:
                             ui.say(f"The {monster} falls before it can close! Virtue +2.")
-                            self.eng.notify_kill(monster)
-                            self.eng._clear_room_monster(self._room_id(), monster)
+                            qline = self.eng.notify_kill(monster)
+                            if qline:
+                                ui.warn(qline)
+                            # v0.8.6.3: complete the death the way the regular
+                            # combat loop does - corpse + combat_state cleanup
+                            # (the old path left a stale combat_state key, so the
+                            # combat music never stopped and no corpse spawned).
+                            ui.say(self.eng._kill_from_volley(monster))
                             remaining = self.eng._encounter_list()
                             if not remaining:
                                 return "won"

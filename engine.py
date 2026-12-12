@@ -8953,6 +8953,26 @@ class GameEngine:
         return (f"Quest: {target} slain "
                 f"{min(cur['progress'], need)}/{need}.")
 
+    def _kill_from_volley(self, monster_name):
+        """Complete the death of a monster slain by an OPENING volley (thrown
+        or ranged) before the regular combat loop begins. The volley paths in
+        the driver only cleared the room monster and counted the quest kill;
+        they skipped the corpse drop, the combat_state cleanup, and the
+        monster-control cleanup that resolve_combat_turn's death branch does.
+        The skipped combat_state entry left a stale '<room>|<monster>' key
+        behind, which (a) kept the combat music playing forever and (b) could
+        let _monster_hp resurrect the dead monster's HP. This mirrors the
+        in-loop death handling exactly: clear room + control, pop combat_state,
+        award virtue, and deposit a lootable corpse."""
+        room_id = self._room_id()
+        ckey = f"{room_id}|{monster_name}"
+        self._clear_room_monster(room_id, monster_name)
+        self._clear_monster_control(room_id, monster_name)
+        self.combat_state.pop(ckey, None)
+        self.player.update_virtue(2)
+        return self._deposit_corpse(room_id, monster_name,
+                                    self.roll_monster_drops(monster_name))
+
     def _quest_notify_talk(self, npc_name):
         """Hook for the talk loop: mark a 'speak with' step met when the
         player actually talks to the required citizen."""
