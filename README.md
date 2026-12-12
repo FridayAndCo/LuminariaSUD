@@ -1,17 +1,42 @@
 # LuminariaSUD
 
-A small, data-driven fantasy RPG you can play in a terminal or a browser —
-and fork without fear. The rules run on a **deterministic engine**; a local
-LLM provides the voice: narration, NPC conversation, and improvised solutions.
+**A procedurally generated fantasy RPG you play in a terminal or browser —
+narrated live by a local LLM, refereed by a deterministic engine.**
 
-You are the Protector of Luminaria, a city of drifting memories and a dimming
-lamp. Beyond the town gate lies a wide overworld of roads, wilds, caves,
-mines, and towns — and beneath them all, the dungeon floors where the
-world's shattered memories lie. Explore, fight, trade, take quests, and
-chip away at an overarching quest that takes months to finish.
+You are the Protector of Luminaria, a city of drifting memories and a
+dimming lamp. Beyond the town gate lies a wide overworld of roads, wilds,
+caves, mines, and towns — and beneath them all, the dungeon floors where
+the world's shattered memories lie. Explore, fight, trade, take quests,
+hire a company of companions, and chip away at an overarching quest that
+takes months to finish.
 
-**New to the game?** Read [`MANUAL.md`](MANUAL.md) first — a one-or-two-page
-orientation to the goal, the world, the controls, and your first steps.
+**The pitch, in one breath:** classic dungeon-crawler bones — town hub,
+open overworld, eight-level dungeons, loot, quests, virtue — with prose
+that is *alive*. A local LLM narrates your deeds, voices a city that
+forgets itself, and adjudicates any scheme you can describe. But the rules
+are 95% deterministic code you can audit, mod, and fork; the LLM is a
+bounded storyteller that can describe the world, never bend it.
+
+What's in the box:
+
+- **A world that generates itself** — towns with inns, barracks, and
+  temples; an overworld of roads, terrain, and points of interest; caves,
+  mines, and wild dungeons; the same seed always rebuilds the same world.
+- **A party of hirelings** — take on a soldier, an archer, a thief, a
+  healer, and more at the barracks. They fight beside you, carry your
+  gear, pick your locks — and take a cut of your coin.
+- **Click or speak** — every action is a button in the web shell *and* a
+  typed command. The parser is forgiving; the improvise command is not.
+- **Solo or co-op** — one shared world, up to four players. The Caller
+  leads; satellites are full players with their own packs, combat turns,
+  and shops.
+- **An atmosphere layer** — dynamic weather, procedurally generated
+  music, optional AI-generated portraits and scenery.
+- **Content is just JSON** — rooms, NPCs, monsters, items, quests, spells,
+  and shops all live in `data/*.json`. Mod the world without touching code.
+
+**New to the game?** Read [`MANUAL.md`](MANUAL.md) first — an orientation
+to the goal, the world, the controls, and your first steps.
 
 ---
 
@@ -20,7 +45,9 @@ orientation to the goal, the world, the controls, and your first steps.
 **Exploration & town**
 
 - A town hub (temple, shops, tavern, housing districts, eccentric citizens)
-  beside a dungeon of procedural floors.
+  beside a dungeon of procedural floors. Every town has an **inn** (a paid
+  rest that heals and carries you to morning); road-connected towns also
+  keep a **barracks** and may have a **temple**.
 - `look` / `search` to re-read a room and hunt for traps and hidden things.
 - Containers, floor drops, obstacles, traps, and corpses to loot.
 
@@ -57,6 +84,22 @@ orientation to the goal, the world, the controls, and your first steps.
   indoor/outdoor modifiers, opening volleys, and **ammo consumption**
   (arrows, bolts, and stones are real supplies — the Bowyer's Loft sells them).
 - Traps, cursed items, and negative shrines to mind.
+- **Two-handed weapons** commit both hands; **throwables** (spear, hand
+  axe, dagger) fly on Strength and land where they stick.
+
+**Party & hirelings**
+
+- Hire a company at the **barracks** — up to your Charisma bonus in
+  followers. Seven trades: torch-bearer, shield-bearer, soldier, thief,
+  hauler, healer, and archer.
+- Each does a real job: extra attacks in combat, +1 AC, lockpicking
+  bonuses, +20 carry capacity, herbs gathered while you rest, free
+  volleys with unlimited ammo, and a light in your hand that costs you
+  no hand slot.
+- They cost upfront coin **and a percentage cut** of everything you find.
+  They are mortal: a struck blow can kill outright, and there is no
+  revival. `roster` to browse the trades; `hire` / `release` to manage
+  your payroll; `post` / `recall` to leave one waiting at an inn.
 
 **Magic & items**
 
@@ -76,10 +119,14 @@ orientation to the goal, the world, the controls, and your first steps.
   quests that advance one at a time.
 - `lore` for grounded world Q&A; `confer` to report deeds to Lord Raika.
 
-**Time & virtue**
+**Time, weather & virtue**
 
 - Day phases, sleep, inn stays, and shop hours — the town changes with the
-  clock (day shops close at night; the inn never does).
+  clock (day shops close at night; the inn never does). Tip your server and
+  heaven may take notice.
+- **Dynamic weather** rolls across the overworld and shows on the room panel.
+- **Procedural music** — a client-side Web Audio engine composes mood,
+  scale, and combat percussion on the fly. No audio files, no streaming.
 - Two virtue channels: the soft one (discrete events, may drag negative) and
   the hard quest-complete award; deeds are tallied for `confer`.
 
@@ -104,6 +151,8 @@ orientation to the goal, the world, the controls, and your first steps.
 - Clickable **hotspots** in the room panel (NPCs, monsters, containers,
   traps, corpses, shrines), a HUD, inventory, and per-role pack panels.
 - A live shared feed for every browser in the party.
+- A **Debug toggle** in the header reveals engine-level event detail when
+  you want to see the machinery.
 
 **Engine & LLM design**
 
@@ -168,6 +217,8 @@ Saves live in `state/` and start empty on a fresh clone.
 | `quest` | your current task — `accept` / `decline` / `abandon` / `decide <option>` |
 | `inv` / `equip` / `use` | inventory is forgiving: *"equip torch"* finds *"Torches (6)"* |
 | `shop` / `buy` / `sell` | merchants (town shops, traveling merchants) |
+| `roster` / `hire` / `release` | your hirelings — browse the trades, take one on, dismiss one |
+| `post` / `recall` | leave a hireling waiting at an inn / call them back to the party |
 | `cast` | mix reagents into spells from what you carry |
 | `sleep` | bedroll in the dungeon or on the wilds, or the inn |
 | `improvise` (or `i`) | try *anything else* — the GM resolves it (costs 1 insight) |
@@ -281,7 +332,7 @@ In the web UI, click the image generation buttons:
 
 ### How It Works
 
-- **NPC portraits**: The game reads the NPC's `description` and `traits` from `data/npcs.json`, then uses the LLM to generate a detailed visual description optimized for image generation.
+- **NPC portraits**: The game reads the NPC's `description` and `traits` from `data/npcs.json`, then uses the LLM to generate a detailed visual description optimized for image generation. Backrooms Providers and your own hirelings get portraits too — their rolled appearances feed the same pipeline.
 - **Monster portraits**: The LLM generates a detailed description based on the monster name, leveraging its knowledge of common fantasy creatures.
 - **Backgrounds**: The game sends the current room's name and description to the LLM, which generates an atmospheric environment description.
 - **Caching**: Images are cached by prompt hash in `state/images/`. Use "Clear All Images" to force regeneration.

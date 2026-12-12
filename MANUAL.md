@@ -145,13 +145,18 @@ piece does:
 
 - **Room** *(the big panel)* — where you are. Its description, the exits,
   the time-and-weather badge, and — most importantly — **clickable hotspots**.
-  See below.
+  See below. (The weather is real: it rolls across the overworld, and it
+  shows here.)
+- **The header** — music button and volume (the game composes its own
+  soundtrack in your browser — no files, no streaming), the Debug toggle,
+  and the image-generation buttons.
 - **Inventory** — what you carry, with **Use / Equip / Drop** buttons on each
   item. Capacity is limited by your Strength; containers and pouches help.
 - **Character** — your HUD: health, fullness, insight, stats, armor class,
   gold, virtue, equipped gear, status effects, and your current quest.
-- **Party** — your companions (in multiplayer, each satellite is a full
-  player with their own pack; in singleplayer this stays quiet).
+- **Party** — your companions. In multiplayer, each satellite is a full
+  player with their own pack. In singleplayer, this is where your
+  **hirelings** live — the company you keep (see below).
 - **The feed** *(the scrolling log)* — everything that happens, plus party
   chat. This is your story so far.
 - **Actions** — the unified control surface. Every action available right
@@ -172,6 +177,8 @@ piece does:
 - **Combat** — Attack (when something here wants fighting).
 - **Magic** — Cast (mix reagents into a spell from what you carry).
 - **Trade** — Browse, Buy, Sell (at a merchant).
+- **Barracks** — Hire, Roster, Release (at a barracks, while the
+  duty-sergeant is on duty).
 - **Quest** — Report, Accept, Decline, Abandon, Decide — your current task
   lives here.
 
@@ -205,6 +212,43 @@ And when you want to do something the game has no button or command for?
 Type **`improvise`** (or `i`). Describe your scheme, pick the ability you
 think fits, and let the engine judge it. It costs an insight charge, and it
 is how you do the things no rulebook anticipated.
+
+---
+
+## Your Company (Hirelings)
+
+You are not obliged to walk alone. Every road-connected town keeps a
+**barracks** — look for the duty-sergeant (west of the Keep in Luminaria,
+open through the day; the shutter is down after dark). There you can hire
+a company of companions, up to **your Charisma bonus** in followers. Type
+`roster` to see the trades and the going rates.
+
+The seven trades, and what each does for you:
+
+| Trade | Cost | What they do |
+|---|---|---|
+| **Torch-bearer** | 10 gp | Carries your light — equipping a torch or lantern costs you no hand slot |
+| **Shield-bearer** | 20 gp | +1 armor class |
+| **Soldier** | 20 gp | An extra attack every round of combat |
+| **Thief** | 75 gp | Brings lockpicks, and a +2 bonus to your picking rolls |
+| **Hauler** | 15 gp | +20 carry capacity — they haul the heavy finds |
+| **Healer** | 30 gp | Brings medical herbs, and gathers more while you rest (once a day) |
+| **Archer** | 60 gp | A free volley every round — with unlimited ammunition |
+
+Two honest warnings about the company:
+
+- **They cost coin, twice.** An upfront fee to hire, then a percentage cut
+  skimmed from everything you find thereafter. A full company eats a real
+  share of your earnings — hire for the work you need, not the size of the
+  retinue.
+- **They are mortal.** A struck blow can kill a hireling outright, and
+  there is no revival. You will grow attached. That is the point.
+
+You can `release` a hireling at the barracks if their services no longer
+fit, and `post` one to wait at an inn while you travel (recall them when
+you return). Your CHA is their leash: if your Charisma ever drops below
+the size of your company, the excess will take their leave at the next
+inn — with a farewell, and without your gold.
 
 ---
 
@@ -258,6 +302,9 @@ crossroads. Two things to do before you go anywhere dangerous:
 - **Learn to shop.** Click a merchant (or type `shop` / `talk` to them) to
   browse, `buy`, and `sell`. Your Charisma helps you sell. The **Market
   District** and **Hearth & Harvest** (provisions) are good first stops.
+- **Consider help.** The **barracks** (west of the Keep) hires
+  companions — a soldier or a hauler early is worth its coin. Type
+  `roster` there to see the trades. (See *Your Company*, above.)
 
 **4. Reach the gate — and step into the world.**
 From the Main Square, head south to the **City Gates / Dungeon Entrance**,
