@@ -776,8 +776,13 @@ async function poll(){
   (j.events||[]).forEach(addLine); cursor = j.cursor;
   if(j.snapshot) renderSnapshot(j.snapshot);
   if(j.mode){ const mb=$('#modebadge'); if(mb) mb.textContent=(j.mode==='multi'?('multi \u00b7 party '+(j.party_size||'')):'single'); }
-  if(j.awaiting_prompt && ROLE==='P1'){ $('#promptbar').style.display='flex'; $('#promptlabel').textContent=(j.prompt||'answer').trim(); $('#ans').focus(); }
-  else { $('#promptbar').style.display='none'; if(!busy && ROLE==='P1' && $('#launch').classList.contains('hidden')) $('#cmd').focus(); }
+  // v0.8.6.1: never steal focus while the first-run setup wizard is open.
+  // The wizard hides #launch, which used to make the "focus the command box"
+  // branch below fire every poll (~700ms) and yank focus out of the wizard's
+  // input fields after a character or two.
+  const setupOpen = $('#setup').classList.contains('visible');
+  if(j.awaiting_prompt && ROLE==='P1' && !setupOpen){ $('#promptbar').style.display='flex'; $('#promptlabel').textContent=(j.prompt||'answer').trim(); $('#ans').focus(); }
+  else { $('#promptbar').style.display='none'; if(!busy && ROLE==='P1' && $('#launch').classList.contains('hidden') && !setupOpen) $('#cmd').focus(); }
   // Show image generation panel if enabled and Caller
   if(j.image_gen_enabled && ROLE==='P1'){ $('#imgpanel').style.display='flex'; }
   else { $('#imgpanel').style.display='none'; }
