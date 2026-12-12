@@ -9861,6 +9861,12 @@ class GameEngine:
         trap_info = TRAP_DATA.get(trap_type, {})
         damage = trap_info.get("damage", 2)
         p.update_hp(-damage)
+        # v0.8.6.4: a trap that has been triggered and has bitten you is spent.
+        # Clear it on the room's ACTUAL store (poi_rooms / town_rooms / rooms),
+        # exactly as the movement-trigger and search-fumble paths do - otherwise
+        # the trap stays armed and can fire again on your next step or exit.
+        self.world._set_room_field(pos["x"], pos["y"], pos["z"], "trap", False)
+        self.world.save()
         return f"Fumble! You triggered the {trap_type} while trying to disarm it and took {damage} damage!"
 
     def _infer_direction(self, text):
