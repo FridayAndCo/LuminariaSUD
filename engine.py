@@ -4108,6 +4108,16 @@ class GameEngine:
             "time", {"day": 1, "phase": 0, "tick": 0})["phase"]
         room = self.world.get_room(pos["x"], pos["y"], pos["z"])
         npcs = self._npcs_in_room(room_id)
+        # v0.8.4: hirelings travel with the party but must NOT be narrated as
+        # brand-new strangers standing in every room. Split them out of the
+        # room's NPC list: the PRESENT line carries real locals only; the
+        # companions get their own clause framed as trusted party members
+        # (appended to npc_presence below, so every prompt path that reads
+        # PRESENT gets the context).
+        _hireling_by_name = {h.get("name", ""): h
+                             for h in p.get("hirelings", []) or []}
+        companions = [n for n in npcs if n.name in _hireling_by_name]
+        npcs = [n for n in npcs if n.name not in _hireling_by_name]
         monsters = self._normalize_encounter(room.get("encounter"))
         is_dark = (not self.room_is_lit(room)) and not self.player.is_lit()
         sleep_hint = None
@@ -4168,6 +4178,21 @@ class GameEngine:
             # (chest/trap/shrine). This is what stops a treasure room being
             # narrated as 'empty'.
             room_contents = room_features(room)
+
+        if companions:
+            _comp_parts = []
+            for _n in companions:
+                _role = _hireling_by_name.get(_n.name, {}).get("role", "hireling")
+                _comp_parts.append(f"{_n.name} (your {_role})")
+            # With only companions in the room, "No NPCs or monsters present."
+            # would read self-contradictory next to the COMPANIONS clause.
+            if not npcs and not monsters:
+                npc_presence = "No locals here."
+            npc_presence += (
+                " | COMPANIONS: " + " and ".join(_comp_parts)
+                + " travel with you - trusted members of your party, not "
+                  "strangers. When narrating, treat them as your companions "
+                  "on this adventure.")
 
         discovery_hint = None
         if room.get("type") == "Discovery" and room.get("discovery"):
