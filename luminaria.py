@@ -2559,6 +2559,20 @@ class Game:
         is_open = phase in (0, 1)
         return True, is_open, room
 
+    def _hire_cut_pct(self, role):
+        """The gold-cut percentage for a hireling role, as a display string
+        (e.g. "20%"). Read from the role's mechanic config so the listing and
+        the actual skim never drift apart. Returns "" if the role has no cut."""
+        cut = self.eng._hireling_mechanic_config(role).get("cut", 0)
+        if not cut:
+            return ""
+        # Cuts are stored as fractions (0.2 -> 20%). Render whole percents
+        # without a decimal, halves with one.
+        pct = cut * 100
+        if abs(pct - round(pct)) < 1e-6:
+            return f"{int(round(pct))}%"
+        return f"{pct:g}%"
+
     def cmd_hire(self, arg):
         """'hire <role>' at a barracks - take a hireling into your cause."""
         is_barracks, is_open, room = self._at_barracks()
@@ -2577,7 +2591,9 @@ class Game:
             lines = [f"The duty-sergeant lists the trades you can hire "
                      f"(you may keep {cap - len(current)} more, {cap} total):"]
             for r, rate in self.HIRE_ROLES.items():
-                lines.append(f"  hire {r} - {rate} gp")
+                cut = self._hire_cut_pct(r)
+                cut_txt = f" (keeps {cut} of their pay)" if cut else ""
+                lines.append(f"  hire {r} - {rate} gp{cut_txt}")
             for line in lines:
                 ui.say(line)
             return
@@ -2617,7 +2633,9 @@ class Game:
         lines.append("")
         lines.append("Trades you can hire at a barracks:")
         for r, rate in self.HIRE_ROLES.items():
-            lines.append(f"  hire {r} - {rate} gp")
+            cut = self._hire_cut_pct(r)
+            cut_txt = f" (keeps {cut} of their pay)" if cut else ""
+            lines.append(f"  hire {r} - {rate} gp{cut_txt}")
         lines.append("")
         lines.append("Type 'hire <role>' at a barracks to take one on, "
                      "'release <name>' to dismiss, 'roster' to browse again.")

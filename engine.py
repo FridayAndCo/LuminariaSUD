@@ -5547,6 +5547,14 @@ class GameEngine:
                f"({len(current)}/{cap} hirelings)") + " " + hireling["appearance"]
         if gear_note:
             msg += " " + gear_note
+        # v0.8.7: state the gold cut at the moment of hire, so the player
+        # knows the rate before the first coin is earned (not after).
+        cut = _hireling_mechanic_config(role).get("cut", 0)
+        if cut:
+            pct = cut * 100
+            pct_txt = f"{int(round(pct))}%" if abs(pct - round(pct)) < 1e-6 else f"{pct:g}%"
+            msg += (f" {hireling['name']} keeps {pct_txt} of the gold they help "
+                    f"earn - the rest is yours.")
         return {"success": True,
                 "hireling": hireling,
                 "message": msg}
