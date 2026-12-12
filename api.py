@@ -434,6 +434,104 @@ def set_mode(m: ModeSel):
     return JSONResponse({"mode": mode, "party_size": party_size, "snapshot": snap})
 
 
+# ---- first-run setup wizard (v0.8.5) ----
+# The game plays fine without an LLM (the engine resolves everything; only the
+# prose goes flat). This wizard exists so a fresh player is never staring at a
+# placeholder config.json: point it at a real endpoint, or explicitly choose to
+# play without a narrator. Purely additive - if the config is already valid the
+# wizard never appears (see /api/setup/status).
+
+class SetupTest(BaseModel):
+    api_url: str = ""
+    model: str = ""
+    api_key: str = "none"
+
+
+class SetupSave(BaseModel):
+    api_url: str = ""
+    model: str = ""
+    api_key: str = "none"
+    narrate: bool = True
+
+
+def _setup_status():
+    """needs_setup = the player has never completed the wizard AND the LLM is
+    not configured. A valid config (real URL) never triggers the wizard, even
+    without the setup_complete flag - existing users are never pestered."""
+    cfg = L.load_cfg()
+    if cfg.get("setup_complete", False):
+        return {"needs_setup": False, "configured": L.llm_configured(cfg), "config": cfg}
+    return {"needs_setup": not L.llm_configured(cfg),
+            "configured": L.llm_configured(cfg), "config": cfg}
+
+
+@app.get("/api/setup/status")
+def setup_status():
+    return JSONResponse(_setup_status())
+
+
+@app.post("/api/setup/test")
+def setup_test(t: SetupTest):
+    """Probe an endpoint: GET {api_url}/models first (fast, lists models);
+    fall back to a 1-token chat completion for servers without /models."""
+    url = (t.api_url or "").strip().rstrip("/")
+    if not url.startswith(("http://", "https://")):
+        raise HTTPException(400, "endpoint must start with http:// or https://")
+    import urllib.request
+    import urllib.error
+    headers = {"Content-Type": "application/json"}
+    key = (t.api_key or "").strip()
+    if key and key.lower() != "none":
+        headers["Authorization"] = f"Bearer {key}"
+    # 1) /models probe
+    try:
+        req = urllib.request.Request(url + "/models", headers=headers)
+        with urllib.request.urlopen(req, timeout=6) as r:
+            data = json.loads(r.read().decode("utf-8", "replace"))
+        models = [m.get("id", "") for m in (data.get("data") or []) if m.get("id")]
+        return JSONResponse({"ok": True, "models": models[:20]})
+    except Exception:
+        pass
+    # 2) minimal chat completion fallback
+    try:
+        body = json.dumps({
+            "model": (t.model or "default").strip(),
+            "messages": [{"role": "user", "content": "hi"}],
+            "max_tokens": 1, "stream": False,
+        }).encode("utf-8")
+        req = urllib.request.Request(url + "/chat/completions", data=body, headers=headers)
+        with urllib.request.urlopen(req, timeout=20) as r:
+            r.read()
+        return JSONResponse({"ok": True, "models": []})
+    except urllib.error.HTTPError as e:
+        return JSONResponse({"ok": False, "error": f"server replied {e.code} - check the URL and model name"})
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"could not reach the endpoint ({type(e).__name__})"})
+
+
+@app.post("/api/setup/save")
+def setup_save(s: SetupSave):
+    """Merge the wizard's choices into config.json (preserving every other
+    key) and mark setup complete. The running actor keeps its old config
+    until the next /api/mode launch, which reloads config.json fresh."""
+    cfg = L.load_cfg()
+    url = (s.api_url or "").strip()
+    if url and not url.startswith(("http://", "https://")):
+        raise HTTPException(400, "endpoint must start with http:// or https://")
+    cfg["api_url"] = url
+    cfg["model"] = (s.model or "").strip()
+    cfg["api_key"] = (s.api_key or "none").strip() or "none"
+    cfg["narrate"] = bool(s.narrate)
+    cfg["setup_complete"] = True
+    try:
+        with open(L.CFG_FILE, "w") as f:
+            json.dump(cfg, f, indent=2)
+            f.write("\n")
+    except OSError as e:
+        raise HTTPException(500, f"could not write config.json: {e}")
+    return JSONResponse({"ok": True, **_setup_status()})
+
+
 # ---- multiplayer: satellite lock-in (thread-safe, NOT through the worker) ----
 @app.post("/api/lockin")
 def lockin(lk: LockinReq):

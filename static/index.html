@@ -201,6 +201,30 @@
   .launchbox .row button.alt:hover{border-color:var(--accent);color:#f0e6c8;box-shadow:inset 0 1px 0 rgba(231,226,208,.08), 0 0 9px 1px rgba(212,175,94,.35)}
   .launchbox .row button.sel{background:linear-gradient(180deg,#e0bc68,#b8923f);color:#241a08;border:1px solid #8a6f3e}
   .launchbox .err{color:var(--ember);font-size:12.5px;min-height:16px;margin-top:10px}
+  /* --- first-run setup wizard (v0.8.5) --- */
+  #setup{position:fixed;inset:0;background:radial-gradient(ellipse at center, rgba(28,22,16,.97) 0%, rgba(10,8,5,.99) 100%);
+    z-index:51;display:none;align-items:center;justify-content:center}
+  #setup.visible{display:flex}
+  #setup .launchbox{max-width:560px;text-align:left}
+  #setup .launchbox h1{text-align:center}
+  #setup .launchbox .sub{text-align:center}
+  #setup .wizfield{margin:10px 0}
+  #setup .wizfield label{display:block;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}
+  #setup .wizfield input{width:100%;box-sizing:border-box;padding:8px 10px;font-size:13px;font-family:inherit;
+    background:#1a140c;color:var(--ink);border:1px solid #4a3d26;border-radius:4px}
+  #setup .wizfield input:focus{outline:none;border-color:var(--accent)}
+  #setup .wizbtns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+  #setup .wizbtns button{padding:10px 18px;font-size:14px}
+  #setup .wizbtns button.alt{background:linear-gradient(180deg,#2c2314,#221a0e);color:#cbb87f;border:1px solid #4a3d26;border-radius:4px}
+  #setup .wizbtns button.alt:hover{border-color:var(--accent);color:#f0e6c8}
+  #setup .wizbtns button.gold{background:linear-gradient(180deg,#e0bc68,#b8923f);color:#241a08;border:1px solid #8a6f3e;border-radius:4px}
+  #setup .wizbtns button.gold:disabled{opacity:.45;cursor:default}
+  #setup .wizmsg{font-size:12.5px;min-height:18px;margin-top:10px;text-align:center;color:var(--dim)}
+  #setup .wizmsg.ok{color:#9fc97a}
+  #setup .wizmsg.err{color:var(--ember)}
+  #setup .wizhints{font-size:11.5px;color:var(--dim);margin-top:14px;line-height:1.6;border-top:1px solid var(--border);padding-top:10px}
+  #setup .wizhints code{color:#cbb87f}
+  #setup .wizintro{font-size:13px;color:var(--ink);line-height:1.55;text-align:center;margin:6px 0 14px}
   /* --- multiplayer: satellite control panel --- */
   #satpanel{grid-area:4/1/5/4;display:none;gap:10px;align-items:center;flex-wrap:wrap}
   body.satellite #satpanel{display:flex}
@@ -292,6 +316,44 @@
     <input id="satshopqty" value="1" inputmode="numeric">
     <button id="satshopbuy" class="buy">Buy</button>
     <button id="satshopsell" class="sell">Sell</button>
+  </div>
+</div>
+
+<!-- first-run setup wizard (v0.8.5) -->
+<div id="setup">
+  <div class="launchbox">
+    <h1>LUMINARIA</h1>
+    <p class="sub">the city that forgets itself</p>
+    <p class="wizintro">Before you enter: Luminaria is narrated by a local
+    language model — it voices the citizens and renders your deeds as prose.
+    Point it at your endpoint, or play without a narrator (the game is fully
+    playable either way; the prose simply goes quiet).</p>
+    <div class="wizfield">
+      <label for="wizurl">LLM endpoint (OpenAI-compatible)</label>
+      <input id="wizurl" type="text" placeholder="http://127.0.0.1:1234/v1" spellcheck="false">
+    </div>
+    <div class="wizfield">
+      <label for="wizmodel">Model name <span style="text-transform:none">(optional — filled from your server if found)</span></label>
+      <input id="wizmodel" type="text" placeholder="leave blank to use the server default" spellcheck="false">
+    </div>
+    <div class="wizfield">
+      <label for="wizkey">API key <span style="text-transform:none">(optional — most local servers need none)</span></label>
+      <input id="wizkey" type="text" placeholder="none" spellcheck="false">
+    </div>
+    <div class="wizbtns">
+      <button id="wiztest" class="alt">Test Connection</button>
+      <button id="wizsave" class="gold" disabled>Save &amp; Continue</button>
+      <button id="wizskip" class="alt">Play Without a Narrator</button>
+    </div>
+    <div class="wizmsg" id="wizmsg"></div>
+    <div class="wizhints">
+      Common endpoints — <code>LM Studio</code>: http://localhost:1234/v1 ·
+      <code>koboldcpp</code>: http://localhost:5001/v1 ·
+      <code>llama.cpp server</code>: http://localhost:8080/v1 ·
+      <code>Ollama</code>: http://localhost:11434/v1 ·
+      hosted APIs: your provider's base URL.
+      You can always edit <code>config.json</code> by hand later.
+    </div>
   </div>
 </div>
 
@@ -908,11 +970,72 @@ $('#satshopbuy').onclick=()=>satShop('buy');
 $('#satshopsell').onclick=()=>satShop('sell');
 $('#satshopitem').addEventListener('keydown',e=>{if(e.key==='Enter')satShop('buy');});
 $('#satshopqty').addEventListener('keydown',e=>{if(e.key==='Enter')satShop('buy');});
+// ---- first-run setup wizard (v0.8.5) ----
+let wizTested = false;
+function wizMsg(text, cls){ const m = $('#wizmsg'); m.textContent = text || ''; m.className = 'wizmsg' + (cls ? ' ' + cls : ''); }
+$('#wiztest').onclick = async ()=>{
+  const url = $('#wizurl').value.trim();
+  if(!url){ wizMsg('Enter an endpoint URL first.', 'err'); return; }
+  wizMsg('Testing…');
+  try {
+    const r = await fetch('/api/setup/test',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({api_url:url, model:$('#wizmodel').value.trim(), api_key:$('#wizkey').value.trim()||'none'})});
+    const j = await r.json();
+    if(j.ok){
+      wizTested = true;
+      $('#wizsave').disabled = false;
+      if(j.models && j.models.length){
+        if(!$('#wizmodel').value.trim()) $('#wizmodel').value = j.models[0];
+        wizMsg('Connected. ' + j.models.length + ' model(s) found' + (j.models.length>1 ? ' — first one filled in; edit if you want another.' : '.'), 'ok');
+      } else {
+        wizMsg('Connected.', 'ok');
+      }
+    } else {
+      wizTested = false;
+      $('#wizsave').disabled = true;
+      wizMsg(j.error || 'Could not reach the endpoint.', 'err');
+    }
+  } catch(e){
+    wizTested = false;
+    $('#wizsave').disabled = true;
+    wizMsg('Test failed: ' + e, 'err');
+  }
+};
+async function wizFinish(payload){
+  try {
+    const r = await fetch('/api/setup/save',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify(payload)});
+    if(!r.ok){ const j = await r.json().catch(()=>({})); wizMsg(j.detail || ('save failed ('+r.status+')'), 'err'); return; }
+    $('#setup').classList.remove('visible');
+    $('#launch').classList.remove('hidden');
+  } catch(e){ wizMsg('Save failed: ' + e, 'err'); }
+}
+$('#wizsave').onclick = ()=>{
+  wizFinish({api_url:$('#wizurl').value.trim(), model:$('#wizmodel').value.trim(),
+             api_key:$('#wizkey').value.trim()||'none', narrate:true});
+};
+$('#wizskip').onclick = ()=>{
+  wizFinish({api_url:'', model:'', api_key:'none', narrate:false});
+};
+
 (async()=>{
   // Default the single-player selection so "Start" works immediately.
   lsel.mode='single';
   document.querySelector('#lmode button[data-mode="single"]').classList.add('sel');
   $('#lgo').style.display='flex';
+  // v0.8.5: first-run check. If the LLM is not configured and the wizard has
+  // never been completed, show the setup overlay instead of the launch screen.
+  // Any failure here falls through to the normal launch (never block the game).
+  try {
+    const r = await fetch('/api/setup/status');
+    if(r.ok){
+      const j = await r.json();
+      if(j.needs_setup){
+        $('#launch').classList.add('hidden');
+        $('#setup').classList.add('visible');
+      }
+    }
+  } catch(e){ /* server unreachable or endpoint missing - launch as normal */ }
   // Start the continuous live feed for THIS browser. Every browser polls, so
   // the scrolling log stays live for everyone - the Caller's actions and the
   // other players' chat no longer wait for a browser to act or regain focus.
