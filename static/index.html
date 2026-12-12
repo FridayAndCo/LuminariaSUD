@@ -48,6 +48,15 @@
     letter-spacing:.04em;text-align:right;line-height:1.35;pointer-events:none;
     text-shadow:0 0 8px rgba(212,175,94,.35)}
   #roombadge .rbday{color:var(--dim);font-size:11px;display:block}
+  /* v0.8.7: Room panel status strip - Date, Time (phase + icon), Weather (icon).
+     Kept compact and iconic so the panel reads at a glance. */
+  #roomstatus{display:flex;align-items:center;justify-content:flex-end;gap:10px;
+    margin:-2px 0 10px;font-size:13px;color:var(--accent);letter-spacing:.03em;
+    text-shadow:0 0 8px rgba(212,175,94,.3)}
+  #roomstatus .rs-item{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+  #roomstatus .rs-day{color:var(--dim)}
+  #roomstatus .rs-icon{font-size:15px;line-height:1}
+  #roomstatus .rs-phase{color:var(--ink)}
   #left{grid-area:2/1/3/2;display:flex;flex-direction:column;gap:12px;min-height:0}
   #room{flex:1;min-height:0}
   #hud{flex:none;max-height:30%}
@@ -153,9 +162,9 @@
   .abtn.narrate.on{border-color:#8a6fd1;color:#d4c4f0}
   .abtn.narrate.off{border-color:#3a3040;color:#8a7f95}
   .hotspots{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px}
-  .hot{background:linear-gradient(180deg,#262013,#1c160c);border:1px solid #4a3d26;border-radius:4px;padding:2px 8px;font-size:12px;color:#cbb87f;
+  .hot{background:linear-gradient(180deg,#262013,#1c160c);border:1px solid #4a3d26;border-radius:4px;padding:6px 12px;font-size:14px;color:#cbb87f;
     box-shadow:inset 0 1px 0 rgba(231,226,208,.07), inset 0 -1px 0 rgba(0,0,0,.35)}
-  button.hot{font:inherit;font-size:12px;font-weight:400;cursor:pointer;color:#cbb87f}
+  button.hot{font:inherit;font-size:14px;font-weight:400;cursor:pointer;color:#cbb87f}
   button.hot:hover{border-color:var(--accent);color:#f0e6c8;box-shadow:inset 0 1px 0 rgba(231,226,208,.07), 0 0 7px 1px rgba(212,175,94,.3)}
   body.busy button.hot{opacity:.45;pointer-events:none}
   #promptbar{grid-area:3/1/4/4;display:none;gap:8px;align-items:center}
@@ -283,7 +292,7 @@
 <div class="wrap">
   <header><h1>LUMINARIA</h1><span class="sub">the city that forgets itself</span><span id="busydot" title="the game is working"></span><span id="clock" class="sub" style="margin-left:auto"></span><span id="modebadge" class="sub"></span><span id="musicwrap" class="sub"><button id="musicbtn" type="button" title="procedural music">♪ off</button><input id="musicvol" type="range" min="0" max="100" value="50" title="music volume"></span><span class="sub">v0.8.0</span></header>
   <div id="left">
-    <div id="room" class="panel"><h2>Room</h2><div id="roombadge" style="display:none"></div><div id="roombody"></div></div>
+    <div id="room" class="panel"><h2>Room</h2><div id="roombadge" style="display:none"></div><div id="roomstatus" style="display:none"></div><div id="roombody"></div></div>
     <div id="inv" class="panel"><h2>Inventory</h2><div id="invbody"></div></div>
     <div id="haul" class="panel"><h2>Haul</h2><div id="haulbody"></div></div>
     <div id="hud" class="panel"><h2>Character</h2><div id="hudbody"></div></div>
@@ -722,23 +731,38 @@ function renderSnapshot(s){
   const r = s.room || {};
   const clk = $('#clock');
   if(clk){ if(r.time_of_day){ clk.textContent=r.time_of_day; } else { clk.textContent='no daylight below'; } clk.style.display=''; }
-  // v0.6.1: mirror time + weather into the Room panel badge (conspicuous).
-  // time_of_day already reads "Day 3, Evening", so no separate day line.
+  // v0.8.7: the Room panel is stripped to what a player actually needs at a
+  // glance - clickable chips (big), Date, Time (phase + icon), Weather (icon),
+  // and the room description. No Details line, no companion notes, no prompt-
+  // facing material. The old #roombadge is retired; #roomstatus replaces it.
   const rb = $('#roombadge');
-  if(rb){
-    const parts = [];
-    if(r.time_of_day) parts.push(r.time_of_day);
-    if(r.weather) parts.push(r.weather);
-    if(parts.length){
-      rb.innerHTML = parts.join(' &middot; ');
-      rb.style.display = '';
-    } else { rb.style.display = 'none'; }
+  if(rb) rb.style.display = 'none';
+  // Status strip: Date | Time phase (icon) | Weather (icon).
+  const rs = $('#roomstatus');
+  if(rs){
+    const items = [];
+    if(r.day) items.push('<span class="rs-item rs-day">Day '+esc(String(r.day))+'</span>');
+    // time_of_day reads "Day 3, Evening" - the phase is the word after the comma.
+    let phase = '';
+    if(r.time_of_day){
+      const m = String(r.time_of_day).match(/,\s*(.+)$/);
+      phase = m ? m[1].trim() : String(r.time_of_day);
+    }
+    const PHASE_ICON = {Morning:'\u2600', Day:'\u2609', Evening:'\u263D', Night:'\u263E'};
+    if(phase){
+      const ic = PHASE_ICON[phase] || '\u25CC';
+      items.push('<span class="rs-item"><span class="rs-icon">'+ic+'</span><span class="rs-phase">'+esc(phase)+'</span></span>');
+    }
+    const WEATHER_ICON = {Clear:'\u2600', Cloudy:'\u2601', Rainy:'\u2614'};
+    if(r.weather){
+      const ic = WEATHER_ICON[r.weather] || '\u2600';
+      items.push('<span class="rs-item"><span class="rs-icon">'+ic+'</span><span>'+esc(r.weather)+'</span></span>');
+    }
+    if(items.length){ rs.innerHTML = items.join(''); rs.style.display = 'flex'; }
+    else { rs.style.display = 'none'; }
   }
-  // v0.7.21: the hotspot chips (NPCs, containers, shrines, drops, corpses)
-  // lead the Room panel - they're usually the most actionable things in the
-  // room, and the panel is dense enough that chips at the bottom meant
-  // scrolling to find them. Description + details follow underneath.
-  // The compass moved into the ACTIONS panel (v0.3.28).
+  // Clickable chips (NPCs, containers, shrines, drops, corpses, signposts)
+  // lead the panel - they're the most actionable things in the room.
   const KEEP_HS = {npc:1, corpse:1, shrine:1, drop:1, container:1, signpost:1};
   const hs = (r.hotspots||[]).filter(x=>KEEP_HS[x.type]);
   let h = '';
@@ -751,10 +775,8 @@ function renderSnapshot(s){
     });
     h += '</div>';
   }
+  // Room name + description - and nothing else.
   h += '<strong>'+esc(r.name)+'</strong><br>'+ esc(r.description||'');
-  if(r.visual_elements && r.visual_elements!=='none') h += '<br><span style="color:var(--dim)">Details: '+esc(r.visual_elements)+'</span>';
-  if(r.npc_presence) h += '<br>'+esc(r.npc_presence);
-  if(r.contents) h += '<br><span style="color:var(--dim)">Contents: '+esc(r.contents)+'</span>';
   $('#roombody').innerHTML = h;
   // Each browser renders ITS OWN pack: the Caller sees the Caller's (P1), a
   // satellite sees its own (its slot) - not a party-wide roster.
