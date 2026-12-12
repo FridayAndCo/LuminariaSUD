@@ -596,14 +596,17 @@ def get_version():
     return {"version": app.version,
             "timestamp": _time.strftime("%Y-%m-%dT%H:%M:%S")}
 
-def _find_npc_visual(name, npcs_data=None, world=None):
+def _find_npc_visual(name, npcs_data=None, world=None, player=None):
     """v0.7.25: (description, traits_str) for an NPC by name.
 
     Searches data/npcs.json first, then the world's Backrooms Provider
     roster (world.providers) - Providers are rolled per-world and live
     nowhere in npcs.json, so without this fallback their portraits fall
-    through to the generic default prompt. Returns ("", "") when the name
-    matches nothing. npcs_data/world are injectable for tests.
+    through to the generic default prompt. v0.8.2: a third fallback
+    searches the Caller's hirelings (player.data["hirelings"], whose
+    rolled appearance + role would otherwise miss the same way).
+    Returns ("", "") when the name matches nothing. npcs_data/world/player
+    are injectable for tests.
     """
     import json as _json
     target = (name or "").lower().strip()
@@ -627,6 +630,25 @@ def _find_npc_visual(name, npcs_data=None, world=None):
         if prov.get("name", "").lower().strip() == target:
             traits = prov.get("traits", [])
             return prov.get("description", ""), (", ".join(traits) if traits else "")
+    # v0.8.2: the Caller's hirelings live in player.data["hirelings"] (name +
+    # rolled appearance + role) - nowhere in npcs.json or world.providers, so
+    # without this fallback their portraits fall through to the generic default
+    # prompt (the same bug class as the v0.7.25 Provider fix).
+    if player is None:
+        try:
+            player = _current_game().eng.player
+        except Exception:
+            player = None
+    if player is not None:
+        try:
+            hirelings = player.data.get("hirelings", []) or []
+        except Exception:
+            hirelings = []
+        for h in hirelings:
+            if h.get("name", "").lower().strip() == target:
+                role = h.get("role", "")
+                traits = [role] if role else []
+                return h.get("appearance", ""), (", ".join(traits))
     return "", ""
 
 
@@ -669,7 +691,8 @@ def image_generate(req: ImageGenReq):
         npc_name = req.npc_name
         # v0.7.25: npcs.json first, then the world's Provider roster, so
         # Backrooms Providers get their rolled description (body, wardrobe,
-        # manner) instead of the generic fallback prompt.
+        # manner) instead of the generic fallback prompt. v0.8.2: then the
+        # Caller's hirelings, so hired portraits get their rolled appearance.
         npc_desc, npc_traits = _find_npc_visual(npc_name)
         
         # Build a detailed prompt using LLM if we have description data
