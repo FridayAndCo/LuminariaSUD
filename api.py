@@ -939,6 +939,23 @@ def image_clear():
     return JSONResponse({"success": True})
 
 
+class ClearBgReq(BaseModel):
+    bg_key: str = ""
+
+
+@app.post("/api/image/clear_bg")
+def image_clear_bg(req: ClearBgReq):
+    """v0.8.7: drop a single room/floor background from the cache (index +
+    file). Called when the player regenerates or clears a background, so the
+    old image is not restored on the next room entry."""
+    import image_gen
+    key = (req.bg_key or "").strip()
+    if not key:
+        return JSONResponse({"success": False, "error": "no bg_key"})
+    image_gen.clear_background(key)
+    return JSONResponse({"success": True})
+
+
 def main():
     ap = argparse.ArgumentParser(description="LuminariaSUD web API (single + multiplayer)")
     ap.add_argument("--host", default="127.0.0.1")

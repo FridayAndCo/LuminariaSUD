@@ -151,6 +151,23 @@ def set_cached_background(key, image_path):
     return str(dest)
 
 
+def clear_background(key):
+    """v0.8.7: drop a single background key from the index and delete its file.
+    Used when the player regenerates or clears a background, so the old image
+    is not restored on the next room entry."""
+    index = _load_bg_index()
+    fname = index.pop(key, None)
+    _save_bg_index(index)
+    if fname:
+        path = CACHE_DIR / fname
+        try:
+            if path.exists():
+                path.unlink()
+        except Exception:
+            pass
+    return True
+
+
 def clear_cache():
     """Clear all cached images."""
     import shutil
