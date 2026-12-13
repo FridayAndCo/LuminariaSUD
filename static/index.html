@@ -321,7 +321,7 @@
 <body>
 <div id="page-bg"></div>
 <div class="wrap">
-  <header><h1>LUMINARIA</h1><span class="sub">the city that forgets itself</span><span id="busydot" title="the game is working"></span><span id="clock" class="sub" style="margin-left:auto"></span><span id="modebadge" class="sub"></span><span id="musicwrap" class="sub"><button id="musicbtn" type="button" title="procedural music">♪ off</button><input id="musicvol" type="range" min="0" max="100" value="50" title="music volume"></span><span class="sub">v0.8.0</span></header>
+  <header><h1>LUMINARIA</h1><span class="sub">the city that forgets itself</span><span id="busydot" title="the game is working"></span><span id="clock" class="sub" style="margin-left:auto"></span><span id="modebadge" class="sub"></span><span id="musicwrap" class="sub"><button id="musicbtn" type="button" title="procedural music">♪ off</button><input id="musicvol" type="range" min="0" max="100" value="50" title="music volume"></span><span class="sub">v0.8.7</span></header>
   <div id="left">
     <div id="room" class="panel"><h2>Room</h2><div id="roombadge" style="display:none"></div><div id="roomstatus" style="display:none"></div><div id="roombody"></div></div>
     <div id="inv" class="panel"><h2>Inventory</h2><div id="invbody"></div></div>
@@ -674,6 +674,7 @@ function renderInv(s){
     h += '</div>';
   });
   el.innerHTML = h;
+  _guardItemIconImgs(el);  // v0.8.7: prune dead item-icon URLs on load error
 }
 // ---- v0.7.18: the haul panel (a second storage from owned haulers) ----
 function renderHaul(s){
@@ -701,6 +702,7 @@ function renderHaul(s){
     h += '<button class="iact" data-haul="unload" data-item="'+esc(nm)+'">Unload</button></div>';
   });
   el.innerHTML = h;
+  _guardItemIconImgs(el);  // v0.8.7: prune dead item-icon URLs on load error
 }
 // ---- multiplayer: party roster panel (C4 Caller visibility) ----
 function renderParty(s){
@@ -1230,12 +1232,29 @@ function _guardPortraitImg(img){
   img.addEventListener('error', ()=>{
     const src = img.getAttribute('src') || '';
     const base = src.split('?')[0];
-    // Prune by base path (the stored URL may carry a cache-buster).
-    for(const u of [_imgState.background, ...Object.values(_imgState.portraits || {})]){
+    // Prune by base path (the stored URL may carry a cache-buster). v0.8.7:
+    // scan item icons and room/floor backgrounds too - previously a dead item
+    // or background URL was never pruned because this loop only checked the
+    // background slot and portraits, so the broken image lingered.
+    const candidates = [
+      _imgState.background,
+      ...Object.values(_imgState.portraits || {}),
+      ...Object.values(_imgState.items || {}),
+      ...Object.values(_imgState.backgrounds || {})
+    ];
+    for(const u of candidates){
       if(u && u.split('?')[0] === base){ _pruneDeadImg(u); }
     }
     img.remove();
   });
+}
+// v0.8.7: attach the dead-image guard to every item-icon <img> inside a
+// container (inventory / haul panels render icons as HTML strings, so they
+// need the guard attached after insertion, unlike portraits which are built
+// as DOM elements).
+function _guardItemIconImgs(container){
+  if(!container) return;
+  container.querySelectorAll('.itemicon img').forEach(img => _guardPortraitImg(img));
 }
 _loadImgState();
 
