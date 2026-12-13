@@ -689,6 +689,11 @@ class ImageGenReq(BaseModel):
     # includes it, so re-rolls don't return the same picture).
     item_name: str = ""
     seed: int = -1
+    # v0.8.7: background caching by room/floor. bg_key is "room:<id>" (town /
+    # overworld, one background per room) or "floor:<z>" (dungeon, one
+    # background per level). When present, the generated background is stored
+    # under that key and reused on every revisit - no per-visit regeneration.
+    bg_key: str = ""
 
 
 @app.get("/api/version")
@@ -789,6 +794,21 @@ def image_generate(req: ImageGenReq):
         
         neg = cfg["negative_prompts"]["background"]
         res = cfg["resolution"]["background"]
+        # v0.8.7: room/floor-keyed background cache. If this room/floor
+        # already has a background, return it instantly (no LLM, no generation).
+        bg_key = (req.bg_key or "").strip()
+        if bg_key:
+            import image_gen as _ig
+            cached = _ig.get_cached_background(bg_key)
+            if cached:
+                import time as _time
+                fname = _Path(cached).name
+                return JSONResponse({
+                    "success": True,
+                    "image_path": cached,
+                    "image_url": f"/images/{fname}?t={int(_time.time())}",
+                    "cached": True,
+                })
     elif req.type == "npc":
         # Use LLM to generate a rich, detailed prompt from NPC data
         npc_name = req.npc_name
@@ -879,6 +899,16 @@ def image_generate(req: ImageGenReq):
         # Add timestamp to bust browser cache
         import time
         result["image_url"] = f"/images/{fname}?t={int(time.time())}"
+        # v0.8.7: store a generated background under its room/floor key so
+        # revisits reuse it instantly instead of regenerating.
+        bg_key = (req.bg_key or "").strip()
+        if req.type == "background" and bg_key:
+            try:
+                stored = image_gen.set_cached_background(bg_key, result["image_path"])
+                sname = _Path(stored).name
+                result["image_url"] = f"/images/{sname}?t={int(time.time())}"
+            except Exception as e:
+                print(f"[image_gen] could not cache background under {bg_key}: {e}")
         # A successful player portrait doubles as a self-description: fold the
         # prompt into the appearance field so conversation NPCs sense who they
         # are talking to. (The image itself is for the player's eyes; the text

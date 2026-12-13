@@ -97,6 +97,60 @@ def get_cached_image(prompt):
     return None
 
 
+# ---- v0.8.7: room/floor-keyed background cache ----
+# Backgrounds are keyed by ROOM (town/overworld) or by DEPTH (dungeon floors,
+# where one image per level is enough - the web viewport blocks most of the
+# frame anyway). The index maps a key ("room:-1_1_0" or "floor:-3") to the
+# cached image filename. This is what makes a background "stick": generate once
+# per room/floor, reuse on every revisit, no per-visit LLM prompt regeneration.
+BG_INDEX_FILE = CACHE_DIR / "bg_index.json"
+
+
+def _load_bg_index():
+    if BG_INDEX_FILE.exists():
+        try:
+            with open(BG_INDEX_FILE) as f:
+                return json.load(f)
+        except Exception:
+            return {}
+    return {}
+
+
+def _save_bg_index(index):
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    with open(BG_INDEX_FILE, "w") as f:
+        json.dump(index, f, indent=1)
+
+
+def get_cached_background(key):
+    """Return the cached image path for a background key, or None."""
+    index = _load_bg_index()
+    fname = index.get(key)
+    if fname:
+        path = CACHE_DIR / fname
+        if path.exists():
+            return str(path)
+    return None
+
+
+def set_cached_background(key, image_path):
+    """Record that a background key now maps to a generated image file.
+    Copies the generated image to a stable name so the prompt-hash cache and
+    the background index don't fight over the same file."""
+    import shutil
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    # Stable filename derived from the key (safe for a filename).
+    safe = key.replace(":", "_").replace("/", "_")
+    dest = CACHE_DIR / f"bg_{safe}.png"
+    src = Path(image_path)
+    if src.exists() and src != dest:
+        shutil.copyfile(src, dest)
+    index = _load_bg_index()
+    index[key] = dest.name
+    _save_bg_index(index)
+    return str(dest)
+
+
 def clear_cache():
     """Clear all cached images."""
     import shutil

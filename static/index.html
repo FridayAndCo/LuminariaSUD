@@ -413,7 +413,7 @@
 let cursor = 0, polling = null, busy = false;
 let hist = [], hidx = 0;
 let _lastSnap = null;  // last snapshot for image gen NPC/monster listing
-let _imgState = {background: null, portraits: {}, items: {}, itemSeeds: {}};  // persistent image state (v0.4.9; v0.8.7 adds items + itemSeeds for on-demand item icons)
+let _imgState = {background: null, portraits: {}, items: {}, itemSeeds: {}, backgrounds: {}};  // persistent image state (v0.4.9; v0.8.7 adds items + itemSeeds for item icons, backgrounds for room/floor-keyed backgrounds)
 const $ = s => document.querySelector(s);
 const DIR_CMD = {North:'n', South:'s', East:'e', West:'w', Up:'u', Down:'d'};
 const COMPASS = [null,'North','Up','West','rose','East',null,'South','Down'];
@@ -1168,6 +1168,10 @@ function _pruneDeadImg(url){
   for(const k of Object.keys(_imgState.items || {})){
     if(_imgState.items[k] === url){ delete _imgState.items[k]; changed = true; }
   }
+  // v0.8.7: room/floor-keyed backgrounds too.
+  for(const k of Object.keys(_imgState.backgrounds || {})){
+    if(_imgState.backgrounds[k] === url){ delete _imgState.backgrounds[k]; changed = true; }
+  }
   if(changed) _saveImgState();
 }
 // Attach to any dynamically-created portrait img: on load error, prune the
@@ -1215,7 +1219,7 @@ function _restoreBackground(){
 
 
 
-async function generateImage(type, prompt, npcName, monsterName, roomContext){
+async function generateImage(type, prompt, npcName, monsterName, roomContext, bgKey){
   const statusEl = $('#imgstatus');
   statusEl.textContent = 'Generating ' + type + '... (this may take a moment)';
   // Disable buttons during generation
@@ -1224,14 +1228,23 @@ async function generateImage(type, prompt, npcName, monsterName, roomContext){
     const r = await fetch('/api/image/generate', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({prompt: prompt||'', type, npc_name: npcName||'', monster_name: monsterName||'', room_context: roomContext||''})
+      body: JSON.stringify({prompt: prompt||'', type, npc_name: npcName||'', monster_name: monsterName||'', room_context: roomContext||'', bg_key: bgKey||''})
     });
     const j = await r.json();
     if(j.success && j.image_url){
       statusEl.textContent = 'Done!';
       if(type === 'background'){
         _applyBackground(j.image_url);
-        addLine({level:'say', text:'(Background image generated and applied to the room.)'});
+        // Remember this background under its room/floor key so revisits
+        // auto-apply it (v0.8.7). Stored client-side too, as a fast path.
+        if(bgKey){
+          _imgState.backgrounds = _imgState.backgrounds || {};
+          _imgState.backgrounds[bgKey] = j.image_url;
+          _saveImgState();
+        }
+        addLine({level:'say', text: j.cached
+          ? '(Background restored for this place.)'
+          : '(Background image generated and applied to the room.)'});
       } else if(type === 'npc'){
         _imgState.portraits['npc:'+npcName] = j.image_url;
         _saveImgState();
@@ -1288,11 +1301,23 @@ document.addEventListener('click', e => {
     // Get room context for better background generation
     const snap = _lastSnap;
     let roomContext = '';
+    let bgKey = '';
     if(snap && snap.room){
       roomContext = snap.room.name || '';
       if(snap.room.description) roomContext += '. ' + snap.room.description;
+      // v0.8.7: key backgrounds by room (town/overworld) or by depth
+      // (dungeon floors - one image per level is enough; the web viewport
+      // blocks most of the frame anyway). Dungeon = z < 0.
+      const rid = snap.room.id || '';
+      const zPart = rid.split('_').pop();
+      const z = parseInt(zPart, 10);
+      if(!isNaN(z) && z < 0){
+        bgKey = 'floor:' + z;
+      } else if(rid){
+        bgKey = 'room:' + rid;
+      }
     }
-    generateImage('background', '', '', '', roomContext);
+    generateImage('background', '', '', '', roomContext, bgKey);
   } else if(id === 'imgnpc'){
     // List NPCs in the current room if possible
     const snap = _lastSnap;
@@ -1376,11 +1401,41 @@ function _updateHudPortrait(){
 
 // Restore background on page load / after snapshot renders
 const _origRenderSnapshot = renderSnapshot;
+let _lastBgKey = null;  // v0.8.7: track the current room/floor background key
 renderSnapshot = function(s){
   _origRenderSnapshot(s);
+  // v0.8.7: auto-apply a cached background when the room/floor changes.
+  // Dungeon floors key by depth (one image per level); town/overworld rooms
+  // key by room id. If the new place has a cached background, restore it
+  // instantly - no generation, no button press. This is what makes the
+  // background "stick" across the dungeon crawl.
+  _autoApplyBackground(s);
   _restoreBackground();
   _updateHudPortrait();
 };
+// v0.8.7: compute the background key for the current snapshot's room/floor.
+function _bgKeyFor(s){
+  if(!s || !s.room) return null;
+  const rid = s.room.id || '';
+  if(!rid) return null;
+  const zPart = rid.split('_').pop();
+  const z = parseInt(zPart, 10);
+  if(!isNaN(z) && z < 0) return 'floor:' + z;   // dungeon: one bg per level
+  return 'room:' + rid;                          // town/overworld: one bg per room
+}
+function _autoApplyBackground(s){
+  const key = _bgKeyFor(s);
+  if(!key || key === _lastBgKey) return;        // same place: leave it alone
+  _lastBgKey = key;
+  const cached = (_imgState.backgrounds || {})[key];
+  if(cached){
+    _applyBackground(cached);
+  } else {
+    // No art for this place: clear the background so a stale image from the
+    // previous room doesn't linger (the player can press the button to make one).
+    _applyBackground(null);
+  }
+}
 </script>
 <script src="/static/music.js"></script>
 </body>
