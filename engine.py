@@ -1663,7 +1663,10 @@ class PlayerState:
         usage = 0
         has_quiver = inventory.get("Quiver", 0) > 0
         has_pouch = inventory.get("Reagent Pouch", 0) > 0
-        stackables = ["Gold", "Coin", "Gem"]
+        # v0.8.7: Spikes/Stakes are bundle-unpacked utility items (12 per
+        # bundle); each unit stacks into one slot like Gold/Coin/Gem rather
+        # than taking a slot per unit.
+        stackables = ["Gold", "Coin", "Gem", "Spikes, Iron", "Stakes, Wooden"]
         for item, qty in inventory.items():
             if qty <= 0:
                 continue
