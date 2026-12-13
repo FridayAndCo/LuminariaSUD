@@ -2670,8 +2670,16 @@ class Game:
         """'post <name>' at an inn - leave a hireling to wait here while you
         go. 'post' with no name lists hirelings who can be posted."""
         pos = self.eng.player.data["position"]
+        room_id = f"{pos['x']}_{pos['y']}_{pos['z']}"
         room = self.eng.world.get_room(pos["x"], pos["y"], pos["z"])
-        if not room or not room.get("is_inn"):
+        # v0.8.7 fix: the is_inn flag is only set on PROCEDURAL-town inns;
+        # Luminaria's Gilded Flagon is deliberately NOT flagged (it keeps its
+        # name-keyed shop). Accept the engine's canonical _is_inn (Gilded
+        # Flagon) OR the is_inn flag (procedural inns) so posting works at
+        # both. Previously this checked only the flag, so 'post' never worked
+        # at the one inn players actually use.
+        at_inn = E._is_inn(room_id) or bool(room and room.get("is_inn"))
+        if not at_inn:
             ui.warn("You can only post a hireling to wait at an inn.")
             return
         name = (arg or "").strip()
@@ -2683,7 +2691,6 @@ class Game:
             ui.say("Your hirelings: " + ", ".join(h["name"] for h in current))
             ui.say("Usage: post <name>")
             return
-        room_id = f"{pos['x']}_{pos['y']}_{pos['z']}"
         res = self.eng.post_hireling(name, room_id)
         if res.get("success"):
             ui.say(res.get("message", ""))
@@ -3401,10 +3408,14 @@ class Game:
             if self.eng.player.data.get("hirelings"):
                 acts["release_hireling"] = "release"
         # v0.8.x: post a hireling to wait at an inn; recall a posted hireling
-        # from anywhere.
+        # from anywhere. v0.8.7 fix: accept the engine's canonical _is_inn
+        # (Gilded Flagon) OR the is_inn flag (procedural inns) - the flag is
+        # never set at Luminaria's inn, so the button never appeared there.
         _pos = self.eng.player.data["position"]
+        _room_id = f"{_pos['x']}_{_pos['y']}_{_pos['z']}"
         _room = self.eng.world.get_room(_pos["x"], _pos["y"], _pos["z"])
-        if _room and _room.get("is_inn") and self.eng.player.data.get("hirelings"):
+        _at_inn = E._is_inn(_room_id) or bool(_room and _room.get("is_inn"))
+        if _at_inn and self.eng.player.data.get("hirelings"):
             acts["post_hireling"] = "post"
         if any(h.get("posted_at", "party") != "party"
                for h in self.eng.player.data.get("hirelings", [])):

@@ -762,6 +762,14 @@ function renderActions(s){
        + abtnHtml('hire','Hire',acts) + abtnHtml('roster','Roster',acts)
        + abtnHtml('release_hireling','Release',acts) + '</div></div>';
   }
+  // --- INN: post a hireling to wait here (lit at an inn with hirelings);
+  // recall a posted hireling (lit anywhere one is posted). v0.8.7: these were
+  // engine-only commands with no button - now they surface in the UI.
+  if('post_hireling' in acts || 'recall_hireling' in acts){
+    h += '<div class="actcluster"><div class="clabel">Inn</div><div class="actrow">'
+       + abtnHtml('post_hireling','Post',acts) + abtnHtml('recall_hireling','Recall',acts)
+       + '</div></div>';
+  }
   // --- QUEST ---
   h += '<div class="actcluster"><div class="clabel">Quest</div><div class="actrow">'
      + abtnHtml('quest_report','Report',acts)
