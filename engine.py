@@ -6992,22 +6992,22 @@ class GameEngine:
         pos = self.player.data["position"]
         room_id = f"{pos['x']}_{pos['y']}_{pos['z']}"
         bestiary = self.world.generator.bestiary
-        mdata = bestiary.get(enc, {})
+        mdata = bestiary.get(enc[0], {})
         raw_hp = mdata.get("hp", 10)
         if raw_hp <= 20:
-            self._monster_control_for(room_id, enc)["sleep"] = 3
+            self._monster_control_for(room_id, enc[0])["sleep"] = 3
             self.player.save()
             return {"success": True, "spell": "Sleep",
-                    "message": f"A heavy mist descends and the {enc} sinks into a deep, untroubled sleep. "
+                    "message": f"A heavy mist descends and the {enc[0]} sinks into a deep, untroubled sleep. "
                                f"(3 rounds; it takes 10x damage, and you may simply pass by it. "
                                f"Killing it in sleep costs -3 Virtue.)"}
         dc = 8 + 1 + self._int_bonus()
         roll = self.roll_dice(20, 0)
         if roll >= dc:
             return {"success": True, "spell": "Sleep",
-                    "message": f"A heavy mist descends, but the {enc} shakes it off and stays awake. "
+                    "message": f"A heavy mist descends, but the {enc[0]} shakes it off and stays awake. "
                                f"(save roll {roll} vs DC {dc})"}
-        self._monster_control_for(room_id, enc)["sleep"] = 3
+        self._monster_control_for(room_id, enc[0])["sleep"] = 3
         self.player.save()
         return {"success": True, "spell": "Sleep",
                 "message": f"The mist takes hold and the {enc} slips into sleep. (save roll {roll} vs DC {dc}; "
@@ -7019,16 +7019,16 @@ class GameEngine:
             return {"success": True, "spell": "Hold Person",
                     "message": "You speak the words of holding - but there is no one there to bind."}
         bestiary = self.world.generator.bestiary
-        mdata = bestiary.get(enc, {})
+        mdata = bestiary.get(enc[0], {})
         if mdata.get("kind") != "person":
             return {"success": True, "spell": "Hold Person",
-                    "message": f"The words of holding wash over the {enc} and do nothing - it is no person."}
+                    "message": f"The words of holding wash over the {enc[0]} and do nothing - it is no person."}
         pos = self.player.data["position"]
         room_id = f"{pos['x']}_{pos['y']}_{pos['z']}"
-        self._monster_control_for(room_id, enc)["hold"] = 3
+        self._monster_control_for(room_id, enc[0])["hold"] = 3
         self.player.save()
         return {"success": True, "spell": "Hold Person",
-                "message": f"The {enc} is rooted in place - no block, no attack, no movement. (3 rounds)"}
+                "message": f"The {enc[0]} is rooted in place - no block, no attack, no movement. (3 rounds)"}
 
     def _spell_web(self):
         enc = self._room_encounter()
@@ -7036,18 +7036,18 @@ class GameEngine:
             return {"success": True, "spell": "Web",
                     "message": "The webbing sprays out - but there is nothing there to ensnare."}
         bestiary = self.world.generator.bestiary
-        mdata = bestiary.get(enc, {})
+        mdata = bestiary.get(enc[0], {})
         roll = self.roll_dice(20, self.get_stat_bonus("DEX"))
         if roll < mdata.get("ac", 10):
             return {"success": True, "spell": "Web",
-                    "message": f"The webbing sprays toward the {enc} and misses. "
+                    "message": f"The webbing sprays toward the {enc[0]} and misses. "
                                f"(roll {roll} vs AC {mdata.get('ac',10)})"}
         pos = self.player.data["position"]
         room_id = f"{pos['x']}_{pos['y']}_{pos['z']}"
-        self._monster_control_for(room_id, enc)["web"] = 1
+        self._monster_control_for(room_id, enc[0])["web"] = 1
         self.player.save()
         return {"success": True, "spell": "Web",
-                "message": f"Thick webbing erupts and ensnares the {enc}! (roll {roll}) It cannot attack or block "
+                "message": f"Thick webbing erupts and ensnares the {enc[0]}! (roll {roll}) It cannot attack or block "
                            f"until it tears free or is killed."}
 
     def _spell_charm_person(self):
@@ -7056,17 +7056,17 @@ class GameEngine:
             return {"success": True, "spell": "Charm Person",
                     "message": "You offer the words of charm - but there is no one there to hear them."}
         bestiary = self.world.generator.bestiary
-        mdata = bestiary.get(enc, {})
+        mdata = bestiary.get(enc[0], {})
         if mdata.get("kind") != "person":
             return {"success": True, "spell": "Charm Person",
-                    "message": f"The words of charm find no purchase in the {enc} - it is no person."}
+                    "message": f"The words of charm find no purchase in the {enc[0]} - it is no person."}
         pos = self.player.data["position"]
         room_id = f"{pos['x']}_{pos['y']}_{pos['z']}"
-        self._clear_room_monster(room_id, enc)
-        self._clear_monster_control(room_id, enc)
+        self._clear_room_monster(room_id, enc[0])
+        self._clear_monster_control(room_id, enc[0])
         self.player.save()
         return {"success": True, "spell": "Charm Person", "pacified": True,
-                "message": f"Your words of charm take hold. The {enc} regards you with sudden warmth, "
+                "message": f"Your words of charm take hold. The {enc[0]} regards you with sudden warmth, "
                            f"then turns and departs, leaving you in peace."}
 
     def _spell_charm_monster(self):
@@ -7076,11 +7076,11 @@ class GameEngine:
                     "message": "You offer the words of charm - but there is no one there to hear them."}
         pos = self.player.data["position"]
         room_id = f"{pos['x']}_{pos['y']}_{pos['z']}"
-        self._clear_room_monster(room_id, enc)
-        self._clear_monster_control(room_id, enc)
+        self._clear_room_monster(room_id, enc[0])
+        self._clear_monster_control(room_id, enc[0])
         self.player.save()
         return {"success": True, "spell": "Charm Monster", "pacified": True,
-                "message": f"Your words of charm take hold. The {enc} regards you with sudden warmth, "
+                "message": f"Your words of charm take hold. The {enc[0]} regards you with sudden warmth, "
                            f"then turns and departs, leaving you in peace."}
 
     def _spell_confusion(self):
@@ -7090,10 +7090,10 @@ class GameEngine:
                     "message": "The dissonant chord rings out - but there is nothing there to confuse."}
         pos = self.player.data["position"]
         room_id = f"{pos['x']}_{pos['y']}_{pos['z']}"
-        self._monster_control_for(room_id, enc)["confuse"] = 3
+        self._monster_control_for(room_id, enc[0])["confuse"] = 3
         self.player.save()
         return {"success": True, "spell": "Confusion",
-                "message": f"A dissonant chord of confusion washes over the {enc}. "
+                "message": f"A dissonant chord of confusion washes over the {enc[0]}. "
                            f"(3 rounds: -4 to its attacks, and 1 time in 6 it strikes itself)"}
 
     # --- spell utility infrastructure (sub-phase 2d, batch 3) ---
