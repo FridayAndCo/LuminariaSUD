@@ -47,5 +47,38 @@
   "category": "lore",
   "virtue_reward": 0,
   "gold_reward": 0
+ },
+ "Hall of Mirrors": {
+  "flavor": "A long gallery lined with mirrors on both walls, every surface clean, every frame unadorned. Your reflection is there - a half-step behind, the way a shadow is behind at dusk.",
+  "verbs": "try 'search'",
+  "search": "You search the gallery, mirror to mirror. Most show only you. One shows you a room you have never seen, with a door that is not here. Another shows your reflection turning its head a moment before you do. At the gallery's end you find a small silver hand mirror lying face-down on the floor - and beneath it, scratched into the stone, a single word: LOOK.",
+  "search_loot": "Silver Hand Mirror"
+ },
+ "Drowned Library": {
+  "flavor": "Shelves line the room from floor to ceiling, most of the books ruined by generations of seepage. The pages have fused into bricks of  pulp; the air smells of paper and old water.",
+  "verbs": "try 'search'",
+  "search": "You work through the ruined stacks, page by fused page. Most of what you find crumbles at a touch. But once - only once - you pull a volume from a shelf that was sealed by a fallen beam, and it is dry. The spell on its first page is intact, as if the water never learned of it.",
+  "search_spell_chance": 20
+ },
+ "Old Well": {
+  "flavor": "A stone well stands in the room's center, its rim worn smooth by hands that have been dust for a long time. Something glints far down, or the dark is simply deep.",
+  "verbs": "try 'search' or 'drink'",
+  "search": "You lean over the rim and study the descent. The stones are slippery with age, and the air rising from the shaft is cold and wet and moves - slowly, patiently - as if the well were breathing.",
+  "drink_results": [
+   "water",
+   "foul",
+   "bottomless"
+  ]
+ },
+ "Storage Room": {
+  "flavor": "Shelves and stacked crates line the walls, labeled in a careful hand that stopped mid-word. Whatever was stored here was meant to be found again. Someone meant to come back.",
+  "verbs": "try 'search'",
+  "search": "You search the crates and shelves. Most hold the ordinary debris of provisioning - rope ends, empty flasks, a ledger of deliveries never made. But the shelves were stocked with care, and care leaves things behind.",
+  "search_loot": "storage"
+ },
+ "Nursery": {
+  "flavor": "A small room, a small bed, a mobile of bones and cloth turning very slowly in air that does not move. Nothing here is dusty. Nothing here has been touched in a very long time, and nothing here is warm.",
+  "verbs": "try 'search'",
+  "search": "You search the nursery with the particular gentleness the room demands. Beneath the small bed you find a single shoe, left, and a wooden figure with its face sanded smooth. The mobile turns a little faster as you straighten up. You do not watch it stop."
  }
 }

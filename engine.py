@@ -417,6 +417,17 @@ OBSTACLE_CROSS = {
     "Flooded Passage": ("STR", "The current sweeps you off your feet"),
     "Scalding Steam": ("CON", "The scalding steam sears you"),
 }
+# v0.8.7: mundane vs. bizarre. Mundane obstructions (rubble, locked grates,
+# rotted bridges) are the common texture of a dungeon; bizarre/magical ones
+# are events. Bizarre obstacles draw at a fraction of the rate.
+OBSTACLE_BIZARRE = {
+    "Elemental Barrier",
+    "Glyph-Locked Door",
+    "Wall of Thorns",
+    "Spider-Web Curtain",
+    "Frozen Doorway",
+    "Wall of Eyes",
+}
 # Obstacles: depth bands (1-based depth = abs(z)). Existing obstacles have no
 # band and appear at any depth.
 OBSTACLE_DEPTH_BANDS = {
@@ -429,6 +440,12 @@ OBSTACLE_DEPTH_BANDS = {
 }
 FLOOR_THEMES = _load_json("floor_themes.json", {})
 DISCOVERY_DATA = _load_json("discoveries.json", {})
+# v0.8.7: relative draw weights for discoveries. Default weight is 100;
+# names listed here override it. Keep set-piece rarities LOW - a Hall of
+# Mirrors that appears twice in one run stops being special.
+DISCOVERY_WEIGHTS = {
+    "Hall of Mirrors": 6,      # ~2% of discovery rooms: once-per-run material
+}
 # Phase 5: the weighted POI type table (data/poi_types.json). Each entry is a
 # point of interest that can sit on an overworld tile - surface (searchable
 # spot) or interior (entered via a local room graph). Loaded once; the _comment
@@ -875,8 +892,15 @@ class DungeonGenerator:
             }
 
             if room_type == "Discovery":
-                processed_rooms[room_id]["discovery"] = random.choice(
-                    list(DISCOVERY_DATA.keys()) or ["Abandoned Campsite"])
+                # v0.8.7: weighted draw. Most discoveries share equal weight;
+                # ultra-rare set pieces (a discovery that should feel like an
+                # event if it ever appears) carry a small weight so they show
+                # up perhaps once across a whole playthrough.
+                processed_rooms[room_id]["discovery"] = random.choices(
+                    list(DISCOVERY_DATA.keys()),
+                    weights=[DISCOVERY_WEIGHTS.get(n, 100)
+                             for n in DISCOVERY_DATA.keys()],
+                )[0] or "Abandoned Campsite"
                 processed_rooms[room_id]["discovery_state"] = {}
 
             if room_type == "MagicItem":
@@ -1042,7 +1066,10 @@ class DungeonGenerator:
                 pool = [k for k, band in OBSTACLE_DEPTH_BANDS.items()
                         if band[0] <= depth <= band[1]] + \
                         [k for k in OBSTACLE_DATA if k not in OBSTACLE_DEPTH_BANDS]
-                oname = random.choice(pool)
+                # v0.8.7: bizarre/magical obstacles are events, not texture -
+                # they draw at a quarter of the mundane rate.
+                weights = [25 if k in OBSTACLE_BIZARRE else 100 for k in pool]
+                oname = random.choices(pool, weights=weights)[0]
                 processed_rooms[a_id]["obstacles"][direction] = {"to": b_id, "name": oname}
                 processed_rooms[b_id]["obstacles"][back] = {"to": a_id, "name": oname}
             else:
@@ -9346,12 +9373,169 @@ class GameEngine:
                 return "The pool keeps nothing else from you."
             return flavor + " Nothing but the bottom."
 
+        # ---- v0.8.7 discovery behaviors ----
+        if name == "Hall of Mirrors":
+            if ds.get("searched"):
+                return ("The gallery shows you only yourself now. The reflections "
+                        "have gone sullen, like mirrors that have been ignored.")
+            ds["searched"] = True
+            self.world.save()
+            roll = random.randint(1, 100)
+            if roll <= 15:
+                # The reward: a silver hand mirror (a real item).
+                res = self.player.add_item("Mirror (small)")
+                ok = not (isinstance(res, dict) and not res.get("success"))
+                if ok:
+                    self.player.update_virtue(1)
+                    return (f"{flavor} Behind the far mirror you find a silver "
+                            "hand mirror, cold as a well stone. (You take the "
+                            "Mirror (small). Virtue +1)")
+                return (f"{flavor} Behind the far mirror you find a silver hand "
+                        "mirror - but your pack is full; it stays there, watching "
+                        "you.")
+            if roll <= 45:
+                # The curse: a trap springs from the gallery itself.
+                dmg = self.roll_dice(4) + 2
+                self.player.update_hp(-dmg)
+                return (f"{flavor} As you pass the ninth mirror, your reflection "
+                        "steps OUT of the frame - and the glass closes over the "
+                        "space where it stood like a jaw. Shards find you from "
+                        "inside the frame, from every frame at once. "
+                        f"({dmg} damage)")
+            if roll <= 75:
+                return (f"{flavor} You search mirror to mirror. In the thirty-first "
+                        "one, your reflection is wearing your clothes backward, and "
+                        "it waves. You did not.")
+            return (f"{flavor} You search the gallery and find only mirrors, and "
+                    "in them, only you - each a half-second late, each wearing an "
+                    "expression you are not sure you are making.")
+
+        if name == "Drowned Library":
+            if ds.get("searched"):
+                return ("The ruined stacks have given up what they were keeping. "
+                        "The remaining pages crumble at a touch.")
+            ds["searched"] = True
+            self.world.save()
+            if random.randint(1, 100) <= 20:
+                # The prize: a readable spell page.
+                spell = random.choice(list(SPELL_DATA.keys()))
+                item = f"Page: {spell}"
+                if item not in READABLE_DATA:
+                    item = f"Scrap: {spell}"
+                res = self.player.add_item(item)
+                ok = not (isinstance(res, dict) and not res.get("success"))
+                self.player.update_virtue(1)
+                return (f"{flavor} {('At the bottom of your haul, dry and intact: '
+                        + item + '. Virtue +1') if ok else
+                        ('You find ' + item + ' - but your pack is full, and it '
+                         'dissolves into pulp before your eyes.')}")
+            if random.randint(1, 100) <= 30:
+                return (f"{flavor} Among the pulp you find a book whose pages are "
+                        "all blank except the last, which reads, in fresh ink: "
+                        "'YOU SHOULD NOT HAVE READ THIS.' The ink is still wet.")
+            return (f"{flavor} You search the stacks. Most of what you touch comes "
+                    "away as dust. Whatever knowledge was here, the water has it "
+                    "now.")
+
+        if name == "Old Well":
+            if ds.get("searched"):
+                return ("The well keeps its silence. The cold air still rises, slow "
+                        "and patient, from a depth you cannot name.")
+            ds["searched"] = True
+            self.world.save()
+            roll = random.randint(1, 100)
+            if roll <= 10:
+                # Bottomless: it drops you to the next level. A dungeon classic.
+                pos = self.player.data["position"]
+                landed = self._descend_to(pos["x"], pos["y"], abs(pos["z"]) + 1)
+                self.world.save()
+                if landed:
+                    self.player.update_virtue(1)
+                    return (f"{flavor} You lean too far. The well does not end. "
+                            "The fall is long, and cold, and silent - and then it "
+                            "is not a fall at all, but a landing. (Virtue +1)")
+            if roll <= 25:
+                return (f"{flavor} You lower your hand on your own belt-slip and "
+                        "feel nothing touch it. Whatever is down there has learned "
+                        "patience.")
+            return (f"{flavor} You search the rim and the first few courses of "
+                    "stone. The well is old, and deep, and has opinions about "
+                    "both.")
+
+        if name == "Storage Room":
+            if ds.get("searched"):
+                return ("The crates stand open and honest. There is nothing here "
+                        "you have not already taken.")
+            ds["searched"] = True
+            self.world.save()
+            lines = [flavor]
+            # Junk first: one or two generic finds, always.
+            junk_count = random.randint(1, 2)
+            for _ in range(junk_count):
+                loot = self.world.generator._stock_loot(
+                    abs(self.player.data["position"]["z"]))
+                lines += self._grant_loot(loot)
+            # And sometimes, something worth the trip.
+            if random.random() < 0.25:
+                loot = self.world.generator._stock_loot(
+                    abs(self.player.data["position"]["z"]), high_value=True)
+                lines.append("And tucked behind the junk, where someone meant to "
+                             "come back for it:")
+                lines += self._grant_loot(loot)
+            else:
+                lines.append("But the shelves were stocked for someone who meant "
+                             "to come back. They did not.")
+            return " ".join(lines)
+
+        if name == "Nursery":
+            if ds.get("searched"):
+                return ("The nursery is as you left it. The mobile has stopped. "
+                        "You are almost sure it has not.")
+            ds["searched"] = True
+            self.world.save()
+            if random.randint(1, 100) <= 15:
+                self.player.update_virtue(1)
+                return (f"{flavor} Beneath the small bed you find a wooden figure "
+                        "with its face sanded smooth - and, folded inside its "
+                        "wooden hands, a child's prayer, written in a careful adult "
+                        "hand. You leave it where it was. (Virtue +1)")
+            return (f"{flavor} You search the nursery and find what nurseries "
+                    "keep: a shoe, a figure, a tooth in a twist of paper. You take "
+                    "the tooth. You do not take the others.")
+
         return flavor
 
     def discovery_drink(self):
         room_id, state, name = self._discovery_ctx()
         if not state:
             return "There is nothing here to drink from."
+        # v0.8.7: the Old Well answers 'drink' too - three possible waters.
+        if name == "Old Well":
+            ds = state.setdefault("discovery_state", {})
+            if ds.get("drank"):
+                return ("You have already drunk from the well. The well has not "
+                        "forgotten that you drank from it.")
+            ds["drank"] = True
+            self.world.save()
+            roll = random.randint(1, 100)
+            if roll <= 30:
+                # Clean water: a small mercy.
+                healed = self.player.update_hp(2)
+                extra = "" if isinstance(healed, int) else " " + str(healed)
+                return ("You cup the cold water and drink. It is older than the "
+                        "stone it fell through, and it tastes of it - but it is "
+                        "clean, and it is kind. (+2 HP)" + extra)
+            if roll <= 60:
+                # Foul water: diseased.
+                return ("You drink, and the well drinks you back. The water is "
+                        "not water; it is what was drowned in it, distilled. "
+                        + self._apply_disease())
+            # Weird water: neither here nor there.
+            self.player.update_virtue(1)
+            return ("You drink. For a moment you are the well - cold, patient, "
+                    "and very deep - and somewhere far above you a small figure "
+                    "leans over a stone rim and studies your descent. "
+                    "(Virtue +1)")
         if name != "Fountain":
             return "There is nothing here to drink from."
         ds = state.setdefault("discovery_state", {})
