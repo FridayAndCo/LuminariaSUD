@@ -680,10 +680,15 @@ def release(req: ClaimReq):
 
 class ImageGenReq(BaseModel):
     prompt: str
-    type: str = "background"  # background, npc, monster, player
+    type: str = "background"  # background, npc, monster, player, item
     npc_name: str = ""
     monster_name: str = ""
     room_context: str = ""
+    # v0.8.7: on-demand inventory item icons. item_name drives the prompt;
+    # seed makes each "new image" press a distinct re-roll (the cache key
+    # includes it, so re-rolls don't return the same picture).
+    item_name: str = ""
+    seed: int = -1
 
 
 @app.get("/api/version")
@@ -842,6 +847,25 @@ def image_generate(req: ImageGenReq):
         prompt = req.prompt or cfg["default_prompts"]["player_portrait"]
         neg = cfg["negative_prompts"]["all"]
         res = cfg["resolution"]["player_portrait"]
+    elif req.type == "item":
+        # v0.8.7: on-demand inventory item icon. The prompt is composed from a
+        # SWAPPABLE style template (data/image_gen_config.json default_prompts.
+        # item_icon, with {item} filled in) + the item name - so the art style
+        # is a mod: change the template and every item re-renders in the new
+        # style. The seed makes re-rolls distinct (it rides in the prompt, so
+        # the md5 cache key changes per roll).
+        item = (req.item_name or req.prompt or "").strip()
+        if not item:
+            return JSONResponse({"success": False, "error": "No item name given."})
+        template = cfg["default_prompts"].get(
+            "item_icon",
+            "A single {item}, centered, painted fantasy illustration, "
+            "dark fantasy item art, hand painted, clean dark background.")
+        prompt = template.replace("{item}", item)
+        if req.seed is not None and req.seed >= 0:
+            prompt += f" [variant {req.seed}]"
+        neg = cfg["negative_prompts"].get("item", cfg["negative_prompts"]["all"])
+        res = cfg["resolution"].get("item_icon", [384, 384])
     else:
         return JSONResponse({"success": False, "error": f"Unknown image type: {req.type}"})
     

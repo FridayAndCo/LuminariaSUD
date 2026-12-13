@@ -109,6 +109,16 @@
   .invrow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .invrow .qty{color:var(--dim);flex:none}
   .invrow .worn{font-size:10px;color:#9fc2dd;border:1px solid #33505f;border-radius:4px;padding:0 4px;flex:none}
+  /* v0.8.7: on-demand inventory item icons. A small slot at the head of each
+     row; empty shows a "new image" button, filled shows the painted icon. */
+  .itemicon{width:34px;height:34px;flex:none;border:1px solid #4a3d26;border-radius:4px;
+    background:#1a150d;display:inline-flex;align-items:center;justify-content:center;
+    overflow:hidden;vertical-align:middle;margin-right:6px}
+  .itemicon img{width:100%;height:100%;object-fit:cover;display:block}
+  .itemicon button{background:none;border:none;color:#8a7a52;font-size:15px;cursor:pointer;
+    padding:0;line-height:1;width:100%;height:100%}
+  .itemicon button:hover{color:var(--accent)}
+  .itemicon.busy button{opacity:.4;pointer-events:none}
   .iact{background:#241d12;border:1px solid #4a3d26;border-radius:4px;color:#c9b98a;font-size:10.5px;padding:2px 6px;cursor:pointer;flex:none;
     box-shadow:inset 0 1px 0 rgba(231,226,208,.07), inset 0 -1px 0 rgba(0,0,0,.35)}
   .iact:hover{border-color:var(--accent);color:#f0e6c8}
@@ -403,7 +413,7 @@
 let cursor = 0, polling = null, busy = false;
 let hist = [], hidx = 0;
 let _lastSnap = null;  // last snapshot for image gen NPC/monster listing
-let _imgState = {background: null, portraits: {}};  // persistent image state (v0.4.9)
+let _imgState = {background: null, portraits: {}, items: {}, itemSeeds: {}};  // persistent image state (v0.4.9; v0.8.7 adds items + itemSeeds for on-demand item icons)
 const $ = s => document.querySelector(s);
 const DIR_CMD = {North:'n', South:'s', East:'e', West:'w', Up:'u', Down:'d'};
 const COMPASS = [null,'North','Up','West','rose','East',null,'South','Down'];
@@ -540,6 +550,64 @@ function renderHud(s){
   }
   el.innerHTML = h;
 }
+// ---- v0.8.7: on-demand inventory item icons ----
+// Each item type gets a painted icon the PLAYER generates on demand ("new
+// image"), cached server-side by prompt hash. The player's chosen icon lives
+// in localStorage (_imgState.items[item] = url); a re-roll appends a variant
+// suffix server-side so "new image" always produces a fresh picture. The art
+// style is a mod: it lives in data/image_gen_config.json default_prompts.
+// item_icon and is swappable without touching this code.
+function _itemIconHtml(nm){
+  const url = (_imgState.items || {})[nm];
+  if(url){
+    return '<span class="itemicon" data-itemicon="'+esc(nm)+'" title="'+esc(nm)+' - click for a new image"><img src="'+esc(url)+'" alt="'+esc(nm)+'"></span>';
+  }
+  return '<span class="itemicon" data-itemicon="'+esc(nm)+'" title="Generate an image of '+esc(nm)+'"><button type="button" title="new image">&#10022;</button></span>';
+}
+async function _generateItemIcon(nm, slot){
+  if(slot) slot.classList.add('busy');
+  const btn = slot && slot.querySelector('button');
+  if(btn) btn.textContent = '\u00b7\u00b7\u00b7';
+  try {
+    // seed = current variant count for this item, so each press re-rolls.
+    const seed = ((_imgState.itemSeeds || {})[nm] || 0);
+    const r = await fetch('/api/image/generate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({prompt: '', type: 'item', item_name: nm, seed: seed})
+    });
+    const j = await r.json();
+    if(j.success && j.image_url){
+      _imgState.items = _imgState.items || {};
+      _imgState.items[nm] = j.image_url;
+      _imgState.itemSeeds = _imgState.itemSeeds || {};
+      _imgState.itemSeeds[nm] = seed + 1;
+      _saveImgState();
+      if(slot){
+        slot.innerHTML = '<img src="'+esc(j.image_url)+'" alt="'+esc(nm)+'">';
+        slot.title = nm + ' - click for a new image';
+        slot.classList.remove('busy');
+      }
+    } else {
+      addLine({level:'warn', text:'(Could not generate an image of '+nm+': '+(j.error||'unknown')+')'});
+      if(btn) btn.textContent = '\u2726';
+      if(slot) slot.classList.remove('busy');
+    }
+  } catch(err){
+    addLine({level:'warn', text:'(Image generation error: '+err.message+')'});
+    if(btn) btn.textContent = '\u2726';
+    if(slot) slot.classList.remove('busy');
+  }
+}
+// Click handling: clicking an item icon slot generates (empty) or re-rolls (filled).
+document.addEventListener('click', e=>{
+  const slot = e.target.closest && e.target.closest('[data-itemicon]'); if(!slot) return;
+  if(ROLE!=='P1') return;
+  const nm = slot.dataset.itemicon;
+  if(slot.classList.contains('busy')) return;
+  _generateItemIcon(nm, slot);
+});
+
 function renderInv(s){
   const el = $('#invbody'); if(!el) return;
   const p = s.player || {};
@@ -549,7 +617,8 @@ function renderInv(s){
   if(!inv.length){ h += '<div class="invempty">Your pack is empty.</div>'; }
   inv.forEach(it=>{
     const nm = it.name;
-    h += '<div class="invrow"><span class="nm" title="'+esc(nm)+'">'+esc(nm)+'</span>';
+    h += '<div class="invrow">' + _itemIconHtml(nm);
+    h += '<span class="nm" title="'+esc(nm)+'">'+esc(nm)+'</span>';
     if(wornNames[nm]) h += '<span class="worn">worn</span>';
     if(it.qty>1) h += '<span class="qty">\u00d7'+it.qty+'</span>';
     h += '<button class="iact" data-act="use" data-item="'+esc(nm)+'">Use</button>';
@@ -585,7 +654,8 @@ function renderHaul(s){
   if(!haul.length){ h += '<div class="invempty">It\'s empty. Load it from your pack.</div>'; }
   haul.forEach(it=>{
     const nm = it.name;
-    h += '<div class="invrow"><span class="nm" title="'+esc(nm)+'">'+esc(nm)+'</span>';
+    h += '<div class="invrow">' + _itemIconHtml(nm);
+    h += '<span class="nm" title="'+esc(nm)+'">'+esc(nm)+'</span>';
     if(it.qty>1) h += '<span class="qty">\u00d7'+it.qty+'</span>';
     h += '<button class="iact" data-haul="unload" data-item="'+esc(nm)+'">Unload</button></div>';
   });
@@ -1093,6 +1163,10 @@ function _pruneDeadImg(url){
   if(_imgState.background === url){ _imgState.background = null; changed = true; }
   for(const k of Object.keys(_imgState.portraits || {})){
     if(_imgState.portraits[k] === url){ delete _imgState.portraits[k]; changed = true; }
+  }
+  // v0.8.7: item icons live in the same dead-URL blast radius.
+  for(const k of Object.keys(_imgState.items || {})){
+    if(_imgState.items[k] === url){ delete _imgState.items[k]; changed = true; }
   }
   if(changed) _saveImgState();
 }
