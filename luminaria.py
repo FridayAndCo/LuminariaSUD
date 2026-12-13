@@ -2592,7 +2592,7 @@ class Game:
                      f"(you may keep {cap - len(current)} more, {cap} total):"]
             for r, rate in self.HIRE_ROLES.items():
                 cut = self._hire_cut_pct(r)
-                cut_txt = f" (keeps {cut} of their pay)" if cut else ""
+                cut_txt = f" (keeps {cut}% of the gold you find)" if cut else ""
                 lines.append(f"  hire {r} - {rate} gp{cut_txt}")
             for line in lines:
                 ui.say(line)
@@ -2634,7 +2634,7 @@ class Game:
         lines.append("Trades you can hire at a barracks:")
         for r, rate in self.HIRE_ROLES.items():
             cut = self._hire_cut_pct(r)
-            cut_txt = f" (keeps {cut} of their pay)" if cut else ""
+            cut_txt = f" (keeps {cut}% of the gold you find)" if cut else ""
             lines.append(f"  hire {r} - {rate} gp{cut_txt}")
         lines.append("")
         lines.append("Type 'hire <role>' at a barracks to take one on, "

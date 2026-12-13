@@ -5583,8 +5583,8 @@ class GameEngine:
         if cut:
             pct = cut * 100
             pct_txt = f"{int(round(pct))}%" if abs(pct - round(pct)) < 1e-6 else f"{pct:g}%"
-            msg += (f" {hireling['name']} keeps {pct_txt} of the gold they help "
-                    f"earn - the rest is yours.")
+            msg += (f" {hireling['name']} keeps {pct_txt} of the gold you find "
+                    f"- the rest is yours.")
         return {"success": True,
                 "hireling": hireling,
                 "message": msg}
