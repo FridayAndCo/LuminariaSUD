@@ -527,6 +527,17 @@ NPC_ROOM_BY_NAME = {npc.name: rid for rid, npc in NPC_REGISTRY.items()}
 # deterministically, so quests survive reload and need no LLM to adjudicate.
 _quests_doc = _load_json("quests.json", {})
 QUEST_TEMPLATES = _quests_doc.get("quests", [])
+
+# v0.8.9: procedural quest generation. The hardcoded social/explore tier was
+# removed from quests.json (only the Memory Stone main-arc spine remains as a
+# fixed template); the generator composes objectives from mechanics the game
+# already ships, scaled to the player's real progress. See quests_gen.py.
+try:
+    import quests_gen as _quests_gen
+    _QUEST_CONTENT = _quests_gen.load_content(DATA_DIR)
+except Exception:
+    _quests_gen = None
+    _QUEST_CONTENT = {}
 QUEST_SETTINGS = {
     "virtue_reward": 5,
     "abandon_penalty": 5,
@@ -8737,6 +8748,8 @@ class GameEngine:
             return f"Slay {step.get('count', 1)} x {step['monster']}"
         if step.get("item"):
             return f"Bring {step.get('qty', 1)} x {step['item']}"
+        if step.get("min_depth"):
+            return f"Delve to dungeon level {abs(int(step['min_depth']))}"
         if step.get("rooms"):
             return "Visit: " + ", ".join(step["rooms"])
         if step.get("npcs"):
@@ -8745,6 +8758,36 @@ class GameEngine:
             return "Make a decision: " + " | ".join(
                 str(o.get("option")) for o in step["choices"])
         return "Complete the task"
+
+    def _quest_depth_reached(self, target_z):
+        """True if the player has stood at or below target_z (z<0 = deeper).
+        Checks the virtue ledger's recorded floors AND the current position,
+        so a depth objective is reliable no matter how the player arrived
+        (walk, teleport, displacement)."""
+        target = int(target_z)
+        pos = self.player.data.get("position") or {}
+        if int(pos.get("z", 0)) <= target:
+            return True
+        for f in self._virtue_ledger().get("floors", []):
+            try:
+                if int(f) <= target:
+                    return True
+            except (ValueError, TypeError):
+                pass
+        return False
+
+    def _record_current_floor(self):
+        """Record the floor the player currently stands on in the virtue
+        ledger (additive; no virtue awarded here - that is _execute_move's
+        job for the 'new floor' discovery). Called from check_quest_completion
+        so depth-objective quests see the player's depth reliably."""
+        pos = self.player.data.get("position") or {}
+        z = int(pos.get("z", 0))
+        if z >= 0:
+            return
+        led = self._virtue_ledger()
+        if z not in led["floors"]:
+            led["floors"].append(z)
 
     def _quest_sub_progress(self, q, step):
         """Progress for one step. Items count the pack; visit steps count the
@@ -8755,6 +8798,13 @@ class GameEngine:
             return min(int(have), int(step.get("qty", 1)))
         if step.get("rooms"):
             return len(step.get("visited", []))
+        if step.get("min_depth"):
+            # A depth objective is met once the player has stood at or below
+            # the target level. Tracked live off the virtue ledger's floor
+            # list (every floor entered is recorded there) so it survives
+            # leaving the level; falls back to the current position.
+            reached = self._quest_depth_reached(int(step["min_depth"]))
+            return 1 if reached else 0
         if step.get("choices"):
             return self._quest_sub_need(step) if step.get("chosen") else 0
         return int(step.get("progress", 0))
@@ -8764,6 +8814,8 @@ class GameEngine:
         """The required count for one step."""
         if step.get("rooms"):
             return len(step["rooms"])
+        if step.get("min_depth"):
+            return 1
         if step.get("choices"):
             return 1
         return int(step.get("count") or step.get("qty") or 1)
@@ -8823,15 +8875,29 @@ class GameEngine:
         return False
 
     def quest_candidates(self, npc_name):
-        """Templates this NPC may offer right now: their own or 'any', minus
-        the active quest, minus recently done/abandoned, minus what they
-        offered and was declined today."""
+        """What this NPC may offer right now. Two sources, blended:
+
+        1. FIXED templates (quests.json) - the Memory Stone main-arc spine and
+           any other hand-written quest. Giver-locked; honour the once/cooldown
+           rules as before.
+        2. PROCEDURAL quests (quests_gen) - composed on the fly from mechanics
+           the game ships, scaled to the player's real progress. Any NPC can
+           carry one (the giver is baked into the generated quest), so the
+           quest stream never runs dry and always points at content the player
+           has not yet seen.
+
+        The procedural quest is generated deterministically from
+        (seed, npc, day) so the same citizen offers the same errand on the same
+        day (replay-stable, testable). Cooldown/decline/active gates apply to
+        both sources."""
         qb = self._quest_book()
         active_id = (qb.get("active") or {}).get("id")
         today = self.player.data.get("time", {}).get("day", 1)
         declined_today = {d.get("id") for d in qb.get("declined", [])
                           if d.get("npc") == npc_name and int(d.get("day", 0)) == today}
         out = []
+
+        # --- 1. fixed templates (Memory Stone spine, etc.) ---------------
         for t in QUEST_TEMPLATES:
             if t.get("giver") not in (npc_name, "any"):
                 continue
@@ -8839,12 +8905,47 @@ class GameEngine:
                 continue
             if t.get("id") in declined_today:
                 continue
-            # Once-only quests (e.g. a one-shot rumor chain) are never offered
-            # again after completion - they live in completed_once forever.
             if t.get("once") and t.get("id") in qb.get("completed_once", []):
                 continue
             out.append(t)
+
+        # --- 2. one procedural quest for this (npc, day) -----------------
+        proc = self._procedural_candidate(npc_name, today, active_id, qb, declined_today)
+        if proc:
+            out.append(proc)
         return out
+
+    def _procedural_candidate(self, npc_name, today, active_id, qb, declined_today):
+        """Generate (or fetch the cached) procedural quest for this citizen
+        today. Deterministic on (seed, npc, day); skipped if it collides with
+        the active quest, is on cooldown, or was declined today."""
+        if _quests_gen is None or not _QUEST_CONTENT:
+            return None
+        seed_key = f"{self.world.seed}|proc|{npc_name}|{today}"
+        rng = random.Random(seed_key)
+        # Avoid repeating the last completed family for variety.
+        avoid = ()
+        recent = qb.get("recent", [])
+        if recent:
+            last_arch = (recent[-1] or {}).get("archetype")
+            if last_arch:
+                avoid = (last_arch,)
+        try:
+            q = _quests_gen.generate_quest(
+                _QUEST_CONTENT, self.player.data, self.world,
+                rng=rng, avoid_families=avoid)
+        except Exception:
+            return None
+        if not q:
+            return None
+        q["archetype"] = q.get("archetype", "task")
+        # record archetype on the recent list so variety-avoidance can read it
+        qid = q.get("id")
+        if qid == active_id or self._quest_on_cooldown(qb, qid):
+            return None
+        if qid in declined_today:
+            return None
+        return q
 
     def _quest_can_offer(self, qb, npc_name):
         """Global rate gate: a citizen only makes a NEW offer if the last offer
@@ -8905,7 +9006,7 @@ class GameEngine:
         step; multi (subs) = one step per sub."""
         if objective.get("subs"):
             return [dict(s) for s in objective["subs"]]
-        if any(objective.get(k) for k in ("monster", "item", "rooms", "npcs", "choices")):
+        if any(objective.get(k) for k in ("monster", "item", "rooms", "npcs", "choices", "min_depth")):
             return [dict(objective)]
         return []
 
@@ -9007,6 +9108,7 @@ class GameEngine:
         qb["pending"] = None
         today = self.player.data.get("time", {}).get("day", 1)
         qb.setdefault("recent", []).append({"id": q.get("id"), "end": "abandoned",
+                                            "archetype": q.get("archetype"),
                                             "day": today})
         del qb["recent"][:-20]
         penalty = int(QUEST_SETTINGS.get("abandon_penalty", 5))
@@ -9091,6 +9193,7 @@ class GameEngine:
         # Visit (explore) steps: mark a room met the moment the player stands
         # in it (checked after every command, so it's the current position).
         pos = self.player.data["position"]
+        self._record_current_floor()
         here = self._room_name(f"{pos['x']}_{pos['y']}_{pos['z']}")
         for s in steps:
             if s.get("rooms") and here in s["rooms"] and here not in s.get("visited", []):
@@ -9113,6 +9216,7 @@ class GameEngine:
         qb["declined"] = []
         today = self.player.data.get("time", {}).get("day", 1)
         qb.setdefault("recent", []).append({"id": q.get("id"), "end": "done",
+                                            "archetype": q.get("archetype"),
                                             "day": today})
         del qb["recent"][:-20]
         # Once-only quests are recorded permanently so they are never offered
