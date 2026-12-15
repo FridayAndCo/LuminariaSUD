@@ -613,6 +613,26 @@ class Game:
                 else:
                     ui.debug(f"improvise phase 3 - could not consume "
                              f"{item_name!r}: {res.get('message')}")
+        # v0.8.12: THE ENGINE IS AUTHORITATIVE. A small model can ignore the
+        # tool schema and just NARRATE a mechanical outcome ("DEX check +2, the
+        # reinforcement holds!") without ever calling interact_environment /
+        # clear_obstacle - fabricating a roll the engine never made. When the
+        # room has an obstacle to resolve and the loop called NO engine tool,
+        # the prose is not trustworthy: discard it and resolve the moment with
+        # the engine's own interact_environment (which has keyword stat fallbacks
+        # and rolls the real die). This also catches a bare refusal ("I'm sorry,
+        # but I cannot respond...") - no tool ran, so we fall back too.
+        _called_engine = any(
+            _line.split("(")[0].strip() in ("interact_environment", "clear_obstacle")
+            for _line in log)
+        _room_has_obstacle = bool(self._room().get("obstacles"))
+        if _room_has_obstacle and not _called_engine:
+            ui.debug("improvise - LLM did not engage the engine on an obstacle; "
+                     "falling back to engine resolution")
+            fb = self.eng.resolve_obstacle_attempt(focus, player=actor)
+            ui.narration(fb["message"])
+            self.last_narration = fb["message"]
+            return
         if text:
             ui.narration(text)
             self.last_narration = text

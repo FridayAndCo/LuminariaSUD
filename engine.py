@@ -2796,6 +2796,9 @@ class WorldMap:
             for z in wiped_z:
                 key = f"main:{z}"
                 self.floor_salts[key] = self.floor_salts.get(key, 0) + 1
+            # v0.8.11: the regenerated floor is a fresh layout - forget the old
+            # minimap memory of these floors so they start fogged again.
+            self.clear_seen_floors("dungeon", wiped_z)
             self.wipe_floors(-depth)
         # Every Dungeon POI: delete its cached floors at depth >= `depth` so they
         # regenerate fresh on the next visit (via _ensure_poi_floor).
@@ -2814,6 +2817,9 @@ class WorldMap:
                 for z in wiped_z:
                     salkey = f"{pid}:{z}"
                     self.floor_salts[salkey] = self.floor_salts.get(salkey, 0) + 1
+                # v0.8.11: forget the old minimap memory of this POI's wiped
+                # floors so the regenerated layout starts fogged again.
+                self.clear_seen_floors(f"poi:{pid}", wiped_z)
                 for k in keys:
                     del rooms[k]
                 reset_pois += 1
@@ -3628,6 +3634,21 @@ class WorldMap:
             return False
         lst.append(room_id)
         return True
+
+    def clear_seen_floors(self, frame, depths):
+        """v0.8.11: forget the minimap memory of one or more floors of a frame.
+        When a dungeon floor regenerates (a death wipe bumps its salt and deletes
+        its rooms), the old layout's seen room-ids are stale - the map would keep
+        drawing rooms that no longer exist. Drop the seen entry for each wiped
+        (frame, z) so the regenerated floor starts fogged again. Returns the
+        number of seen keys cleared."""
+        cleared = 0
+        for z in depths:
+            key = f"{frame}|{z}"
+            if key in self.seen:
+                del self.seen[key]
+                cleared += 1
+        return cleared
 
 # --------------------------------------------------------------------------- #
 # Game engine
@@ -10311,6 +10332,29 @@ class GameEngine:
             return (f"Check: {action} using {stat} {bonus_note} against DC {dc} failed ({roll}). "
                     f"The {obstacle} gives way! You fall {fall} damage and land in {where}." + wet_note)
         return (f"Check: {action} using {stat} {bonus_note} against DC {dc} failed ({roll}). The obstacle still blocks the way." + wet_note)
+
+    def resolve_obstacle_attempt(self, action, player=None, direction=None):
+        """v0.8.12: an authoritative obstacle resolution that ROLLS and CLEARS on
+        success in one call. This is the engine-side fallback for when the
+        improvise LLM narrates a mechanical outcome without calling any tool -
+        the engine, not the model, decides success and removes the obstacle.
+        Returns {"success": bool, "message": str}. Reuses interact_environment's
+        roll (stat keyword fallback + idea_bonus 0) and clear_obstacle's
+        success path (edge promotion + Virtue), so the outcome is identical to a
+        properly tool-driven resolution."""
+        p = player if player is not None else self.player
+        # The roll + side effects (fall damage, wet) live in interact_environment;
+        # its prose flags success/failure. Re-run the roll here is NOT done -
+        # instead we call interact_environment once and read its verdict, then
+        # clear on success. (interact_environment is the single source of the
+        # roll; calling it twice would double-roll.)
+        result = str(self.interact_environment(action, None, 0, p, direction))
+        succeeded = ("succeeded" in result and "SUCCESS" in result)
+        if succeeded:
+            clear_msg = self.clear_obstacle(None, p, direction)
+            if "cleared" in clear_msg:
+                return {"success": True, "message": result}
+        return {"success": succeeded, "message": result}
 
     def clear_obstacle(self, obstacle_name=None, player=None, direction=None):
         p = player if player is not None else self.player
