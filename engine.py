@@ -1302,6 +1302,14 @@ def default_player_data():
         "item_ages": {},
         "virtue": 0, "gold": 100, "status_effects": [],
         "virtue_ledger": {"day": 0, "last_stand": 0, "floors": []},
+        # v0.8.13: floors the player has EVER explored, keyed by frame+depth
+        # (e.g. "dungeon|-3", "poi:xyz|-2"). This is the persistent "have I been
+        # here" memory that gates the +1 new-floor virtue - it is NOT wiped by
+        # conferring with Lord Raika (whose ledger counts deeds since the last
+        # audience) and only resets when a floor REGENERATES (a death) or on a
+        # full world reset. Without it, re-diving an already-cleared level paid
+        # the bonus again every day.
+        "explored_floors": [],
         # A fresh torch starts lit and burns for TORCH_BURN_TICKS world ticks
         # (was 0, which left a newly-equipped torch dark until re-fuelled).
         "light_fuel": {"torch": TORCH_BURN_TICKS, "lantern": 0},
@@ -1473,6 +1481,17 @@ class PlayerState:
             if isinstance(led, dict):
                 led["floors"] = []
                 led["last_stand"] = 0
+            # v0.8.13: a dungeon death regenerates levels D+deeper on ALL dungeons
+            # (main + every POI), so those floors are NEW layouts - forget that the
+            # player ever explored them, so re-descending can earn the +1 again.
+            # Shallow floors (layout unchanged) keep their explored memory.
+            if in_dungeon and death_z < 0:
+                _death_depth = abs(death_z)
+                _ef = self.data.get("explored_floors")
+                if isinstance(_ef, list):
+                    self.data["explored_floors"] = [
+                        k for k in _ef
+                        if not self.engine._explored_key_depth(k) >= _death_depth]
             if self.data["gold"] < 100:
                 self.data["gold"] = 100
             self.refresh_derived_stats()
@@ -1497,6 +1516,14 @@ class PlayerState:
 
     def update_satiety(self, amount):
         self.data["satiety"] = max(0, min(self.data["max_satiety"], self.data["satiety"] + amount))
+        # v0.8.13: clear the Starving flag the moment the tank is above empty.
+        # It used to be added when satiety hit 0 but never removed, so eating
+        # stopped the HP drain yet the "Starving" status lingered on the HUD
+        # forever. Any refill (a meal, a ration, sleep) that lifts you off 0
+        # resolves it here, in one place, for every eating path.
+        if self.data["satiety"] > 0 and "Starving" in self.data.get("status_effects", []):
+            self.data["status_effects"] = [
+                e for e in self.data["status_effects"] if e != "Starving"]
         # Time passes when the body spends itself. Eating refills the tank;
         # it never turns the clock back.
         if amount < 0 and self.engine:
@@ -4473,9 +4500,21 @@ class GameEngine:
                 self.player.update_hp(-1)
             nz = res.get("position", {}).get("z", 0)
             if nz < 0:
+                # v0.8.13: gate the +1 new-floor virtue on the PERSISTENT
+                # explored_floors memory (frame+depth), NOT the virtue ledger's
+                # transient 'floors' list - confer() resets that list, which used
+                # to let a re-dive of an already-cleared level pay the bonus again
+                # every day. The transient list is still kept in sync for
+                # confer()'s deeds count and quest depth tracking.
+                _pos = res.get("position", {})
+                _fkey = self._floor_frame_key(
+                    _pos.get("x", 0), _pos.get("y", 0), nz)
                 led = self._virtue_ledger()
                 if nz not in led["floors"]:
                     led["floors"].append(nz)
+                ef = self._explored_floors()
+                if _fkey not in ef:
+                    ef.append(_fkey)
                     self.player.update_virtue(1)
                     res["new_floor"] = True
             np_ = res.get("position", {})
@@ -6047,25 +6086,30 @@ class GameEngine:
         p.save()
 
     def _tick_poison_clock(self):
-        """v0.7.20: burn the poison arc down on the WORLD clock as well as in
-        combat rounds. The combat tick (_tick_poison) deals the damage and
-        counts rounds, but if combat ends early (e.g. a 1-HP monster dies
-        fast) nothing was ever ticking the duration down again - the
-        'Poisoned' flag could linger on the HUD forever. This world-clock
-        burn-down guarantees the venom always works itself out. No damage
-        here (the combat tick owns the damage); it just counts down and
-        clears the flag at zero. Returns a message when the poison ends,
-        else None."""
+        """Burn the poison arc down on the WORLD clock as well as in combat
+        rounds, DEALING DAMAGE each tick (v0.8.13: the world-clock tick used to
+        only count down silently - poison taken from a trap and carried while
+        exploring never hurt you, which read as 'the poison is not ticking').
+        The combat tick (_tick_poison) deals the same 1 damage per round; this
+        makes the venom lethal (and visible) whether you are in a fight or
+        walking the halls. If combat ends early nothing was ticking the
+        duration down - this guarantees the venom always works itself out (or
+        kills you). Returns a message describing the tick, else None."""
         p = self.player.data
         if "Poisoned" not in p.get("status_effects", []):
             return None
+        damage = 1
+        hp_result = self.player.update_hp(-damage)
+        if isinstance(hp_result, str):  # died from the poison
+            self._clear_poison()
+            return "The poison finishes you. (-1 HP)"
         duration = int(p.get("poison_duration", 1)) - 1
-        if duration > 0:
-            p["poison_duration"] = duration
-            self.player.save()
-            return None
-        self._clear_poison()
-        return "The last of the venom burns through you and is spent. (Poisoned resolved)"
+        if duration <= 0:
+            self._clear_poison()
+            return f"The poison burns through you and fades. (-1 HP)"
+        p["poison_duration"] = duration
+        self.player.save()
+        return f"The venom courses through you. (-1 HP, {duration} tick(s) left)"
 
     def _disease_progress(self):
         """(elapsed, total) of the disease recovery arc, or (0, 0) if healthy.
@@ -8810,6 +8854,36 @@ class GameEngine:
         led = self._virtue_ledger()
         if z not in led["floors"]:
             led["floors"].append(z)
+
+    def _explored_floors(self):
+        """v0.8.13: the persistent set of frame+depth keys the player has EVER
+        explored (the 'have I been here' memory for the +1 new-floor virtue).
+        Distinct from the virtue ledger's transient 'floors' list (a deeds-since-
+        last-audience counter that confer() resets). Stored as a list on the
+        player save; normalized to a list here."""
+        ef = self.player.data.get("explored_floors")
+        if not isinstance(ef, list):
+            ef = []
+            self.player.data["explored_floors"] = ef
+        return ef
+
+    def _floor_frame_key(self, x, y, z):
+        """v0.8.13: a stable key for a dungeon floor across the main dungeon and
+        every Dungeon POI, so level 3 of one is not confused with level 3 of
+        another. Mirrors WorldMap.frame_key_for but lives on the player save."""
+        if self.world.active_poi:
+            return f"poi:{self.world.active_poi}|{z}"
+        return f"dungeon|{z}"
+
+    @staticmethod
+    def _explored_key_depth(key):
+        """v0.8.13: the absolute depth of an explored_floors key ("dungeon|-3"
+        or "poi:xyz|-3" -> 3). Returns a large number for an unparseable key so
+        it is never accidentally dropped by the death cleanup."""
+        try:
+            return abs(int(str(key).rsplit("|", 1)[-1]))
+        except (ValueError, TypeError):
+            return 10 ** 9
 
     def _quest_sub_progress(self, q, step):
         """Progress for one step. Items count the pack; visit steps count the
