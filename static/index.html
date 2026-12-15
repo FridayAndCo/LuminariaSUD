@@ -316,12 +316,22 @@
   #musicbtn.on{color:var(--accent);border-color:var(--accent);
     text-shadow:0 0 8px rgba(212,175,94,.4)}
   #musicvol{width:70px;accent-color:var(--accent);cursor:pointer}
+  /* --- minimap (v0.8.8) --- */
+  #minimapbtn{background:none;border:1px solid var(--border);color:var(--dim);
+    font:inherit;font-size:13px;cursor:pointer;padding:2px 10px;border-radius:3px;
+    letter-spacing:.05em;transition:color .2s,border-color .2s}
+  #minimapbtn:hover{color:#f0e6c8;border-color:var(--accent)}
+  #minimapbtn.on{color:var(--accent);border-color:var(--accent);
+    text-shadow:0 0 8px rgba(212,175,94,.4)}
+  #minimappanel{margin-top:4px}
+  #minimapcanvas{display:block;margin:6px auto 0;background:rgba(12,9,6,.6);
+    border:1px solid var(--border);border-radius:4px}
 </style>
 </head>
 <body>
 <div id="page-bg"></div>
 <div class="wrap">
-  <header><h1>LUMINARIA</h1><span class="sub">the city that forgets itself</span><span id="busydot" title="the game is working"></span><span id="clock" class="sub" style="margin-left:auto"></span><span id="modebadge" class="sub"></span><span id="musicwrap" class="sub"><button id="musicbtn" type="button" title="procedural music">♪ off</button><input id="musicvol" type="range" min="0" max="100" value="50" title="music volume"></span><span class="sub">v0.8.7</span></header>
+  <header><h1>LUMINARIA</h1><span class="sub">the city that forgets itself</span><span id="busydot" title="the game is working"></span><span id="clock" class="sub" style="margin-left:auto"></span><span id="modebadge" class="sub"></span><span id="mmwrap" class="sub"><button id="minimapbtn" type="button" title="minimap">map on</button></span><span id="musicwrap" class="sub"><button id="musicbtn" type="button" title="procedural music">♪ off</button><input id="musicvol" type="range" min="0" max="100" value="50" title="music volume"></span><span class="sub">v0.8.8</span></header>
   <div id="left">
     <div id="room" class="panel"><h2>Room</h2><div id="roombadge" style="display:none"></div><div id="roomstatus" style="display:none"></div><div id="roombody"></div></div>
     <div id="inv" class="panel"><h2>Inventory</h2><div id="invbody"></div></div>
@@ -331,7 +341,7 @@
   </div>
   <div id="log" class="panel"></div>
   <div id="busybadge"><span class="bdot"></span>Working&hellip;</div>
-  <div id="actions" class="panel"><h2>Actions</h2><div id="actionsbody"></div></div>
+  <div id="actions" class="panel"><h2>Actions</h2><div id="actionsbody"></div><div id="minimappanel"><div class="clabel" style="margin-top:14px">Map</div><canvas id="minimapcanvas" width="204" height="204"></canvas><div id="minimaplegend" class="sub" style="margin-top:6px;font-size:11px"></div></div></div>
   <div id="imgpanel" class="panel"><h2>Image Generation</h2><div id="imgbody">
     <button id="imgbg" class="imgbtn">Generate Background</button>
     <button id="imgnpc" class="imgbtn">Generate NPC</button>
@@ -431,6 +441,54 @@
 </div>
 
 <script>
+// ---- OpenLumara module adapter (v0.8.8) ----
+// When this page is served by the OpenLumara harness (as the luminaria
+// module's webui extension, at /ext-assets/luminaria/...), the game API
+// lives under /api/ext/luminaria/... and every response arrives wrapped
+// in the harness's {data, success} envelope. This adapter rewrites fetch
+// URLs and unwraps the envelope so the rest of the UI works identically
+// in both standalone and module mode. Served standalone (api.py at /),
+// this is a complete no-op.
+window.__LUM_EXT__ = (function(){
+  if (location.pathname.indexOf('/ext-assets/luminaria/') < 0) return null;
+  console.log('[luminaria] OpenLumara module adapter ACTIVE (page build 2026-12-14b)');
+  var API = '/api/ext/luminaria';
+  var origFetch = window.fetch.bind(window);
+  window.fetch = async function(url, opts){
+    if (typeof url === 'string' && url.indexOf('/api/') === 0) {
+      url = API + url.slice(4);
+      // the harness's auth middleware refuses every /api request without
+      // this CSRF header (its own frontend adds it via a global fetch gate;
+      // this page lives in its own tab, so the adapter adds it here)
+      opts = opts || {};
+      var h = new Headers(opts.headers || {});
+      h.set('x-openlumara', '1');
+      opts.headers = h;
+    }
+    var r = await origFetch(url, opts);
+    // module-mode diagnostics: surface refused requests in the game log so
+    // the exact failure is visible in the tab (harness 403/401/404 etc.)
+    if (r.status >= 400 && url.indexOf('/api/') === 0) {
+      var body = '';
+      try { body = (await r.clone().text()).slice(0, 200); } catch(e2) {}
+      addLine({level:'warn', text:'(module: ' + url + ' -> ' + r.status + ' ' + body + ')'});
+    }
+    var ct = (r.headers.get('content-type') || '');
+    if (ct.indexOf('application/json') < 0) return r;
+    var j; try { j = await r.clone().json(); } catch(e){ return r; }
+    if (j && typeof j === 'object' && !Array.isArray(j)
+        && Object.keys(j).length === 2 && 'data' in j && 'success' in j) {
+      var d = j.data;
+      // map the module's busy signal back to the 409 the command UI expects
+      if (url.indexOf('/command') >= 0 && d && typeof d === 'object' && d.busy)
+        return new Response('', {status: 409});
+      return new Response(JSON.stringify(d),
+        {status: r.status, headers: {'Content-Type': 'application/json'}});
+    }
+    return r;
+  };
+  return API;
+})();
 let cursor = 0, polling = null, busy = false;
 let hist = [], hidx = 0;
 let _lastSnap = null;  // last snapshot for image gen NPC/monster listing
@@ -1031,7 +1089,7 @@ $('#lstart').onclick = async ()=>{
   try {
     const r = await fetch('/api/mode',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({mode:lsel.mode, party_size:lsel.size})});
-    if(!r.ok){ const j=await r.json().catch(()=>({})); err.textContent = j.detail||('start failed ('+r.status+')'); return; }
+    if(!r.ok){ const t=await r.text().catch(()=>''); let msg=''; try{ const j=JSON.parse(t); msg=(j&&typeof j==='object'&&j.detail)||(typeof j==='string'?j:''); }catch(e){ msg=t; } err.textContent = msg||('start failed ('+r.status+')'); return; }
     const j = await r.json();
     MODE = j.mode; ROLE = lsel.role;
     if(MODE==='multi') document.body.classList.add('multi');
@@ -1257,6 +1315,20 @@ function _guardItemIconImgs(container){
   container.querySelectorAll('.itemicon img').forEach(img => _guardPortraitImg(img));
 }
 _loadImgState();
+// v0.8.8 (OpenLumara module): image URLs cached from standalone mode
+// (/images/...) do not resolve inside the harness - remap them to the
+// module's image asset mount.
+if (window.__LUM_EXT__) {
+  (function(){
+    var remap = function(u){ return (typeof u === 'string' && u.indexOf('/images/') === 0)
+      ? '/ext-assets/luminaria/images/' + u.slice(8) : u; };
+    if (_imgState.background) _imgState.background = remap(_imgState.background);
+    for (var k in _imgState.portraits) _imgState.portraits[k] = remap(_imgState.portraits[k]);
+    for (var k2 in _imgState.items) _imgState.items[k2] = remap(_imgState.items[k2]);
+    for (var k3 in _imgState.backgrounds) _imgState.backgrounds[k3] = remap(_imgState.backgrounds[k3]);
+    _saveImgState();
+  })();
+}
 
 // v0.7.0: restore the Debug-mode preference (default OFF = Standard view).
 try { _debugMode = localStorage.getItem('luminaria_debug') === '1'; } catch(e){}
@@ -1503,6 +1575,7 @@ function _detectSfxEvents(s){
 renderSnapshot = function(s){
   _origRenderSnapshot(s);
   _detectSfxEvents(s);
+  _renderMinimap(s);
   // v0.8.7: auto-apply a cached background when the room/floor changes.
   // Dungeon floors key by depth (one image per level); town/overworld rooms
   // key by room id. If the new place has a cached background, restore it
@@ -1555,8 +1628,195 @@ function _autoApplyBackground(s){
     _applyBackground(null);
   }
 }
+// ---------------------------------------------------------------------------
+// v0.8.8: optional minimap. ON by default (persisted in localStorage).
+// The canvas draws the server-built fog-of-war payload from the snapshot
+// verbatim - the client never sees unvisited rooms because the payload never
+// contains them. Change-detection skips the redraw on identical polls (the
+// poll runs every ~700ms); a room-change pulse animates once per new room.
+// ---------------------------------------------------------------------------
+let _mmOn = true;
+try { _mmOn = localStorage.getItem('lum_minimap') !== '0'; } catch(e){}
+let _mmLastPayload = null;
+let _mmLastKey = null;
+let _mmLastCenter = null;
+let _mmPulseStart = 0;
+
+const _MM_TERRAIN = {
+  'Plains': '#5d6b42', 'Hills': '#7d6b4a', 'Forest': '#3d5237',
+  'Marsh': '#4a6266', 'Mountain Pass': '#6e6e78'
+};
+
+function _mmToggle(on){
+  _mmOn = on;
+  try { localStorage.setItem('lum_minimap', on ? '1' : '0'); } catch(e){}
+  const btn = document.getElementById('minimapbtn');
+  const panel = document.getElementById('minimappanel');
+  if(btn){ btn.textContent = on ? 'map on' : 'map off'; btn.classList.toggle('on', on); }
+  if(panel) panel.style.display = on ? '' : 'none';
+  if(on){ _mmLastKey = null; _mmDraw(_mmLastPayload); }
+}
+
+function _renderMinimap(s){
+  const p = s && s.minimap;
+  if(!p) return;
+  _mmLastPayload = p;
+  if(!_mmOn) return;
+  const key = JSON.stringify(p);
+  if(key === _mmLastKey) return;          // unchanged: skip the redraw
+  _mmLastKey = key;
+  const c = p.center || {};
+  const prev = _mmLastCenter;
+  if(prev && (prev.x !== c.x || prev.y !== c.y || prev.frame !== p.frame || prev.z !== p.z)){
+    _mmPulseStart = performance.now();    // room-change pulse (Tier B, bundled)
+    _mmPulseLoop();
+  }
+  _mmLastCenter = {x: c.x, y: c.y, frame: p.frame, z: p.z};
+  _mmDraw(p);
+  _mmLegend(p);
+}
+
+function _mmPulseLoop(){
+  const t = performance.now() - _mmPulseStart;
+  if(t < 700 && _mmOn && _mmLastPayload){
+    _mmDraw(_mmLastPayload);
+    requestAnimationFrame(_mmPulseLoop);
+  }
+}
+
+function _mmLegend(p){
+  const el = document.getElementById('minimaplegend');
+  if(!el) return;
+  const cur = p.current || {};
+  let head = p.label || '';
+  if(cur.num != null) head += ' - Chamber ' + cur.num;
+  const legend = p.frame === 'overworld'
+    ? '. plains  h hills  f forest  w marsh  M mountain  = road  ! site'
+    : '. seen  ^ up  v down  % up+down  - stub (unexplored way)';
+  el.textContent = head + '  |  ' + legend;
+}
+
+function _mmDraw(p){
+  const canvas = document.getElementById('minimapcanvas');
+  if(!canvas || !p) return;
+  const ctx = canvas.getContext('2d');
+  if(!ctx) return;
+  const dpr = window.devicePixelRatio || 1;
+  const W = 204, H = 204;   // fits the 232px Actions column
+  if(canvas.width !== Math.round(W * dpr)){
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
+    canvas.style.width = W + 'px';
+    canvas.style.height = H + 'px';
+  }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const r = p.radius || 5;
+  const n = 2 * r + 1;
+  const cell = Math.floor((W - 8) / n);
+  const ox = Math.floor((W - cell * n) / 2);
+  const oy = Math.floor((H - cell * n) / 2);
+  const cx = p.center.x, cy = p.center.y;
+  const colOf = function(x){ return ox + (x - (cx - r)) * cell + cell / 2; };
+  const rowOf = function(y){ return oy + ((cy + r) - y) * cell + cell / 2; };
+
+  if(p.frame === 'overworld'){
+    for(const c of p.cells){
+      const x = colOf(c.x), y = rowOf(c.y);
+      let color = _MM_TERRAIN[c.terrain] || '#555555';
+      if(c.road) color = '#8a6a42';
+      if(c.site) color = '#d4af5e';
+      ctx.fillStyle = color;
+      ctx.fillRect(x - cell/2 + 1, y - cell/2 + 1, cell - 2, cell - 2);
+      if(c.x === cx && c.y === cy){
+        ctx.fillStyle = '#f0e6c8';
+        ctx.font = 'bold ' + Math.floor(cell * 0.8) + 'px monospace';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('@', x, y + 1);
+      }
+    }
+  } else {
+    // Edges first (under the room squares).
+    for(const c of p.cells){
+      const edges = c.edges || {};
+      const x = colOf(c.x), y = rowOf(c.y);
+      ctx.lineWidth = 2;
+      for(const d in edges){
+        const open = edges[d] === 'open';
+        ctx.strokeStyle = open ? '#8a7a5e' : '#5a5040';
+        ctx.setLineDash(open ? [] : [2, 3]);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        if(d === 'North') ctx.lineTo(x, y - cell);
+        else if(d === 'South') ctx.lineTo(x, y + cell);
+        else if(d === 'East') ctx.lineTo(x + cell, y);
+        else ctx.lineTo(x - cell, y);
+        ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]);
+    for(const c of p.cells){
+      const x = colOf(c.x), y = rowOf(c.y);
+      const isCur = c.x === cx && c.y === cy;
+      if(isCur){
+        ctx.fillStyle = 'rgba(212,175,94,.25)';
+        ctx.strokeStyle = '#d4af5e';
+        ctx.lineWidth = 2;
+        ctx.fillRect(x - cell/2 + 2, y - cell/2 + 2, cell - 4, cell - 4);
+        ctx.strokeRect(x - cell/2 + 2, y - cell/2 + 2, cell - 4, cell - 4);
+        const num = (p.current || {}).num;
+        ctx.fillStyle = '#f0e6c8';
+        ctx.font = 'bold ' + Math.floor(cell * 0.62) + 'px monospace';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(num != null ? String(num) : '@', x, y + 1);
+      } else {
+        ctx.fillStyle = '#4a4038';
+        ctx.strokeStyle = '#6b5d45';
+        ctx.lineWidth = 1;
+        ctx.fillRect(x - cell/2 + 3, y - cell/2 + 3, cell - 6, cell - 6);
+        ctx.strokeRect(x - cell/2 + 3, y - cell/2 + 3, cell - 6, cell - 6);
+        const g = c.glyph;
+        if(g && g !== '.'){
+          ctx.fillStyle = '#d4af5e';
+          ctx.font = Math.floor(cell * 0.6) + 'px monospace';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(g, x, y + 1);
+        }
+      }
+    }
+  }
+  // Room-change pulse: an expanding, fading ring on the player's cell.
+  const t = performance.now() - _mmPulseStart;
+  if(_mmPulseStart && t >= 0 && t < 700){
+    const k = t / 700;
+    ctx.strokeStyle = 'rgba(212,175,94,' + (1 - k).toFixed(2) + ')';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(colOf(cx), rowOf(cy), 4 + k * cell, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
+// Wire the toggle + first paint.
+(function(){
+  const btn = document.getElementById('minimapbtn');
+  if(btn) btn.addEventListener('click', function(){ _mmToggle(!_mmOn); });
+  _mmToggle(_mmOn);
+})();
 </script>
-<script src="/static/music.js"></script>
-<script src="/static/sfx.js"></script>
+<script>
+// music.js + sfx.js live in static/. Standalone serves them at /static/; the
+// OpenLumara module serves the same dir at /ext-assets/luminaria/static/. Pick
+// the right prefix, then inject - a plain <script src> can't be mode-aware.
+(function(){
+  var prefix = (location.pathname.indexOf('/ext-assets/luminaria/') >= 0)
+    ? '/ext-assets/luminaria/static/' : '/static/';
+  ['music.js','sfx.js'].forEach(function(f){
+    var s = document.createElement('script');
+    s.src = prefix + f + '?v=0.8.7';
+    document.head.appendChild(s);
+  });
+})();
+</script>
 </body>
 </html>

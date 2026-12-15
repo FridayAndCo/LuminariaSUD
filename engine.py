@@ -40,7 +40,7 @@ WORLD_FILE = os.path.join(STATE_DIR, "world_map.json")
 # run the right migration instead of guessing. Bump this whenever the on-disk
 # shape changes; add a step to _migrate_player / _migrate_world for the old
 # value. Old saves (no field) are treated as SAVE_VERSION_BASE and migrated.
-SAVE_VERSION = 2
+SAVE_VERSION = 3  # v3: world saves carry the minimap 'seen' registry (additive)
 SAVE_VERSION_BASE = 1
 
 # ---- Overworld / POI (z=11) ----
@@ -2244,6 +2244,10 @@ class WorldMap:
         # variety). dungeon_key is "main" for the main dungeon or the poi_id
         # for a Dungeon POI. Persisted so the variety survives a relaunch.
         self.floor_salts = {}
+        # seen: minimap fog-of-war registry (v0.8.8). "{frame}|{z}" -> list
+        # of room_ids the player has PHYSICALLY visited. The minimap payload
+        # is built from this and nothing else - no content ever rides along.
+        self.seen = {}
         self.providers = None          # v0.7.19: Backrooms Provider roster
         self.weather = WEATHER_CLEAR   # Clear / Cloudy / Rainy (v0.6.0)
         self.rainy_streak = 0          # consecutive rainy days at dawn
@@ -2274,6 +2278,7 @@ class WorldMap:
                 self.active_poi = raw.get("active_poi", None)
                 self.deepest_death = int(raw.get("deepest_death", 0) or 0)
                 self.floor_salts = raw.get("floor_salts", {}) or {}
+                self.seen = raw.get("seen", {}) or {}
                 self.providers = raw.get("providers", None)
                 self.weather = raw.get("weather", WEATHER_CLEAR) or WEATHER_CLEAR
                 self.rainy_streak = int(raw.get("rainy_streak", 0) or 0)
@@ -2388,6 +2393,7 @@ class WorldMap:
                        "active_poi": self.active_poi,
                        "deepest_death": getattr(self, "deepest_death", 0),
                        "floor_salts": self.floor_salts,
+                       "seen": self.seen,
                        "providers": self.providers,
                        "weather": self.weather,
                        "rainy_streak": self.rainy_streak},
@@ -3589,6 +3595,28 @@ class WorldMap:
             return True
         return False
 
+    # ---- Minimap fog-of-war (v0.8.8) ----
+    def frame_key_for(self, x, y, z):
+        """The minimap frame a position belongs to: (frame, z). POI frames
+        key off active_poi (local coordinate space), so POI-local room ids
+        can never collide with town/dungeon ids in the seen registry."""
+        if self.active_poi:
+            return f"poi:{self.active_poi}", z
+        if z == OVERWORLD_Z:
+            return "overworld", z
+        if z >= 0:
+            return "town", z
+        return "dungeon", z
+
+    def mark_seen(self, frame, z, room_id):
+        """Record a physically-visited room on the minimap registry.
+        Returns True if this was a NEW entry (the caller may save); False
+        if the room was already known."""
+        lst = self.seen.setdefault(f"{frame}|{z}", [])
+        if room_id in lst:
+            return False
+        lst.append(room_id)
+        return True
 
 # --------------------------------------------------------------------------- #
 # Game engine
@@ -3612,6 +3640,9 @@ class GameEngine:
         # empty and every code path below is exactly the classic run.
         self.satellites = []
         self.satellites_enabled = False
+        # v0.8.8: the room the character stands in counts as seen from boot
+        # (deferred save - see _mark_seen).
+        self._mark_seen(save=False)
 
     # ---- party / satellites (multiplayer) ----
     @property
@@ -4031,11 +4062,13 @@ class GameEngine:
         self.world.pois = {}
         self.world.poi_rooms = {}
         self.world.floor_salts = {}   # brand-new world: no reset history
+        self.world.seen = {}          # brand-new world: no memory of the old one
         self.world.providers = None   # v0.7.19: fresh roster on world reset
         self.world.active_poi = None
         self.world.weather = WEATHER_CLEAR  # a brand-new world starts clear
         self.world.rainy_streak = 0
         self.world.save()
+        self._mark_seen()  # the fresh character wakes at the temple
         self.turn_count = 0
         self.combat_state = {}
         self.monster_control = {}
@@ -4072,6 +4105,7 @@ class GameEngine:
             return {"success": False, "message": "It is sealed shut - you cannot get in."}
         self.world.active_poi = poi["id"]
         self.player.data["position"] = {"x": 0, "y": 0, "z": 0}
+        self._mark_seen()
         self.player.data["last_direction"] = None
         # Mounts (v0.4.8): auto-dismount at POI entrance. The horse stays
         # parked on the overworld tile where you entered; it will be waiting
@@ -4106,6 +4140,7 @@ class GameEngine:
         ax, ay = rec.get("anchor", [0, 0])
         self.world.active_poi = None
         self.player.data["position"] = {"x": ax, "y": ay, "z": OVERWORLD_Z}
+        self._mark_seen()
         self.player.data["last_direction"] = None
         # Mounts (v0.4.8): auto-remount if a horse is parked at this tile.
         mount_returned = None
@@ -4567,6 +4602,7 @@ class GameEngine:
         target = random.choice(same_floor)
         tx, ty, tz = map(int, target.split("_"))
         self.player.data["position"] = {"x": tx, "y": ty, "z": tz}
+        self._mark_seen()
         self.player.data["last_direction"] = None
         self.player.save()
         return target
@@ -4660,6 +4696,7 @@ class GameEngine:
             return None
         tx, ty, tz = landed
         self.player.data["position"] = {"x": tx, "y": ty, "z": tz}
+        self._mark_seen()
         self.player.data["last_direction"] = None
         self.player.save()
         return f"{tx}_{ty}_{tz}"
@@ -4836,6 +4873,7 @@ class GameEngine:
             self._save_room(INN_BASE_ID)
 
         self.player.data["position"] = {"x": tx, "y": ty, "z": tz}
+        self._mark_seen()
         self.player.data["last_direction"] = direction
         self.player.save()
         room = self.world.get_room(tx, ty, tz)
@@ -7290,6 +7328,7 @@ class GameEngine:
         known = (target_id in self.world.town_rooms or target_id in self.world.rooms)
         if known:
             self.player.data["position"] = {"x": x, "y": y, "z": z}
+            self._mark_seen()
             self.player.save()
             room = self.world.get_room(x, y, z)
             self.player.update_satiety(-1)
@@ -8463,6 +8502,18 @@ class GameEngine:
     # be walked past, left behind, or come back for later.
     CORPSE_ALIASES = ("corpse", "corpses", "body", "bodies", "remains",
                       "carcass", "carcasses", "husk")
+
+    def _mark_seen(self, save=True):
+        """Record the player's current room on the minimap seen registry.
+        Called from every position-changing path (moves, descents, POI
+        entry/exit, falls, displacement, teleports) so the fog-of-war map
+        only ever knows rooms the character physically stood in."""
+        pos = self.player.data["position"]
+        x, y, z = pos["x"], pos["y"], pos["z"]
+        frame, fz = self.world.frame_key_for(x, y, z)
+        if self.world.mark_seen(frame, fz, f"{x}_{y}_{z}"):
+            if save:
+                self.world.save()
 
     def _authoritative_room(self, room_id):
         """The live room dict (not the copy get_room() hands out). POI-aware:
@@ -9659,6 +9710,7 @@ class GameEngine:
         self.world.save()
         self.player.update_virtue(1)
         self.player.data["position"] = {"x": -1, "y": 1, "z": 0}
+        self._mark_seen()
         self.player.data["last_direction"] = None
         self.player.save()
         label = self.time_label()

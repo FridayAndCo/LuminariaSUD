@@ -29,6 +29,7 @@ import re
 import sys
 
 import engine as E
+import minimap as MM
 import tools as T
 import ui
 from llm import LLMClient
@@ -2931,7 +2932,7 @@ class Game:
     # by a room/HUD repaint.
     QUIET_CMDS = ("save", "help", "?", "roll", "narrate",
                   "talk", "shop", "browse", "bash", "jump", "cross",
-                  "doctor", "lore", "appearance", "set")
+                  "doctor", "lore", "appearance", "set", "map")
     HELP = (
         "FREE COMMANDS (no insight cost):\n"
         "  move      n / s / e / w / u / d   (north, south, east, west, up, down)\n"
@@ -3202,6 +3203,8 @@ class Game:
             self.cmd_haul(arg)
         elif verb == "roll":
             self.cmd_roll(arg or "")
+        elif verb == "map":
+            self.cmd_map(arg)
         elif verb == "improvise" or verb == "i":
             # Both bare 'improvise' and 'improvise <direction>' prompt the
             # player for the action; the direction (if given) is a hint to the
@@ -3249,10 +3252,63 @@ class Game:
             if self.should_improvise() and self.insight > 0 and self.llm_ready:
                 ui.warn(self._obstacle_hint())
             ui.show(self.eng, insight=self.insight, insight_max=self.insight_max)
+            self._maybe_show_map()
         elif verb not in self.QUIET_CMDS:
             self.cmd_look()
             ui.show(self.eng, insight=self.insight, insight_max=self.insight_max)
+            self._maybe_show_map()
         return {"quit": False}
+
+    # ---- optional minimap (v0.8.8) ----
+    def _map_radius(self, wide=False):
+        """Terminal map radius: 4 by default, 8 for map-wide. A
+        3-digit chamber number widens the room boxes; shrink to 3 so the
+        render still fits an 80-column terminal."""
+        radius = 8 if wide else 4
+        pos = self.eng.player.data["position"]
+        room = self.eng.world.get_room(pos["x"], pos["y"], pos["z"])
+        num = MM._chamber_number(room.get("name", ""))
+        if num is not None and num >= 100 and radius > 3:
+            radius = 3
+        return radius
+
+    def _draw_map(self, wide=False):
+        ui.say(MM.render_ascii(
+            MM.build_map_window(self.eng, radius=self._map_radius(wide))))
+
+    def cmd_map(self, arg=None):
+        """map - the optional fog-of-war minimap. Bare: show once.
+        map on / map off: toggle the always-on display (persisted with
+        the character; OFF by default). map wide: a one-off wider view.
+        Only visited rooms are ever shown - the payload is built
+        engine-side from the seen registry."""
+        a = (arg or "").strip().lower()
+        p = self.eng.player.data
+        if a in ("on", "1", "true"):
+            p["minimap_on"] = True
+            self.eng.player.save()
+            ui.say("Minimap ON - it will be drawn after every move. Type map off to hide it.")
+        elif a in ("off", "0", "false"):
+            p["minimap_on"] = False
+            self.eng.player.save()
+            ui.say("Minimap OFF.")
+            return
+        self._draw_map(wide=(a == "wide"))
+
+    def _maybe_show_map(self):
+        """Always-on terminal minimap: drawn after the redraw tail when
+        the player has it toggled on (off by default)."""
+        if self.eng.player.data.get("minimap_on"):
+            self._draw_map()
+
+    def _minimap_payload(self):
+        """The fog-of-war window for the web minimap (v0.8.8). Guarded:
+        a minimap failure must never take the whole snapshot down (the
+        poll path would loop the browser on a 500)."""
+        try:
+            return MM.build_map_window(self.eng)
+        except Exception:
+            return None
 
     def _pack_view(self, p):
         """A full, JSON-serialisable view of ONE player's pack (HP, fullness,
@@ -3610,6 +3666,9 @@ class Game:
                 "dropped_items": drop_list,
             },
             "music": self._music_context(room, pos, ctx),
+            # v0.8.8: the optional minimap window (geometry only - the
+            # web canvas draws exactly this and nothing else).
+            "minimap": self._minimap_payload(),
             "player": self._pack_view(self.eng.player),
             # per-role packs: every browser renders ITS OWN pack (the Caller's
             # pack under "P1", each satellite's pack under its slot). A
