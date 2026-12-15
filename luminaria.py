@@ -970,6 +970,7 @@ class Game:
         ui.warn(f"== COMBAT: {monster} (HP {m_hp}/{m_max})  |  you fight with {w_name}"
                 + ("  |  darkness: -4 to hit! ==" if dark else " =="))
         ui.warn("Commands: attack (Enter) / flee / parley <what you try> / "
+                "<direction> or leave (slip past a controlled foe) / "
                 "use <item> / cast (mix reagents) / inv / status\n"
                 "(any other words are offered as a parley attempt - spend insight "
                 "to talk, bribe or hide your way out)")
@@ -1171,6 +1172,47 @@ class Game:
             elif verb == "status":
                 ui.show(self.eng, insight=self.insight, insight_max=self.insight_max)
                 continue
+            elif verb in ("n", "s", "e", "w", "u", "d", "north", "south",
+                          "east", "west", "up", "down", "leave", "go", "move",
+                          "walk", "pass"):
+                # v0.8.10: try to MOVE out of combat. This is the calm exit the
+                # Sleep spell promises ("you may simply pass by it"): if the
+                # monster is controlled (sleeping/held/webbed/confused) the
+                # engine lets you slip past for free - no Virtue loss, no parting
+                # blow. If it is still hostile the engine blocks the move and the
+                # fight continues. Distinct from 'flee', which is a desperate
+                # break-away from a waking threat (Virtue -1).
+                direction = {"n": "North", "s": "South", "e": "East",
+                             "w": "West", "u": "Up", "d": "Down",
+                             "north": "North", "south": "South", "east": "East",
+                             "west": "West", "up": "Up", "down": "Down"}.get(verb)
+                if direction is None:
+                    # 'leave'/'go'/'move'/'walk'/'pass' with no direction: use the
+                    # way you came in (the opposite of last_direction), else any exit.
+                    direction = {"North": "South", "South": "North", "East": "West",
+                                 "West": "East", "Up": "Down", "Down": "Up"}.get(
+                                    p.get("last_direction"))
+                    if not direction:
+                        direction = next(iter(self._room().get("exits", {})), None)
+                    if not direction:
+                        ui.bad("No way out.")
+                        continue
+                pos_before = dict(self.eng.player.data["position"])
+                res = self.eng.move_player(direction)
+                if res.get("control_note") and self.eng.player.data["position"] != pos_before:
+                    # Slipped past a controlled monster - a clean, penalty-free exit.
+                    ui.say(res["control_note"])
+                    ui.show_room(self.eng, narration="You leave the creature to its "
+                               "slumber and move on.")
+                    return "moved"
+                if self.eng.player.data["position"] == pos_before:
+                    # Still blocked (hostile monster guards the way) - fight on.
+                    ui.bad(res.get("error", "It blocks your path!"))
+                    continue
+                # Moved but no control_note (shouldn't normally happen with a
+                # hostile present); treat as a normal disengage.
+                ui.show_room(self.eng, narration="You break away.")
+                return "moved"
             elif verb == "parley" or raw:
                 outcome = self._parley(monster, m_hp, m_max, raw)
                 if outcome == "pacified":
@@ -1184,6 +1226,7 @@ class Game:
                 continue
             else:
                 ui.warn("In combat: attack, flee, parley <what you try>, "
+                        "<direction>/leave (slip past a sleeping foe), "
                         "use <item>, cast, equip <weapon>, inv, status")
                 continue
             # monster AI: mostly fights, sometimes uses a special trait
@@ -1235,8 +1278,17 @@ class Game:
             m_hp = res.get("monster_hp", m_hp)
             p = self.eng.player.data
             party = self._party_line()
+            # v0.8.10: if the target is asleep/controlled, remind the player they
+            # can slip past it (buttons are unavailable in combat - the command
+            # must be surfaced in text).
+            _ctrl = self.eng.monster_control.get(
+                f"{self._room_id()}|{monster}", {})
+            _asleep = (_ctrl.get("sleep", 0) > 0 or _ctrl.get("hold", 0) > 0
+                       or _ctrl.get("web", 0) > 0 or _ctrl.get("confuse", 0) > 0)
+            _hint = ("   |  it is no threat - type a direction or 'leave' to slip past"
+                     if _asleep else "")
             ui.warn(f"You: {p['hp']}/{p['max_hp']}   {monster}: {max(0, m_hp)}/{m_max}"
-                    + (f"   | {party}" if party else ""))
+                    + _hint + (f"   | {party}" if party else ""))
             newly_down = [s for s in res.get("sat_down", []) if s not in self._prev_down]
             self._prev_down = set(res.get("sat_down", []))
             for slot in newly_down:

@@ -7051,7 +7051,8 @@ class GameEngine:
             self.player.save()
             return {"success": True, "spell": "Sleep",
                     "message": f"A heavy mist descends and the {enc[0]} sinks into a deep, untroubled sleep. "
-                               f"(3 rounds; it takes 10x damage, and you may simply pass by it. "
+                               f"(3 rounds; it takes 10x damage. To leave it be, type a direction or "
+                               f"'leave' in combat to slip past it - no penalty. "
                                f"Killing it in sleep costs -3 Virtue.)"}
         dc = 8 + 1 + self._int_bonus()
         roll = self.roll_dice(20, 0)
@@ -7063,7 +7064,7 @@ class GameEngine:
         self.player.save()
         return {"success": True, "spell": "Sleep",
                 "message": f"The mist takes hold and the {enc} slips into sleep. (save roll {roll} vs DC {dc}; "
-                           f"3 rounds, 10x damage, you may pass by it)"}
+                           f"3 rounds, 10x damage. Type a direction or 'leave' in combat to slip past it - no penalty)"}
 
     def _spell_hold_person(self):
         enc = self._room_encounter()
