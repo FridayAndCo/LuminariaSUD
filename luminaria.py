@@ -3125,6 +3125,12 @@ class Game:
         elif verb in ("sataction",):
             self._cmd_sat_action(arg)
         elif verb in ("a", "pass"):
+            # Waiting spends a beat: 1 satiety, which (update_satiety couples
+            # satiety to the clock) also advances the world clock one tick - so
+            # perishables, the disease/wet/poison arcs, torch fuel and timed
+            # buffs all advance. Previously this was a pure no-op: text only,
+            # no clock, no hunger.
+            self.eng.player.update_satiety(-1)
             ui.say("You hold fast and let the moment pass.")
         elif verb == "search":
             self.cmd_search(arg)
