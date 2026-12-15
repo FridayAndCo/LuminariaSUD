@@ -213,6 +213,102 @@
    "flavor": "Nothing here but the landmark itself - and the quiet of open country."
   }
  },
+ "herb_gatherers_clearing": {
+  "kind": "surface",
+  "weight": 6,
+  "terrain": "Plains",
+  "label": "herb-gatherer's clearing",
+  "search": {
+   "table": [
+    [
+     "Dried Sage",
+     "1d4"
+    ],
+    [
+     "Medical Herbs",
+     "1d4"
+    ],
+    [
+     "None",
+     "1d2"
+    ]
+   ],
+   "chance": 0.85,
+   "flavor": "A worn clearing where someone gathered healing herbs for years - the soil is still scarred with digging sticks, and a few hardy stalks have volunteered since."
+  }
+ },
+ "quartz_seam": {
+  "kind": "surface",
+  "weight": 6,
+  "terrain": "Hills",
+  "label": "quartz seam",
+  "search": {
+   "table": [
+    [
+     "Crushed Quartz",
+     "1d4"
+    ],
+    [
+     "Silver Dust",
+     "1d4"
+    ],
+    [
+     "None",
+     "1d2"
+    ]
+   ],
+   "chance": 0.85,
+   "flavor": "A seam of pale quartz breaks across the hillside, threaded with veins of dull silver. Loose crystal litter the scree below."
+  }
+ },
+ "salt_flats": {
+  "kind": "surface",
+  "weight": 5,
+  "terrain": "Marsh",
+  "label": "salt flats",
+  "search": {
+   "item": "Void-Salt",
+   "dice": "1d4",
+   "once": true,
+   "flavor": "The marsh gives way to a cracked plain of rime. Salt crusts everything here - and not the kind you would cook with."
+  }
+ },
+ "quicksilver_spring": {
+  "kind": "surface",
+  "weight": 5,
+  "terrain": "Marsh",
+  "label": "quicksilver spring",
+  "search": {
+   "item": "Mercury-Dew",
+   "dice": "1d4",
+   "once": true,
+   "flavor": "A slow spring wells into a black pool that will not hold a reflection. The liquid beads and runs like something alive."
+  }
+ },
+ "glassed_crater": {
+  "kind": "surface",
+  "weight": 3,
+  "terrain": null,
+  "label": "glassed crater",
+  "search": {
+   "item": "Obsidian Shard",
+   "dice": "1d2",
+   "once": true,
+   "flavor": "A shallow crater, its rim fused to black glass. Whatever fire passed here was hot enough to turn sand to stone - and left shards behind."
+  }
+ },
+ "gallows_grove": {
+  "kind": "surface",
+  "weight": 3,
+  "terrain": "Forest",
+  "label": "gallows grove",
+  "search": {
+   "item": "Dried Mandrake Root",
+   "dice": "1d2",
+   "once": true,
+   "flavor": "Old gallows stand in a bitter grove, ropes long rotted through. The soil beneath is turned - something has been pulling at the roots of the hanged."
+  }
+ },
  "mine": {
   "kind": "interior",
   "weight": 6,

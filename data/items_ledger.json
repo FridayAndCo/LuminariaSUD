@@ -104,10 +104,10 @@
     },
     "Flail": {
       "die": 6,
-      "mod": 0,
-      "price": 8,
-      "slots": 1,
-      "hands": 1
+      "mod": 1,
+      "price": 12,
+      "slots": 2,
+      "hands": 2
     },
     "Mace": {
       "die": 6,

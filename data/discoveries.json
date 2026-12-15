@@ -80,5 +80,45 @@
   "flavor": "A small room, a small bed, a mobile of bones and cloth turning very slowly in air that does not move. Nothing here is dusty. Nothing here has been touched in a very long time, and nothing here is warm.",
   "verbs": "try 'search'",
   "search": "You search the nursery with the particular gentleness the room demands. Beneath the small bed you find a single shoe, left, and a wooden figure with its face sanded smooth. The mobile turns a little faster as you straighten up. You do not watch it stop."
+ },
+ "Chained Cell": {
+  "flavor": "A prison cell, its door long rusted open. Iron bands are bolted to the wall where a prisoner was once kept - the cuffs hang loose, and the stone behind them is worn to a hollow by years of restraint.",
+  "verbs": "try 'search'",
+  "search": "You go over the cell with a careful hand. Whoever was chained here was searched before they were locked away - but not before they hid something."
+ },
+ "Armory Nook": {
+  "flavor": "A weapons rack is let into the wall, most of its armaments rusted to uselessness. One piece survives the rot, kept oddly well - as if someone meant to come back for it.",
+  "verbs": "try 'search'",
+  "search": "You work the rusted pieces free. Most crumble. One does not."
+ },
+ "Scribe's Desk": {
+  "flavor": "A writing desk sits in a recess, its surface crusted with dried ink and the skeletons of quills. Sheets of paper are scattered across the floor, every one blank but for a single repeated mark.",
+  "verbs": "try 'search'",
+  "search": "You sift through the papers. Most are ruined, but a scribe would not waste a good page - and scribes kept their best work close."
+ },
+ "Offering Niche": {
+  "flavor": "A shallow niche is cut into the wall, packed with small offerings left by fearful hands: a coin, a bead, a tooth, a scrap of cloth. No god claimed to live here; the offerings were made anyway.",
+  "verbs": "try 'search'",
+  "search": "You count out the offerings. Fear is a costly sort of devotion, and it has left real wealth in this hole in the wall."
+ },
+ "Flooded Cistern": {
+  "flavor": "A cistern gapes here, half-drained by time or thirst. Its tiled steps descend into dark water, and something glints on the silted bottom where the level once ran high.",
+  "verbs": "try 'search' or 'wade'",
+  "search": "You pick along the waterline. Whatever sank here has had years to settle."
+ },
+ "Alcove of Bones": {
+  "flavor": "A recess in the wall is packed floor to ceiling with bones - not one body but dozens, stacked with the tidy patience of someone who had time. A single lantern and a pack lie among them, long since claimed by the dark.",
+  "verbs": "try 'search'",
+  "search": "You do not disturb the dead. You search what they carried, and what they were keeping."
+ },
+ "Ritual Scar": {
+  "flavor": "The floor here is scorched in a perfect circle, the stone crazed by some concentrated heat that left no soot. The air tastes faintly of copper and older magic. Something was unmade in this exact spot.",
+  "verbs": "try 'search'",
+  "search": "You crouch at the edge of the scar. Rituals leave residue - reagents spent, components burned, and sometimes a scrap worth keeping."
+ },
+ "Wine Cellar": {
+  "flavor": "A cellar room, its racks toppled like fallen timber. Most of the bottles are black glass and broken, but a few survive in the rubble, and the air holds the ghost of something that was once worth cellaring.",
+  "verbs": "try 'search' or 'drink'",
+  "search": "You dig through the rubble of the racks. A cellar this old was stocked to be waited out with - and someone may have left a provision or two behind."
  }
 }

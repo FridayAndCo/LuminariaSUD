@@ -4582,7 +4582,13 @@ class GameEngine:
         elif effect == "alarm":
             rid = f"{pos['x']}_{pos['y']}_{pos['z']}"
             monster = self._ambush(z, rid)
-            msg += f" The bell clangs through the dark - a {monster} comes running!"
+            # v0.8.14: the alarm flavor follows the trap that raised it - a bell
+            # clangs, but a wailing glyph WAILS. Keeps the summon narration true
+            # to the trap instead of every alarm reading as a bell.
+            if "glyph" in trap_type.lower() or "wail" in trap_type.lower():
+                msg += f" A hollow wail tears from the glyph and echoes down the dark - a {monster} comes running!"
+            else:
+                msg += f" The bell clangs through the dark - a {monster} comes running!"
         elif effect == "displace":
             landed = self._displace_player()
             if landed:
@@ -9757,12 +9763,159 @@ class GameEngine:
                     "keep: a shoe, a figure, a tooth in a twist of paper. You take "
                     "the tooth. You do not take the others.")
 
+        # ---- v0.8.14 discovery variety: new rooms that hold different things ----
+        if name == "Chained Cell":
+            if ds.get("searched"):
+                return ("The cell has been picked clean. The cuffs hang loose over "
+                        "empty stone.")
+            ds["searched"] = True
+            self.world.save()
+            lines = [flavor]
+            loot = self.world.generator._stock_loot(
+                abs(self.player.data["position"]["z"]))
+            lines += self._grant_loot(loot)
+            lines.append("Scratched into the stone behind the cuffs, in a shaking "
+                         "hand: a name, and a date, and then nothing.")
+            return " ".join(lines)
+
+        if name == "Armory Nook":
+            if ds.get("searched"):
+                return ("The rack is empty now. What survived the rot is in your "
+                        "hands.")
+            ds["searched"] = True
+            self.world.save()
+            # A weapon, depth-scaled to a reasonable tier (not the very best).
+            pool = [w for w in WEAPON_DATA]
+            weapon = random.choice(pool) if pool else "Club"
+            lines = [flavor, f"You take the {weapon}."]
+            res = self.player.add_item(weapon)
+            if isinstance(res, dict) and not res.get("success"):
+                lines[-1] = f"{weapon} - but {res['message']}"
+            return " ".join(lines)
+
+        if name == "Scribe's Desk":
+            if ds.get("searched"):
+                return ("The desk has given up its last legible page. The rest is "
+                        "blot and ruin.")
+            ds["searched"] = True
+            self.world.save()
+            spell = random.choice(list(SPELL_DATA.keys()))
+            # A scribe kept their best work: mostly a full page, sometimes a scrap.
+            full = random.randint(1, 100) > 30
+            item = f"Page: {spell}" if full else f"Scrap: {spell}"
+            res = self.player.add_item(item)
+            ok = not (isinstance(res, dict) and not res.get("success"))
+            what = "a whole page, still crisp" if full else "a torn scrap, inked on one corner"
+            return (f"{flavor} Folded into the desk's inkwell cavity, you find "
+                    f"{what}: a spell recipe for {spell}." +
+                    ("" if ok else " (You cannot carry it - it slips back into the dark.)"))
+
+        if name == "Offering Niche":
+            if ds.get("searched"):
+                return ("The niche is empty. The offerings are spent; the fear that "
+                        "left them is not, but the wealth is gone.")
+            ds["searched"] = True
+            self.world.save()
+            gold = random.randint(3, 18)
+            self.player.update_gold(gold)
+            lines = [flavor, f"You pocket {gold} gold in small, worn coin."]
+            if random.randint(1, 100) <= 25:
+                trinket = random.choice(["Mirror (small)", "Rope, 50 ft",
+                                         "Torch", "Bedroll"])
+                res = self.player.add_item(trinket)
+                if not (isinstance(res, dict) and not res.get("success")):
+                    lines.append(f"Beneath the coin, a {trinket} - a heavier offering.")
+            return " ".join(lines)
+
+        if name == "Flooded Cistern":
+            if ds.get("loot_taken"):
+                return ("The cistern has given up its sunken things. The water is "
+                        "only water now.")
+            ds["loot_taken"] = True
+            self.world.save()
+            lines = [flavor]
+            # You can reach the bottom by draining a basin or wading the edge.
+            loot = self.world.generator._stock_loot(
+                abs(self.player.data["position"]["z"]))
+            lines += self._grant_loot(loot)
+            return " ".join(lines)
+
+        if name == "Alcove of Bones":
+            if ds.get("searched"):
+                return ("You have taken what the dead were keeping. The bones rest "
+                        "again, undisturbed.")
+            ds["searched"] = True
+            self.world.save()
+            lines = [flavor]
+            n = random.randint(2, 5)
+            lines += self._grant_reagent_bundle(self._roll_reagent_bundle(n))
+            if random.randint(1, 100) <= 30:
+                loot = self.world.generator._stock_loot(
+                    abs(self.player.data["position"]["z"]), high_value=True)
+                lines.append("And in the pack among the bones, something worth the dead's trouble:")
+                lines += self._grant_loot(loot)
+            return " ".join(lines)
+
+        if name == "Ritual Scar":
+            if ds.get("searched"):
+                return ("The scar holds no more residue. Whatever was unmade here "
+                        "is unmade.")
+            ds["searched"] = True
+            self.world.save()
+            lines = [flavor]
+            n = random.randint(1, 4)
+            lines += self._grant_reagent_bundle(self._roll_reagent_bundle(n))
+            # A small risk: the residual magic bites.
+            if random.randint(1, 100) <= 20:
+                save = self._roll_poison_save(dc=12)
+                if save.get("applied") and not save.get("already_poisoned"):
+                    lines.append("The residue clings to your hands and sinks in. "
+                                 "(Poisoned)")
+                elif save.get("success"):
+                    lines.append("The residue prickles, then fades from your skin.")
+            return " ".join(lines)
+
+        if name == "Wine Cellar":
+            if ds.get("searched"):
+                return ("The rubble has been turned once. Nothing keeps this time.")
+            ds["searched"] = True
+            self.world.save()
+            lines = [flavor]
+            n = random.randint(1, 3)
+            res = self.player.add_item("Rations, Preserved", n)
+            if isinstance(res, dict) and not res.get("success"):
+                lines.append(res["message"])
+            else:
+                lines.append(f"You salvage {n} preserved ration(s) from beneath the "
+                             f"broken glass.")
+            if random.randint(1, 100) <= 30:
+                bottle = random.choice(["Potion of Healing", "Potion of Healing"])
+                res = self.player.add_item(bottle)
+                if not (isinstance(res, dict) and not res.get("success")):
+                    lines.append(f"And sealed in the rubble, a {bottle} - cellared "
+                                 f"and waiting.")
+            return " ".join(lines)
+
         return flavor
 
     def discovery_drink(self):
         room_id, state, name = self._discovery_ctx()
         if not state:
             return "There is nothing here to drink from."
+        # v0.8.14: a Wine Cellar answers 'drink' - a sip of what survived.
+        if name == "Wine Cellar":
+            ds = state.setdefault("discovery_state", {})
+            if ds.get("drank"):
+                return ("You have already taken a sip from the cellar's last good "
+                        "bottle. The rest is broken glass and old dregs.")
+            ds["drank"] = True
+            self.world.save()
+            healed = self.player.update_hp(2)
+            self.player.update_satiety(6)
+            extra = "" if isinstance(healed, int) else " " + str(healed)
+            return ("You find an intact bottle stoppered in the rubble and take a "
+                    "sip. It is old, and sour, and it goes warm through you. "
+                    "(+2 HP, +6 Satiety)" + extra)
         # v0.8.7: the Old Well answers 'drink' too - three possible waters.
         if name == "Old Well":
             ds = state.setdefault("discovery_state", {})
@@ -9831,9 +9984,23 @@ class GameEngine:
     def discovery_wade(self):
         room_id, state, name = self._discovery_ctx()
         if not state:
-            return "There is no pool here to wade into."
+            return "There is nothing here to wade into."
+        # v0.8.14: a half-drained cistern can be waded to reach its sunken loot.
+        if name == "Flooded Cistern":
+            ds = state.setdefault("discovery_state", {})
+            if ds.get("loot_taken"):
+                return ("You wade out, dripping. The cistern has nothing else to "
+                        "give.")
+            ds["loot_taken"] = True
+            self.world.save()
+            lines = ["You wade into the cold, still water to your knees and feel "
+                     "for the bottom."]
+            loot = self.world.generator._stock_loot(
+                abs(self.player.data["position"]["z"]))
+            lines += self._grant_loot(loot)
+            return " ".join(lines)
         if name != "Pool":
-            return "There is no pool here to wade into."
+            return "There is nothing here to wade into."
         ds = state.setdefault("discovery_state", {})
         if not ds.get("liquid"):
             roll = random.randint(1, 100)

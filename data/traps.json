@@ -132,5 +132,29 @@
   "lethality": "high",
   "location": "Chest",
   "stealth": "hidden"
+ },
+ "Rust Trap": {
+  "damage": 1,
+  "effect": "acid",
+  "dc": 13,
+  "lethality": "medium",
+  "location": "Floor",
+  "stealth": "subtle"
+ },
+ "Wailing Glyph": {
+  "damage": 0,
+  "effect": "alarm",
+  "dc": 12,
+  "lethality": "low",
+  "location": "Floor",
+  "stealth": "hidden"
+ },
+ "Chlorine Vent": {
+  "damage": 1,
+  "effect": "poison",
+  "dc": 14,
+  "lethality": "low",
+  "location": "Floor",
+  "stealth": "subtle"
  }
 }
