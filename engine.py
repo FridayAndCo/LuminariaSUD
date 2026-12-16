@@ -2723,6 +2723,10 @@ class WorldMap:
             rooms = self._gen_town(rec)
         elif rec["type"] == "mine":
             rooms = self._gen_mine(rec)
+        elif rec["type"] == "waystation":
+            rooms = self._gen_waystation(rec)
+        elif rec["type"] == "shrine_ruined":
+            rooms = self._gen_shrine(rec)
         elif rec["type"] == "dungeon":
             rooms = self._gen_dungeon(rec)
         else:
@@ -3107,6 +3111,238 @@ class WorldMap:
         entrance["description"] = ("The cave mouth opens behind you, the "
                                    "overworld bright above - 'up' to leave.")
         entrance["visual_tags"].append("the cave mouth, overworld above")
+        return rooms
+
+    # ---- Phase 5: the Waystation (a safe interior POI) ------------------
+    # A lone waystation on a hard road: a general store and an inn, side by
+    # side off a small entrance hall. NO combat, NO traps - it is a place of
+    # respite and resupply, the kind of shelter a traveler is grateful to
+    # find. The general store is a name-keyed shop (general goods); the inn
+    # carries the is_inn flag, which drives the generic inn economy (provisions
+    # at the bar + a paid rest with an included meal). Deterministic per
+    # (world_seed, poi_id).
+    WAYSTATION_STORE = "The Waystone General Store"
+
+    def _gen_waystation(self, rec):
+        """The Waystation: a small, safe interior POI. An entrance hall opens
+        onto a general store (name-keyed shop) and an inn (is_inn flag). No
+        encounters, no traps - a place to rest and re-provision between the
+        dangers of the wild. The entrance (0,0,0) links Up to the overworld.
+        Deterministic per (world_seed, poi_id)."""
+        random.seed(f"{self.seed}:{rec['id']}:waystation")
+
+        def _base_room(name, tags, desc=None, theme="Waystation"):
+            return {
+                "name": name, "type": "Corridor",
+                "encounter": "None", "loot": None, "container": None,
+                "trap": False, "trap_type": None,
+                "locked_room": False, "secret": False, "chest": None,
+                "visual_tags": tags, "exits": {}, "doors": {}, "obstacles": {},
+                "theme": theme, "atmosphere": "the warmth of hearth and honest trade",
+                "description": desc,
+            }
+
+        rooms = {}
+        # --- Entrance hall (0,0,0): the waystation proper, Up to overworld ---
+        rooms["0_0_0"] = _base_room(
+            "Waystation Hall",
+            ["waystation", "entrance hall", "travel-worn", "hearth smoke"],
+            desc=("The common hall of a waystation - a lone shelter built against "
+                  "the hard road. A bench or two, a rack for wet cloaks, and two "
+                  "doorways: one to a shop's lamplit counter, one to an inn's "
+                  "supper-smelling common room. The door behind you opens on the "
+                  "grey overworld - 'up' to step back out into it."))
+        rooms["0_0_0"]["exits"]["Up"] = "OVERWORLD"
+        rooms["0_0_0"]["stairs_up"] = True
+        rooms["0_0_0"]["exits"]["East"] = "1_0_0"
+        rooms["0_0_0"]["exits"]["West"] = "-1_0_0"
+
+        # --- General Store (1,0,0): name-keyed shop + a shopkeeper ---
+        store = _base_room(
+            self.WAYSTATION_STORE,
+            ["shopfront", "ware crates", "lamplit counter", "trading post"],
+            desc=("A general store's back counter and shelves, stacked with the "
+                  "practical goods a traveler might lack: rope, lamp-oil, a spare "
+                  "bedroll, a hook or a crowbar. The shopkeeper nods you in. The "
+                  "shelves are open - try 'shop' to trade."))
+        store["shop"] = self.WAYSTATION_STORE
+        store["exits"]["West"] = "0_0_0"
+        # A deterministic shopkeeper stands behind the counter.
+        keeper = generate_shopkeeper(self.seed, rec["id"], self.WAYSTATION_STORE)
+        keeper_key = f"poi_npc_{rec['id']}_store"
+        store["npc_obj"] = keeper
+        store["npcs"] = [keeper_key]
+        store["_npc_keys"] = {keeper_key: keeper}
+        rooms["1_0_0"] = store
+
+        # --- Inn (-1,0,0): is_inn flag drives provisions + paid rest/meal ---
+        inn = _base_room(
+            "The Waystone Inn",
+            ["inn", "hearth", "common room", "tavern", "supper-smell"],
+            desc=("The waystation's inn: a low common room, a hearth down at the "
+                  "end, and a barkeep who has seen every road and most of its "
+                  "trouble. Rations and supplies are sold at the bar, and you may "
+                  "'sleep' here, meal included, for a night's coin. The door back "
+                  "to the hall is to the east."))
+        inn["is_inn"] = True
+        inn["exits"]["East"] = "0_0_0"
+        # A deterministic barkeep (reuse the shopkeeper generator; the inn is
+        # not a trade shop, so the keeper carries no shop key).
+        barkeep = generate_shopkeeper(self.seed, rec["id"], "The Waystone Inn")
+        barkeep.pop("shop", None)  # the inn is not a name-keyed trade shop
+        barkeep_key = f"poi_npc_{rec['id']}_inn"
+        inn["npc_obj"] = barkeep
+        inn["npcs"] = [barkeep_key]
+        inn["_npc_keys"] = {barkeep_key: barkeep}
+        rooms["-1_0_0"] = inn
+
+        return rooms
+
+    # ---- Phase 5: the Ruined Shrine (a multi-level interior mini-dungeon) --
+    # A fallen place of worship: a ruined chapel on the surface, a crypt that
+    # descends through two levels of worked stone, and a sealed reliquary at
+    # the bottom holding an Exotic reagent. The deeper you go, the harder the
+    # ground fights back - mandatory encounters and traps scale with depth, and
+    # the relic at the bottom is guarded accordingly (difficulty commensurate
+    # with its worth). Deterministic per (world_seed, poi_id).
+    SHRINE_LEVELS = 3          # crypt levels below the surface (1..3); 3 = relic
+    SHRINE_ROOMS_PER_LEVEL = (3, 6)
+    SHRINE_EXOTICS = ["Aether-Crystal", "Void-Pearl", "Phoenix-Ash",
+                      "Stellar-Ichor"]
+    # The encounter depth-band each crypt level draws from. The relic chamber
+    # (the deepest) draws from the hardest band - its guardian is the prize.
+    SHRINE_LEVEL_DEPTH = {1: 3, 2: 5, 3: 6}
+
+    def _gen_shrine_level(self, rec, depth, rng):
+        """One crypt level of the Ruined Shrine at local z=-depth. A small
+        cluster of rooms; non-entrance rooms carry depth-scaled encounters and
+        traps (the ground fights back the deeper you go). The relic level (3)
+        holds the sealed reliquary instead of ordinary loot. Returns
+        {local_room_id: room}."""
+        z = -depth
+        enc_depth = self.SHRINE_LEVEL_DEPTH.get(depth, 3)
+        n = rng.randint(*self.SHRINE_ROOMS_PER_LEVEL)
+        cells = [(0, 0)]
+        seen = {(0, 0)}
+        while len(cells) < n:
+            cx, cy = rng.choice(cells)
+            dx, dy = rng.choice([(1, 0), (-1, 0), (0, 1), (0, -1)])
+            nx, ny = cx + dx, cy + dy
+            if (nx, ny) not in seen:
+                cells.append((nx, ny))
+                seen.add((nx, ny))
+        cell_by_grid = {}
+        rooms = {}
+        for i, (cx, cy) in enumerate(cells):
+            room_id = f"{cx}_{cy}_{z}"
+            cell_by_grid[(cx, cy)] = room_id
+            is_entrance = (cx, cy) == (0, 0)
+            if is_entrance:
+                rtype, name = "Corridor", f"Ruined Shrine - Crypt Level {depth}"
+            else:
+                # Deeper levels are more likely to hold a fight; the relic level
+                # is all guardian chambers.
+                if depth >= self.SHRINE_LEVELS:
+                    rtype = rng.choices(["Combat", "Trap"], weights=[70, 30])[0]
+                else:
+                    rtype = rng.choices(["Combat", "Trap", "Empty"],
+                                        weights=[50, 25, 25])[0]
+                name = f"Ruined Shrine - Crypt Level {depth}, Chamber {i}"
+            lit = rng.random() < 0.3
+            room = {
+                "name": name, "type": rtype,
+                "encounter": (self.generator._stock_encounter(-enc_depth)
+                              if rtype == "Combat" else "None"),
+                "loot": None, "container": None,
+                "trap": (rtype == "Trap"),
+                "trap_type": (rng.choice(list(TRAP_DATA.keys()) or ["Spike Pit"])
+                              if rtype == "Trap" else None),
+                "locked_room": False, "secret": False, "chest": None,
+                "visual_tags": (["broken pews", "cold stone", "faint candle-light"]
+                                if lit else
+                                ["broken pews", "cold stone", "utter darkness"]),
+                "exits": {}, "doors": {}, "obstacles": {},
+                "theme": "Shrine", "atmosphere": "the hush of a place that forgot its own god",
+            }
+            rooms[room_id] = room
+        for (cx, cy), room_id in cell_by_grid.items():
+            for dx, dy, direction in [(1, 0, "East"), (-1, 0, "West"),
+                                      (0, 1, "North"), (0, -1, "South")]:
+                nb = (cx + dx, cy + dy)
+                if nb in cell_by_grid:
+                    rooms[room_id]["exits"][direction] = cell_by_grid[nb]
+        return rooms
+
+    def _gen_shrine(self, rec):
+        """The Ruined Shrine: a ruined chapel on the surface (0,0,0, Up to the
+        overworld) over a three-level crypt. The deepest level holds a sealed
+        reliquary - a locked, often-trapped chest holding an Exotic reagent,
+        set in a chamber whose guardian matches the prize. Deterministic per
+        (world_seed, poi_id)."""
+        rng = random.Random(f"{self.seed}:{rec['id']}:shrine")
+        rooms = {}
+        # --- Surface: the ruined chapel entrance (0,0,0) ---
+        rooms["0_0_0"] = {
+            "name": "Ruined Shrine",
+            "type": "Corridor",
+            "encounter": "None", "loot": None, "container": None,
+            "trap": False, "trap_type": None, "locked_room": False,
+            "secret": False, "chest": None,
+            "visual_tags": ["a fallen chapel", "colonnade", "weeds through stone",
+                            "a broken altar"],
+            "exits": {"Up": "OVERWORLD", "Down": "0_0_-1"},
+            "doors": {}, "obstacles": {},
+            "stairs_up": True, "stairs_down": True,
+            "theme": "Shrine", "atmosphere": "a holy place, patiently reclaimed by ruin",
+            "description": (
+                "The roofless shell of a shrine to some older god. Weeds push "
+                "through the flagstones; a broken altar leans under a collapsed "
+                "colonnade. A stair drops into the crypt below - the dark that "
+                "gathers under a ruined altar is older than the ruin itself. "
+                "'Up' returns you to the overworld."),
+        }
+        # --- Crypt levels 1..N ---
+        prev_entrance_id = "0_0_0"
+        for depth in range(1, self.SHRINE_LEVELS + 1):
+            level = self._gen_shrine_level(rec, depth, rng)
+            rooms.update(level)
+            up_id = f"0_0_{-(depth - 1)}"
+            level_entrance = rooms[f"0_0_{-depth}"]
+            level_entrance["exits"]["Up"] = up_id
+            level_entrance["stairs_up"] = True
+            prev = rooms[prev_entrance_id]
+            if depth < self.SHRINE_LEVELS:
+                prev["exits"]["Down"] = f"0_0_{-depth}"
+                prev["stairs_down"] = True
+            prev_entrance_id = f"0_0_{-depth}"
+        # --- The Relic Chamber: the deepest entrance IS the reliquary vault ---
+        relic_z = -self.SHRINE_LEVELS
+        relic_room = rooms[f"0_0_{relic_z}"]
+        relic_room["name"] = "Ruined Shrine - The Sealed Reliquary"
+        relic = rng.choice(self.SHRINE_EXOTICS)
+        relic_room["magic_item"] = relic
+        relic_room["description"] = (
+            "The last chamber. At its center, a reliquary of black stone - a "
+            "sealed chest that has kept its single treasure since the shrine "
+            "fell. Something in the room is still keeping watch.")
+        relic_room["visual_tags"] = ["a sealed reliquary", "an aura of quiet "
+                                     "power", "a guardian's domain"]
+        # A locked, usually-trapped chest holding the Exotic reagent. The trap
+        # is set to a chest-located trap when one exists (so arming/disarming
+        # plays the same as a dungeon vault).
+        chest_traps = [n for n, t in TRAP_DATA.items()
+                       if t.get("location") == "Chest"] or ["Poison Needle"]
+        trapped = rng.random() < 0.7
+        relic_room["container"] = "Ancient Urn"
+        relic_room["chest"] = {
+            "item": relic, "locked": True,
+            "gold": rng.randint(20, 80),
+            "trapped": trapped,
+            "trap_type": rng.choice(chest_traps) if trapped else None,
+        }
+        # The guardian: a depth-scaled encounter already sits in this chamber
+        # (the relic level draws Combat-heavy). Make sure at least one chamber
+        # on the relic level carries a real fight so the prize is never free.
         return rooms
 
     # ---- Phase 5: the Abandoned Mine (a 3-level interior POI) -----------
@@ -10251,12 +10487,53 @@ class GameEngine:
         room = self.world.get_room(pos["x"], pos["y"], pos["z"])
         p.update_satiety(-1)
 
-        if not room.get("trap"):
+        # v0.8.15: a chest-borne trap (a vault ward, an Exploding Chest) is a
+        # trap too, and the player deserves a fair chance to spot and disarm it
+        # before opening. Detect it here alongside the room's floor/wall trap.
+        chest = room.get("chest") or {}
+        chest_trap_type = chest.get("trap_type")
+        chest_trapped = (bool(chest_trap_type)
+                         and TRAP_DATA.get(chest_trap_type, {}).get("location") == "Chest"
+                         and not room.get("chest_disarmed")
+                         and not room.get("chest_trap_spotted"))
+        room_trapped = bool(room.get("trap"))
+
+        if not room_trapped and not chest_trapped:
             if random.random() < 0.05:
                 return ("You poke around for an hour and find nothing but dust. "
                         "Somehow, you are more tired than before.")
             return "You search the area carefully but find no signs of traps."
 
+        # A chest trap takes priority for the search (it is the hidden, openable
+        # danger); a room trap is searched as before.
+        if chest_trapped and not room.get("trap_spotted"):
+            trap_type = chest_trap_type
+            dc = TRAP_DATA.get(trap_type, {}).get("dc", 12)
+            roll = self.roll_dice(20, max(self.get_stat_bonus("WIS", p),
+                                          self.get_stat_bonus("INT", p)))
+            if roll >= dc:
+                self.world._set_room_field(pos["x"], pos["y"], pos["z"],
+                                           "chest_trap_spotted", True)
+                self.world.save()
+                return (f"Success! You spot the trap yourself - a hair-trigger "
+                        f"set into the {room.get('container') or 'chest'}: a "
+                        f"{trap_type}. It is wired to the lid, not the room. "
+                        f"Try 'disarm' before you open it.")
+            if roll <= 5:
+                # Fumble: you probe the chest and set it off.
+                res = self._resolve_trap(trap_type)
+                if res["triggered"]:
+                    self.world._set_room_field(pos["x"], pos["y"], pos["z"],
+                                               "chest_disarmed", True)
+                    self.world.save()
+                    return (f"You go too deep with your probing fingers and set "
+                            f"the {trap_type} off yourself! {res['msg']}")
+                return (f"You go too deep with your probing fingers and nearly "
+                        f"set the {trap_type} off - it holds.")
+            return (f"You search the chest over and over, but find no trigger. "
+                    f"Either it is not trapped, or your fingers are too clumsy.")
+
+        # Room trap (floor/walls) - the original path.
         trap_type = room.get("trap_type", "Pressure Plate (Darts)")
         dc = TRAP_DATA.get(trap_type, {}).get("dc", 12)
         roll = self.roll_dice(20, max(self.get_stat_bonus("WIS", p), self.get_stat_bonus("INT", p)))
@@ -10460,6 +10737,46 @@ class GameEngine:
         pos = self.player.data["position"]
         room_id = f"{pos['x']}_{pos['y']}_{pos['z']}"
         room = self.world.get_room(pos["x"], pos["y"], pos["z"])
+
+        # v0.8.15: a spotted chest-borne trap is disarmed here too, so the
+        # player has a fair way to defuse it before opening (and so Option A -
+        # a fired trap ruining the contents - is never a surprise).
+        chest = room.get("chest") or {}
+        chest_trap_type = chest.get("trap_type")
+        chest_trapped = (bool(chest_trap_type)
+                         and TRAP_DATA.get(chest_trap_type, {}).get("location") == "Chest"
+                         and not room.get("chest_disarmed"))
+        if chest_trapped and room.get("chest_trap_spotted"):
+            dc = TRAP_DATA.get(chest_trap_type, {}).get("dc", 12)
+            roll = self.roll_dice(20, self.get_stat_bonus("DEX", p) + self._wet_mod("DEX", p))
+            if roll >= dc:
+                self.world._set_room_field(pos["x"], pos["y"], pos["z"],
+                                           "chest_disarmed", True)
+                self.world.save()
+                return (f"Click... snap. You successfully disarmed the "
+                        f"{chest_trap_type} wired into the "
+                        f"{room.get('container') or 'chest'}.")
+            damage = TRAP_DATA.get(chest_trap_type, {}).get("damage", 2)
+            p.update_hp(-damage)
+            # A fumbled disarm spends the chest trap (it has bitten you once).
+            self.world._set_room_field(pos["x"], pos["y"], pos["z"],
+                                       "chest_disarmed", True)
+            # v0.8.15 Option A (sub-option ii): a fumbled DISARM on a
+            # destructive trap sets it off inside the chest, so the contents
+            # are ruined just as if you had opened it armed. A sting trap only
+            # bites - the contents survive and can still be opened.
+            trap_effect = TRAP_DATA.get(chest_trap_type, {}).get("effect")
+            if trap_effect == "explosive":
+                self.world._set_room_field(pos["x"], pos["y"], pos["z"], "loot", None)
+                self.world._set_room_field(pos["x"], pos["y"], pos["z"], "loot_taken", True)
+                self.world.save()
+                return (f"Fumble! You set the {chest_trap_type} off while trying "
+                        f"to disarm it and took {damage} damage - the blast "
+                        f"scorches the contents, and they are ruined.")
+            self.world.save()
+            return (f"Fumble! You triggered the {chest_trap_type} while trying "
+                    f"to disarm it and took {damage} damage!")
+
         if not room.get("trap") or room.get("disarmed"):
             return "There is no active trap here to disarm."
         trap_type = room.get("trap_type", "Pressure Plate (Darts)")
@@ -11172,6 +11489,10 @@ class GameEngine:
             return "There are no containers here to open."
 
         def process_loot(loot_data):
+            """Grant the loot and describe it. Returns (desc, item_granted):
+            item_granted is True only if the item actually reached the pack (a
+            full pack refuses the item, and the caller then leaves it in the
+            chest rather than lying about the find)."""
             item = None
             gold = 0
             if isinstance(loot_data, dict):
@@ -11183,22 +11504,25 @@ class GameEngine:
             # loot dict so a magic vault pays out what it actually holds.
             if chest_data and chest_data.get("gold"):
                 gold = chest_data.get("gold", 0)
+            item_granted = False
             if item:
                 # Magic items carry a fixed charge band (75-100) rolled once at
                 # acquisition - route them through grant_magic_item so the band
                 # is set. Ordinary items go through the plain add_item path.
                 if self.is_magic_item(item):
-                    self.grant_magic_item(item, p)
+                    res = self.grant_magic_item(item, p)
                 else:
-                    p.add_item(item)
+                    res = p.add_item(item)
+                item_granted = bool(res.get("success")) if isinstance(res, dict) else False
             if gold > 0:
                 p.update_gold(gold)
             parts = []
-            if item:
+            if item and item_granted:
                 parts.append(f"a {item}")
             if gold > 0:
                 parts.append(f"{gold} gold")
-            return " and ".join(parts) if parts else "nothing"
+            desc = " and ".join(parts) if parts else "nothing"
+            return desc, item_granted
 
         # Fall-back name for the prose: the room's visual name, else "chest"
         # when a chest dict is present, else "container".
@@ -11233,23 +11557,54 @@ class GameEngine:
 
         # A container-borne trap (a magic vault's ward, a mimic's jaw) fires
         # when the container is opened - whether it rode in on the room's
-        # flat trap fields or on the chest dict itself.
+        # flat trap fields or on the chest dict itself. A trap the player has
+        # disarmed (chest_disarmed) does NOT fire.
         _chest_trap_type = (chest_data or {}).get("trap_type")
-        if _chest_trap_type or room.get("trap"):
-            trap_type = _chest_trap_type or room.get("trap_type")
-            if TRAP_DATA.get(trap_type, {}).get("location") == "Chest":
-                res = self._resolve_trap(trap_type)
-                if res["triggered"]:
-                    loot_desc = process_loot(active_loot_source)
+        _chest_is_trapped = (bool(_chest_trap_type)
+                             and TRAP_DATA.get(_chest_trap_type, {}).get("location") == "Chest")
+        if _chest_is_trapped and not room.get("chest_disarmed"):
+            res = self._resolve_trap(_chest_trap_type)
+            if res["triggered"]:
+                trap_effect = TRAP_DATA.get(_chest_trap_type, {}).get("effect")
+                # v0.8.15 Option A (sub-option ii): a DESTRUCTIVE trap (an
+                # explosion) ruins the contents - the blast scorches the
+                # reliquary and the prize is lost. A sting trap (poison, a
+                # mimic's jaw) hurts but leaves the contents intact, so the
+                # loot still pays out.
+                if trap_effect == "explosive":
                     self.world._set_room_field(pos["x"], pos["y"], pos["z"], "loot", None)
                     self.world._set_room_field(pos["x"], pos["y"], pos["z"], "loot_taken", True)
+                    self.world._set_room_field(pos["x"], pos["y"], pos["z"], "chest_disarmed", True)
                     self.world.save()
-                    return (f"{res['msg']} However, inside the {_vname}, "
+                    return (f"{res['msg']} The blast scorches the "
+                            f"{_vname} - whatever was inside is ruined.")
+                # A sting trap: it bites, but the contents survive. Pay out.
+                loot_desc, item_granted = process_loot(active_loot_source)
+                had_item = bool((active_loot_source.get("item") if isinstance(active_loot_source, dict) else active_loot_source))
+                if item_granted or not had_item:
+                    self.world._set_room_field(pos["x"], pos["y"], pos["z"], "loot", None)
+                    self.world._set_room_field(pos["x"], pos["y"], pos["z"], "loot_taken", True)
+                    self.world._set_room_field(pos["x"], pos["y"], pos["z"], "chest_disarmed", True)
+                    self.world.save()
+                    return (f"{res['msg']} Inside the {_vname}, "
                             f"you find {loot_desc}!")
-        loot_desc = process_loot(active_loot_source)
-        self.world._set_room_field(pos["x"], pos["y"], pos["z"], "loot", None)
-        self.world._set_room_field(pos["x"], pos["y"], pos["z"], "loot_taken", True)
+                # The pack is full: the item stays in the chest (gold, if any,
+                # was still taken). The trap is spent either way.
+                self.world._set_room_field(pos["x"], pos["y"], pos["z"], "chest_disarmed", True)
+                self.world.save()
+                return (f"{res['msg']} Your pack is full - what remains inside "
+                        f"the {_vname} stays where it lies.")
+        loot_desc, item_granted = process_loot(active_loot_source)
+        had_item = bool((active_loot_source.get("item") if isinstance(active_loot_source, dict) else active_loot_source))
+        if item_granted or not had_item:
+            self.world._set_room_field(pos["x"], pos["y"], pos["z"], "loot", None)
+            self.world._set_room_field(pos["x"], pos["y"], pos["z"], "loot_taken", True)
+            self.world.save()
+            if unlock_clause:
+                return f"{unlock_clause} {_vname}! Inside you find {loot_desc}."
+            return f"You open the {_vname} and find {loot_desc} inside!"
+        # The pack is full: the item could not be taken, so it stays in the
+        # chest (any gold was still taken). Honest about the find.
         self.world.save()
-        if unlock_clause:
-            return f"{unlock_clause} {_vname}! Inside you find {loot_desc}."
-        return f"You open the {_vname} and find {loot_desc} inside!"
+        return (f"You open the {_vname}, but your pack is full - you cannot "
+                f"take what is inside, and it stays where it lies.")

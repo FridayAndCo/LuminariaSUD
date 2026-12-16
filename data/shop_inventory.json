@@ -51,5 +51,20 @@
   "The Bowyer's Loft": {
     "weapons": "ranged_weapons",
     "supplies": "ammunition"
+  },
+  "The Waystone General Store": {
+    "supplies": "general",
+    "no_stock": [
+      "Bagpipes",
+      "Pipe Flute",
+      "Drum",
+      "Silver Candelabra",
+      "Wooden Spoon",
+      "Torn Fabric",
+      "White Paint",
+      "Brass Pot",
+      "Bucket",
+      "Needle and Thread"
+    ]
   }
 }

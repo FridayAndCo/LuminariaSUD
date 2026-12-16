@@ -309,12 +309,28 @@
    "flavor": "Old gallows stand in a bitter grove, ropes long rotted through. The soil beneath is turned - something has been pulling at the roots of the hanged."
   }
  },
+ "waystation": {
+  "kind": "interior",
+  "weight": 6,
+  "terrain": null,
+  "gen": "waystation",
+  "label": "waystation",
+  "levels": 1
+ },
  "mine": {
   "kind": "interior",
   "weight": 6,
   "terrain": null,
   "gen": "mine",
   "label": "abandoned mine"
+ },
+ "shrine_ruined": {
+  "kind": "interior",
+  "weight": 2,
+  "terrain": null,
+  "gen": "shrine_ruined",
+  "label": "ruined shrine",
+  "levels": 4
  },
  "dungeon": {
   "kind": "interior",

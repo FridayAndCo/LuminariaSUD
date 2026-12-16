@@ -3528,8 +3528,13 @@ class Game:
         # can only refuse.
         if not (E._is_inn(room_id) or E._is_backrooms(room_id)):
             acts.setdefault("bash", "bash")
-        # Disarm: a trap the player has spotted but not yet defused.
-        if room.get("trap") and room.get("trap_spotted") and not room.get("disarmed"):
+        # Disarm: a trap the player has spotted but not yet defused - either a
+        # room trap or a chest-borne trap (v0.8.15).
+        _chest = room.get("chest") or {}
+        _chest_trapped = (bool(_chest.get("trap_type"))
+                          and not room.get("chest_disarmed"))
+        if ((room.get("trap") and room.get("trap_spotted") and not room.get("disarmed"))
+                or (_chest_trapped and room.get("chest_trap_spotted"))):
             acts["disarm"] = "disarm"
         # v0.7.23: Read Signpost - lights iff the room has a signpost. Pure
         # information, but it is usually the most actionable thing here.
@@ -3725,6 +3730,17 @@ class Game:
             else:
                 h["label"] = "something in the floor"
             hotspots.append(h)
+        # v0.8.15: a chest-borne trap gets its own indicator once spotted.
+        _ct = (room.get("chest") or {}).get("trap_type")
+        if _ct and not room.get("chest_disarmed"):
+            _cspotted = bool(room.get("chest_trap_spotted"))
+            ch = {"type": "chest_trap", "spotted": _cspotted, "kind": _ct}
+            if _cspotted:
+                ch["label"] = f"trapped chest: {_ct}"
+                ch["cmd"] = "disarm"
+            else:
+                ch["label"] = "a chest that may be trapped"
+            hotspots.append(ch)
         for c in self.eng._clear_all_corpses(room_id):
             if c.get("searched"):
                 clabel = f"corpse of the {c.get('monster', 'creature')} (already searched)"
