@@ -2634,7 +2634,7 @@ class Game:
     HIRE_ROLES = {
         "torch-bearer": 10,
         "shield-bearer": 20,
-        "soldier": 20,
+        "soldier": 40,  # v0.8.15: 20 -> 40 (balance); keep in sync with data/hirelings.json role_mechanics.soldier.cost
         "thief": 75,
         "hauler": 15,
         "healer": 30,

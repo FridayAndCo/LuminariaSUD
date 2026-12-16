@@ -497,8 +497,12 @@
       "effect": "Cure Poison"
     },
     "Blue Potion": {
-      "price": 50,
+      "price": 25,
       "effect": "Cure Disease"
+    },
+    "White Potion": {
+      "price": 50,
+      "effect": "Remove Curse"
     }
   },
   "pouches": {

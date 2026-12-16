@@ -173,7 +173,7 @@
   },
   "soldier": {
    "label": "Soldier",
-   "cost": 20,
+   "cost": 40,
    "cut": 0.2,
    "effect": "extra_attack",
    "attack_bonus": 1,

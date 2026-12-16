@@ -6278,7 +6278,7 @@ class GameEngine:
         if not success:
             if not already_poisoned:
                 p.data.setdefault("status_effects", []).append("Poisoned")
-                p.data["poison_duration"] = 3
+                p.data["poison_duration"] = 10
                 applied = True
             else:
                 p.data["poison_duration"] = max(int(p.data.get("poison_duration", 0)), 2)
@@ -6591,7 +6591,7 @@ class GameEngine:
             return {"success": False,
                     "message": "The mixture bubbles violently and evaporates into a foul-smelling cloud. Nothing happened."}
         effects = {
-            "Cure Light Wounds": lambda: self.player.update_hp(4),
+            "Cure Light Wounds": lambda: self.player.update_hp(6),
             "Cure Serious Wounds": lambda: self.player.update_hp(10),
             "Cure Poison": lambda: self._clear_poison(),
             "Light": lambda: self._apply_light_spell(),
@@ -6681,12 +6681,14 @@ class GameEngine:
             return {"success": False, "message": f"You don't have a {item_name}."}
         item_name = match
         usable_items = {
-            "Red Potion": {"spell": "Cure Light Wounds", "effect": lambda: self.player.update_hp(4),
+            "Red Potion": {"spell": "Cure Light Wounds", "effect": lambda: self.player.update_hp(6),
                            "flavor": "You uncork the vial and drain its crimson contents. Warmth floods your veins as knitted flesh closes your wounds."},
             "Green Potion": {"spell": "Cure Poison", "effect": lambda: self._clear_poison(),
                              "flavor": "You down the bitter green liquid. It burns going down, but the sickly sweetness of poison fades from your blood."},
             "Blue Potion": {"spell": "Cure Disease", "effect": lambda: self._cure_disease(),
                             "flavor": "The cool blue tonic soothes you from throat to stomach. The feverish haze of disease lifts."},
+            "White Potion": {"spell": "Remove Curse", "effect": self._use_white_potion,
+                             "flavor": "The pale white draught tastes of chalk and cold iron. A weight you had not noticed lifts from your bones as the curse looses its hold on you."},
             "Rations, Preserved": {"spell": None, "effect": lambda: self.player.update_satiety(50),
                                    "flavor": "You chew through the salted, dried fare. Not gourmet, but it fills the void. (+50 Satiety)"},
             "Rations (meal in town)": {"spell": None, "effect": self._eat_hot_meal,
@@ -7753,6 +7755,15 @@ class GameEngine:
         self.player.save()
         return {"success": True, "spell": "Continuous Light",
                 "message": "A steady, unwavering glow settles around you, ignoring torch-fuel and lantern-oil alike. (100 turns)"}
+
+    def _use_white_potion(self):
+        """Drink a White Potion: clears curses via the Remove Curse effect and
+        returns the result message as a STRING so the use/drink handler shows
+        it (the handler only appends str results, not the dict _spell_remove_
+        curse returns)."""
+        res = self._spell_remove_curse()
+        msg = res.get("message", "") if isinstance(res, dict) else ""
+        return msg
 
     def _spell_remove_curse(self):
         """Remove Curse: clears Cursed status + curse debuffs (restores max HP)."""
