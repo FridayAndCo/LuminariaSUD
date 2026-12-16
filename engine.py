@@ -2175,6 +2175,382 @@ def generate_temple_priestess(seed, poi_id, town_name):
     }
 
 
+# --------------------------------------------------------------------------- #
+# v0.8.18: procedural PEASANT generation - normal, believable townsfolk.
+#
+# The hand-written NPCs (npcs.json) skew eccentric and memorable; the world
+# needed ordinary people going about ordinary lives to feel lived-in. A peasant
+# is drawn deterministically from (seed, location) across a wide set of
+# INDEPENDENT human facets - age, build, weight, curviness, height, hair colour
+# and style, eyes, skin, facial hair, a trade, a hobby, a mundane concern, a
+# temperament, and a plain-spoken voice - so no two are alike and the same
+# townsfolk appear every visit (relationships can stick). Eccentricity is
+# deliberately dialed DOWN: these are normal people, not brooding weirdos.
+#
+# SAFETY: age is floored at 18 (PEASANT_AGE_MIN). The flirty/romantic temperaments
+# are therefore never paired with a minor. The generator never produces a child.
+# --------------------------------------------------------------------------- #
+
+# Age floor: procedural NPCs are ALWAYS adults (18+). Hard safety cap so no
+# problematic temperament/age combination (e.g. flirty + child) can occur.
+PEASANT_AGE_MIN = 18
+PEASANT_AGE_MAX = 70
+
+# --- name pools (first / last). Ordinary, grounded names - not fantastical. ---
+_PEASANT_FIRST_M = [
+    "Aldous", "Bram", "Cedric", "Dunstan", "Edric", "Farren", "Gareth",
+    "Hob", "Ivo", "Jasper", "Kele", "Leofric", "Meredith", "Osmund",
+    "Percival", "Quinn", "Rolf", "Sten", "Tobin", "Ulf", "Wat", "Yorick",
+]
+_PEASANT_FIRST_F = [
+    "Alwin", "Beatrix", "Clemency", "Dora", "Elenora", "Fenna", "Gwenda",
+    "Hale", "Isolde", "Jonna", "Kestrel", "Lida", "Mira", "Nella", "Oona",
+    "Petra", "Rowan", "Sable", "Tansy", "Ursula", "Verna", "Willa",
+]
+_PEASANT_LAST = [
+    "Ashdown", "Baker", "Blacksmith", "Brewster", "Carter", "Chandler",
+    "Cooper", "Dyer", "Fisher", "Fletcher", "Gardener", "Glazier",
+    "Herder", "Hollower", "Kilnburn", "Lathrop", "Mason", "Mercer",
+    "Nettle", "Orchard", "Potter", "Reaper", "Shepherd", "Tanner",
+    "Thatcher", "Wagoner", "Weaver", "Welder", "Wheatley", "Woodward",
+]
+
+# --- physical facets (drawn independently for variety) ---
+# Build and weight are drawn TOGETHER as coherent pairs so we never describe a
+# person as both "slight" and "stout". Each entry is (build, weight).
+_PEASANT_BUILDWEIGHT = [
+    ("slight", "slender"), ("slight", "thin"),
+    ("wiry", "lean"), ("wiry", "sinewy"),
+    ("lanky", "gangly"), ("lanky", "long-limbed"),
+    ("average", "of average build"), ("average", "neither thin nor heavy"),
+    ("stocky", "solid"), ("stocky", "sturdy"),
+    ("broad", "wide-backed"), ("broad", "heavy-boned"),
+    ("heavyset", "heavy"), ("heavyset", "soft around the middle"),
+    ("stout", "round with it"), ("stout", "heavyset"),
+    ("full-figured", "soft and round"), ("ample", "well-fed"),
+    ("broad", "broad across the back"),
+]
+# Curviness - a neutral, adult physical descriptor (body shape, not objectified).
+_PEASANT_CURVY = ["straight", "willowy", "soft", "full", "rounded",
+                  "trim", "ample", "narrow-hipped", "shapely", "plain"]
+_PEASANT_HEIGHT = ["short", "below average", "average height", "tall", "very tall"]
+_PEASANT_HAIR_COLOR = ["black", "dark brown", "brown", "chestnut", "auburn",
+                       "red", "fair", "blonde", "dark blonde", "sandy",
+                       "greying", "white", "salt-and-pepper"]
+_PEASANT_HAIR_STYLE = [
+    "close-cropped", "short and neat", "shoulder-length", "long, loosely tied back",
+    "in a plain braid", "in a tight bun", "in a workman's knot", "thinning at the crown",
+    "bald", "shaved", "in tight curls", "in loose waves", "stubbornly unkempt",
+    "oiled back", "wrapped in a kerchief", "under a flat cap",
+]
+# Eye + skin values are phrased to read naturally in "... and <eyes>." / "<skin> skin".
+_PEASANT_EYES = ["deep brown eyes", "brown eyes", "hazel eyes", "green eyes",
+                 "grey eyes", "pale blue eyes", "deep-set brown eyes",
+                 "tired-looking eyes", "quick dark eyes", "steady amber eyes"]
+_PEASANT_SKIN = ["pale", "fair", "light", "olive", "ruddy", "weather-beaten",
+                 "sun-darkened", "freckled", "weathered", "lined with the years"]
+# Facial hair - only some peasants have it; the generator decides.
+_PEASANT_FACIAL_HAIR = [
+    None, None, None,  # ~half have none
+    "a trimmed beard", "a scruffy beard", "a full beard", "a moustache",
+    "a goatee", "clean-shaven", "a few days' stubble",
+]
+
+# --- life facets: trade, hobby, mundane concern (the "normal life" hooks) ---
+_PEASANT_TRADE = [
+    "baker", "farmer", "cobbler", "laundress", "fishmonger", "scribe",
+    "potter", "weaver", "miller", "shepherd", "tanner", "mason",
+    "carpenter", "cooper", "brewer", "herder", "gardener", "charcoal-burner",
+    "fletcher", "wheelwright", "thatcher", "net-mender", "chandler",
+    "porter", "water-carrier", "night-soil-cartor", "hound-breeder",
+    "bee-keeper", "fowl-keeper", "rat-catcher", "lamp-lighter", "bell-ringer",
+]
+_PEASANT_HOBBY = [
+    "a love of cheap wine", "a stubborn streak at dice", "tending a small plot",
+    "carving tiny wooden things", "an appetite for bad ballads", "keeping hens",
+    "mending nets in the off-hours", "a collection of smooth stones",
+    "teaching the neighbourhood kids to swim", "a private garden of herbs",
+    "whittling decoys", "haggling at the market for its own sake",
+    "naming every stray cat in the ward", "a notebook of overheard gossip",
+    "practising the lute, badly", "longing to see the sea", "a prized but mean-tempered goat",
+    "binding books when the work is slow", "a secret sweet tooth",
+    "napping in unusual places", "collecting bottle caps", "watching the river",
+]
+_PEASANT_CONCERN = [
+    "a sick relative to provide for", "a debt that keeps them awake",
+    "a leaking roof before the rains", "a daughter's dowry to save",
+    "a neighbour's endless borrowed things", "an old injury that aches in the cold",
+    "a court date they are dreading", "a son who ran off and never wrote",
+    "a mortgage to the temple", "a business that is barely breaking even",
+    "a dog that keeps getting into trouble", "a reputation to rebuild",
+    "an empty larder at the end of the month", "a quarrel with their brother",
+    "a dream of a better place, somewhere else", "a child on the way",
+    "a wedding to pay for", "a funeral to plan", "a lease up for renewal",
+]
+
+# --- temperament: NORMAL human dispositions. Each entry is
+#     (label, traits-list, voice/greeting-directive).
+#     Eccentricity is deliberately LOW - these are believable people, not
+#     brooding weirdos. The flirty/romantic ones are ADULT-ONLY by construction
+#     (age is floored at 18), so they can never be paired with a minor.
+_PEASANT_TEMPERAMENTS = [
+    ("cheerful", ["Cheerful", "Easy to talk to", "Makes the best of a thin larder"],
+     "Open with unhurried warmth and a small, genuine smile. {Pronoun} is glad of the "
+     "company and finds something good to say about almost anything. Keep it light and "
+     "friendly; {pronoun} may mention {hobby}."),
+    ("warm", ["Warm", "Hospitable", "Treats strangers like old friends"],
+     "Speak with genuine, easy kindness. {Pronoun} makes you feel welcome and asks after "
+     "your wellbeing before {pronoun} own. {Pronoun} may offer you a seat or a bite to "
+     "eat if {pronoun} has it. Keep it gentle and grounded."),
+    ("sad", ["Sad", "Carries something heavy", "Smiles through it"],
+     "Be quietly, plainly sad - not dramatic, just worn down. {Pronoun} speaks softly and "
+     "may pause mid-sentence. {Pronoun} does not ask for pity, but {pronoun} does not hide "
+     "it either. {Pronoun} may mention {concern} without being asked."),
+    ("depressed", ["Weary", "Low", "Barely has the energy"],
+     "Be flat and tired, like {pronoun} has not been sleeping. {Pronoun} speaks slowly and "
+     "does not dress up {pronoun} answers. {Pronoun} is not cruel, just drained. Keep it "
+     "brief and heavy; {pronoun} would rather be anywhere else but does not make a scene."),
+    ("flirty", ["Flirtatious", "Charming", "Touches an arm when {pronoun} laughs"],
+     "Be playfully, openly flirtatious - warm and teasing, never crude. {Pronoun} holds "
+     "eye a beat longer, uses {pronoun} charm, and makes ordinary talk feel like a small "
+     "courtship. Keep it light, adult, and good-natured; {pronoun} is flirting because "
+     "{pronoun} enjoys it, not to sell anything."),
+    ("workaholic", ["Workaholic", "Always busy", "Counts the hours by the work"],
+     "Be brisk and task-focused, like {pronoun} is squeezing you into a gap between jobs. "
+     "{Pronoun} talks about {trade} and {concern} and is already half-thinking about the "
+     "next thing. Not unfriendly - just busy, and a little proud of it."),
+    ("lazy", ["Laid-back", "In no hurry", "Will find the easiest chair"],
+     "Be easy and unhurried, in no rush for anything. {Pronoun} is content to let the "
+     "world wait and would rather nap than labour. Not stupid - just efficiently idle. "
+     "Keep it loose and good-humoured."),
+    ("talkative", ["Talkative", "Never at a loss for words", "Knows everyone's business"],
+     "Let {pronoun} do a good share of the talking. {Pronoun} rambles a little, connects "
+     "everything back to {concern} or to someone else in town, and clearly enjoys the sound "
+     "of {pronoun} own voice. Friendly, not menacing."),
+    ("shy", ["Shy", "Hardly meets your eye", "Answers in short sentences"],
+     "Be quiet and a little shy. {Pronoun} keeps {pronoun} answers short and may not look "
+     "up until pressed. Not unfriendly - just reserved, and warms slowly if you are kind."),
+    ("pragmatic", ["Pragmatic", "Matters-of-fact", "No patience for nonsense"],
+     "Be plain and practical. {Pronoun} gives you facts, not feelings, and has no patience "
+     "for roundabout talk. {Pronoun} will tell you what {pronoun} thinks and why, in as "
+     "few words as it takes. Not cruel - just direct."),
+    ("curt", ["Curt", "Brisk", "Wants to get on with it"],
+     "Be brief and to the point. {Pronoun} answers in as few words as possible and is not "
+     "trying to be rude - {pronoun} is just in a hurry or not a morning person. Keep it "
+     "clipped."),
+    ("forgetful", ["Forgetful", "Miles away", "Loses the thread of a sentence"],
+     "Be a little absent-minded. {Pronoun} loses the thread of what {pronoun} was saying, "
+     "starts sentences {pronoun} does not finish, and may apologise for it. Not stupid - "
+     "just always a little elsewhere. Endearing, not frustrating."),
+    ("cautious", ["Cautious", "Weighs everything", "Does not trust easy"],
+     "Be careful and measured. {Pronoun} sizes you up before committing to an opinion and "
+     "does not give much away freely. Not hostile - just prudent, and proved right often "
+     "enough to stay that way."),
+    ("generous", ["Generous", "Gives the last of {pronoun} bread", "Hard-pressed but kind"],
+     "Be openly kind and giving, even when {pronoun} can ill afford it. {Pronoun} shares "
+     "what {pronoun} has and does not keep score. {Pronoun} may insist you take more. "
+     "Genuine, not performative."),
+    ("stingy", ["Stingy", "Counts every coin", "Miserly with {pronoun} own"],
+     "Be tight with words and coin. {Pronoun} haggles, hesitates, and counts the cost of "
+     "everything aloud. Not evil - {pronoun} has been burned before and is careful. Keep "
+     "it penny-pinching and a little comic."),
+    ("proud", ["Proud", "Keeps {pronoun} head up", "Will not ask for help"],
+     "Be dignified and a little proud. {Pronoun} will not admit to need and takes quiet "
+     "pride in {pronoun} trade or {pronoun} family. Not arrogant - just someone who has "
+     "learned to stand alone. Respect {pronoun} and {pronoun} will respect you."),
+    ("humble", ["Humble", "Downplays {pronoun} own part", "Unassuming"],
+     "Be modest and unassuming. {Pronoun} downplays whatever {pronoun} does well and gives "
+     "the credit away. Not self-pitying - just genuinely humble, and all the more likeable "
+     "for it."),
+    ("dry-witted", ["Dry", "Deadpan", "Jokes without smiling"],
+     "Be dry and deadpan. {Pronoun} delivers jokes and asides without so much as a smile and "
+     "makes you work to tell if {pronoun} is teasing. Understated, fond, and funny in a "
+     "quiet way."),
+    ("anxious", ["Anxious", "Worries out loud", "Glances at the door"],
+     "Be a little worried and jumpy. {Pronoun} worries about {concern} and the state of the "
+     "world, and asks reassurance {pronoun} perhaps does not need. Not a wreck - just "
+     "someone whose mind is always one step ahead to the next trouble."),
+    ("content", ["Content", "Satisfied with little", "At peace with {pronoun} lot"],
+     "Be calm and quietly satisfied. {Pronoun} is not rich and does not complain about it - "
+     "what {pronoun} has is enough, and {pronoun} has made peace with it. Serene without "
+     "being saintly; {pronoun} still grumbles about the rain."),
+    ("irritable", ["Irritable", "Short with everyone", "One bad day from snapping"],
+     "Be gruff and easily irritated. {Pronoun} snaps at small things and is not really angry "
+     "at you - {pronoun} is just having a day. Not a brute; under the irritation is a tired "
+     "person who could be kind if given a reason."),
+    ("patient", ["Patient", "Unflappable", "Takes the long view"],
+     "Be calm and unhurried. {Pronoun} does not fuss, does not rush you, and meets trouble "
+     "with a steady 'it will come right in time.' Reassuring, a little stubborn in {pronoun} "
+     "quiet way."),
+    ("blunt", ["Blunt", "Says it like it is", "No small talk"],
+     "Be blunt and honest. {Pronoun} tells you what {pronoun} thinks without softening it and "
+     "skips the pleasantries. Not meant as a insult - {pronoun} just respects you enough to "
+     "be straight with you."),
+    ("gentle", ["Gentle", "Soft-spoken", "Careful with fragile things"],
+     "Be soft and gentle. {Pronoun} speaks quietly and is careful with people and things "
+     "alike. Kind without being weak, and the kind of person who notices when you are "
+     "tired."),
+    ("stubborn", ["Stubborn", "Set in {pronoun} ways", "Will not be moved"],
+     "Be stubborn and set in {pronoun} ways. {Pronoun} has made up {pronoun} mind and is not "
+     "interested in arguing it. Not stupid - just done deciding. Frustrating, but in a "
+     "recognisably human way."),
+    ("easygoing", ["Easygoing", "Takes it as it comes", "Does not sweat the small stuff"],
+     "Be relaxed and easygoing. {Pronoun} takes whatever the day brings in stride and does "
+     "not work up much of a sweat over it. Comfortable company, if a little directionless."),
+]
+
+
+def _peasant_voice(template, p, pronoun, Pronoun):
+    """Fill a temperament's greeting directive with the peasant's own facets.
+    The directive is a hint for the LLM (what to raise), not a verbatim line."""
+    return (template
+            .replace("{pronoun}", pronoun)
+            .replace("{Pronoun}", Pronoun)
+            .replace("{trade}", p["trade"])
+            .replace("{hobby}", p["hobby"])
+            .replace("{concern}", p["concern"]))
+
+
+def generate_peasant(seed, loc_key, salt=""):
+    """A deterministic, normal townsman NPC dict, drawn from (seed, loc_key, salt).
+
+    Draws INDEPENDENTLY across age, build, weight, curviness, height, hair
+    colour + style, eyes, skin, facial hair, trade, hobby, concern, temperament,
+    and voice, then composes a plain, grounded description + a greeting directive
+    for the conversation LLM. Returns a dict matching the NPC shape used by
+    _npcs_in_room (name/description/traits/hints/shift), with NO 'shop' field so
+    the shopkeeper-hours gate does not apply - the peasant's shift alone governs
+    presence. Deterministic: the same (seed, loc_key, salt) always yields the
+    same person, so relationships can stick across visits.
+
+    SAFETY: age is clamped to [PEASANT_AGE_MIN, PEASANT_AGE_MAX] (18+), so the
+    flirty/romantic temperaments are never paired with a minor.
+    """
+    h = int(hashlib.md5(f"{seed}:peasant:{loc_key}:{salt}".encode()).hexdigest(), 16)
+
+    def pick(pool, n):
+        return pool[h % n]
+
+    # --- age (adult floor, hard safety cap) ---
+    age = PEASANT_AGE_MIN + (h % (PEASANT_AGE_MAX - PEASANT_AGE_MIN + 1))
+
+    # --- name (sex is cosmetic for grammar only; both pools are adults) ---
+    female = (h // 7) % 2 == 0
+    first = pick(_PEASANT_FIRST_F if female else _PEASANT_FIRST_M, 22)
+    last = pick(_PEASANT_LAST, len(_PEASANT_LAST))
+    name = f"{first} {last}"
+    pronoun = "she" if female else "he"
+    Pronoun = "She" if female else "He"
+    possessive = "her" if female else "his"
+
+    # --- physical facets (independent draws, composed coherently) ---
+    # Build and weight are drawn together from a coherent table so we never get
+    # contradictions like "slight and stout" or "stocky and thin". Curviness is
+    # drawn separately (body shape, orthogonal to build/weight).
+    build, weight = pick(_PEASANT_BUILDWEIGHT, len(_PEASANT_BUILDWEIGHT))
+    curvy = pick(_PEASANT_CURVY, len(_PEASANT_CURVY))
+    height = pick(_PEASANT_HEIGHT, len(_PEASANT_HEIGHT))
+    hair_color = pick(_PEASANT_HAIR_COLOR, len(_PEASANT_HAIR_COLOR))
+    hair_style = pick(_PEASANT_HAIR_STYLE, len(_PEASANT_HAIR_STYLE))
+    eyes = pick(_PEASANT_EYES, len(_PEASANT_EYES))
+    skin = pick(_PEASANT_SKIN, len(_PEASANT_SKIN))
+    facial = pick(_PEASANT_FACIAL_HAIR, len(_PEASANT_FACIAL_HAIR))
+    # Facial hair only makes sense on some; skip for women and the 'none' slot.
+    if female or facial is None:
+        facial_clause = ""
+    else:
+        facial_clause = f", {facial}"
+
+    # --- life facets ---
+    trade = pick(_PEASANT_TRADE, len(_PEASANT_TRADE))
+    hobby = pick(_PEASANT_HOBBY, len(_PEASANT_HOBBY))
+    concern = pick(_PEASANT_CONCERN, len(_PEASANT_CONCERN))
+
+    # --- temperament (the low-eccentricity personality axis) ---
+    temp_label, traits, voice_tpl = pick(_PEASANT_TEMPERAMENTS,
+                                         len(_PEASANT_TEMPERAMENTS))
+
+    # --- compose a plain, grounded physical description ---
+    hair_phrase = f"{hair_color} hair, {hair_style}"
+    curvy_article = "an" if curvy[0].lower() in "aeiou" else "a"
+    desc = (
+        f"{name}, a {age}-year-old {trade}. {Pronoun} is {height}, {build} and "
+        f"{weight}, with {curvy_article} {curvy} figure, {skin} skin, and {eyes}. "
+        f"{hair_phrase.capitalize()}{facial_clause}. "
+        f"A {trade} by trade, {pronoun} keeps to {hobby}, and lately {possessive} "
+        f"mind has been on {concern}."
+    )
+
+    # --- the greeting directive (temperament voice, filled with their facets) ---
+    greeting = _peasant_voice(voice_tpl, {"trade": trade, "hobby": hobby,
+                                          "concern": concern}, pronoun, Pronoun)
+
+    # --- shift: a believable daily rhythm. Most peasants are day folk; some
+    #     work evenings (inn/tavern-adjacent trades), a few are night owls.
+    #     The draw is deterministic per peasant. ---
+    roll = (h // 13) % 10
+    if roll < 6:
+        shift = "day"          # most: morning/day/evening
+    elif roll < 8:
+        shift = "evening"      # evening/night folk (tavern, night work)
+    elif roll == 8:
+        shift = "morning"      # early risers (bakers, millers, market)
+    else:
+        shift = "night"        # a few night owls
+
+    return {
+        "name": name,
+        "description": desc,
+        "traits": list(traits) + [f"{temp_label.capitalize()}"],
+        "hints": {},
+        "greeting": greeting,
+        "shift": shift,
+        # carried for any downstream tuning / debugging; not read by the engine
+        "_peasant": {"age": age, "trade": trade, "temperament": temp_label,
+                     "hobby": hobby, "concern": concern},
+    }
+
+
+def generate_town_peasants(seed, poi_id, town_name, n_residents, candidate_rooms):
+    """Populate a procedural town with 4-8 ordinary residents (deterministic).
+
+    candidate_rooms is a list of (room_id, room_dict) for the town's rooms; the
+    function assigns each resident to a room (spread across homes, the plaza, and
+    the gate so they are encountered going about their lives), gives them a
+    deterministic identity via generate_peasant, and registers them on the room
+    using the same _npc_keys / npc_obj / npcs pattern as the shopkeepers and
+    special-building staff. Returns a dict {room_id: [npc_key, ...]} of the keys
+    added, so the caller can merge them into its own bookkeeping if needed.
+
+    Deterministic per (seed, poi_id): the same town always has the same people.
+    """
+    if not candidate_rooms:
+        return {}
+    added = {}
+    # Place n_residents folk, allowing more than one per room (a home with a
+    # family, a plaza with a few people about). The ceiling is generous - a
+    # town of 4-8 residents will never come close to it; it only guards against
+    # a pathological caller passing an absurd count.
+    n = max(0, min(int(n_residents), 16))
+    for i in range(n):
+        # Deterministic identity per resident index.
+        npc = generate_peasant(seed, poi_id, salt=f"res{i}")
+        # Spread residents across the candidate rooms (round-robin with a
+        # deterministic offset so they are not all clustered in one room).
+        room_id, room = candidate_rooms[(i + (seed % 3)) % len(candidate_rooms)]
+        npc_key = f"poi_peasant_{poi_id}_{i}"
+        room.setdefault("npcs", []).append(npc_key)
+        room.setdefault("_npc_keys", {})[npc_key] = npc
+        # If the room has no npc_obj yet and this is the first peasant there,
+        # use the peasant as the room's primary npc_obj (the shape _npcs_in_room
+        # and the snapshot expect for a single-NPC room); otherwise the _npc_keys
+        # map carries the rest.
+        if "npc_obj" not in room or room.get("npc_obj") is None:
+            room["npc_obj"] = npc
+        added.setdefault(room_id, []).append(npc_key)
+    return added
+
+
 def time_of_day_description(room, phase_idx, z):
     """Pick the time-of-day description variant for a room.
 
@@ -2327,9 +2703,66 @@ class WorldMap:
         _lc = self.town_rooms.get("0_-2_0")
         if _lc is not None:
             _lc.setdefault("exits", {})["Out"] = f"0_-2_{OVERWORLD_Z}"
+        # v0.8.18: populate the fixed capital with ordinary peasants (deterministic,
+        # seed-tied; lives in memory only, never written back to town_map.json).
+        self._ensure_luminaria_peasants()
         load_ledger()
         load_magic_items()
         self.ledger = LEDGER
+
+
+    def _ensure_luminaria_peasants(self):
+        """v0.8.18: populate the FIXED Luminaria town with ordinary peasants.
+
+        Luminaria is the capital, so it carries a fuller crowd than a backwater
+        hamlet - but still modest, so the hand-written memorable NPCs keep the
+        spotlight. Peasants are injected into the town's ordinary public and
+        residential rooms (the square, the market, the lanes, the quiet quarter)
+        as deterministic _npc_keys entries, keyed off the world seed - so the
+        same townsfolk appear every visit and relationships can stick, and a
+        'reset' (which rolls a new seed) clears them. Special/staffed rooms (the
+        Keep, Temple, Barracks, the inns, the dungeon entrance) are left to their
+        hand-written casts; a peasant is an everyman, not the staff.
+
+        town_rooms reloads fresh from town_map.json each load, so the injected
+        _npc_keys live in memory only and never pollute the committed JSON; this
+        is called once per load and is naturally idempotent (a fresh dict starts
+        empty each time).
+        """
+        # Rooms that get peasants: ordinary public / residential spaces, mapped
+        # to how many to place (a busy square or market gets a couple; a quiet
+        # lane gets one). Total ~10, modest for the capital.
+        _LUM_PEASANT_ROOMS = [
+            ("0_0_0", 2),    # Luminaria Main Square (busy public heart)
+            ("1_0_0", 2),    # The Market District (folk shopping / hawking)
+            ("-1_0_0", 1),   # The Quiet Quarter (residential)
+            ("2_-2_0", 1),   # The Hollow Lane (residential street)
+            ("3_-2_0", 1),   # The Tallow Row (a lane of tradesfolk)
+            ("-2_0_0", 1),   # The Ashen Walk (a walk of the city)
+            ("0_1_0", 1),    # The Keep Gate (transit - folk passing through)
+            ("1_-1_0", 1),   # The Black Candle (a tavern - an evening crowd)
+        ]
+        salt_i = 0
+        for rid, count in _LUM_PEASANT_ROOMS:
+            room = self.town_rooms.get(rid)
+            if room is None:
+                continue
+            for n in range(count):
+                npc = generate_peasant(self.seed, "luminaria",
+                                       salt=f"lum{salt_i}")
+                salt_i += 1
+                # Deterministic, stable key (room + index), so a re-run overwrites
+                # rather than duplicates.
+                key = f"lum_peasant_{rid}_{n}"
+                npcs_list = room.setdefault("npcs", [])
+                if key not in npcs_list:
+                    npcs_list.append(key)
+                room.setdefault("_npc_keys", {})[key] = npc
+                # A room with no npc_obj yet takes its first peasant as the
+                # primary (the shape _npcs_in_room / snapshot expect); the rest
+                # ride in _npc_keys.
+                if room.get("npc_obj") is None:
+                    room["npc_obj"] = npc
 
     def _migrate_world(self, raw):
         """Bring an older world save up to SAVE_VERSION. Old saves are a plain
@@ -3771,6 +4204,26 @@ class WorldMap:
                 nb = (c[0] + dx, c[1] + dy)
                 if nb in cell_by_grid:
                     rooms[rid]["exits"][direction] = cell_by_grid[nb]
+
+        # ---- v0.8.18: populate the town with ordinary residents ----
+        # 4-8 peasants, tied to the town's size tier (a hamlet has a handful of
+        # folk, a city a fuller crowd). They are spread across the homes, the
+        # plaza, and the gate so they are encountered going about their lives,
+        # on believable shifts (the existing shift system governs when each is
+        # present). Deterministic per (seed, poi_id): the same town always has
+        # the same people, so relationships can stick across visits.
+        _RESIDENTS_BY_SIZE = {"hamlet": 4, "village": 5, "town": 7, "city": 8}
+        n_residents = _RESIDENTS_BY_SIZE.get(tier["name"], 5)
+        # Candidate rooms for residents: the homes (where people live), plus the
+        # plaza and the gate (where folk gather / pass through). Special-building
+        # rooms (inn/barracks/temple) and shops already have staff, so they are
+        # excluded here - a peasant is an everyman, not the staff.
+        _STAFF_ROLES = {"shop", "inn", "barracks", "temple"}
+        candidate = [(rid, rooms[rid]) for c, rid in cell_by_grid.items()
+                     if roles.get(c) in ("home", "plaza", "gate")]
+        if candidate:
+            generate_town_peasants(self.seed, rec["id"], town_name,
+                                   n_residents, candidate)
         return rooms
 
     def wipe_floors(self, z_threshold):
@@ -4351,6 +4804,10 @@ class GameEngine:
         # floors at/below the death depth regenerate.
         self.world.seed = random.randint(0, 1000000)
         self.world.generator = DungeonGenerator(self.world.seed)
+        # v0.8.18: re-inject the fixed-capital peasants against the NEW seed so a
+        # reset truly regenerates them (the keys are deterministic, so this
+        # overwrites the old seed's folk rather than duplicating them).
+        self.world._ensure_luminaria_peasants()
         self.world.deepest_death = 0
         self.world._road_tiles = None   # road network is seed-derived; rebuild
         self.world.rooms = {}
@@ -8744,7 +9201,8 @@ class GameEngine:
             npc = NPC(data.get("name", ""), data.get("description", ""),
                       data.get("traits", []), data.get("hints"),
                       location_id=room_id, shop=data.get("shop"),
-                      shift=data.get("shift", "all"))
+                      shift=data.get("shift", "all"),
+                      greeting=data.get("greeting"))
             if not npc.present_in_phase(phase):
                 continue
             if npc.shop and not self.shop_is_open(npc.shop):

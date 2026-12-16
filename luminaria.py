@@ -1669,7 +1669,12 @@ class Game:
     # no embeddings - just a curated slice injected into the conversation sheet
     # so an NPC can recall shared history and regard you accordingly.
     NPC_MEMORY_MAX_FACTS = 5      # keep the last N facts per NPC (FIFO)
-    NPC_MEMORY_RAPPORT_CAP = 5    # rapport clamps to [-cap, +cap]
+    # v0.8.18: raised from 5 to 10 so the deep relationship stages (lover 6,
+    # partner 7, spouse 8) are reachable. Still "harder to build": the LLM judge
+    # gives at most +2 per conversation and +1 for a clearly-kind exchange, so a
+    # full positive rapport takes sustained, genuinely good treatment; a single
+    # cruelty (-2/-3) or a betrayed quest (-3) bites much harder.
+    NPC_MEMORY_RAPPORT_CAP = 10   # rapport clamps to [-cap, +cap]
 
     def _npc_memory(self, npc_name):
         """Return (and lazily create) the memory record for one NPC."""
@@ -1704,6 +1709,12 @@ class Game:
         rec = self._npc_memory(npc_name)
         cap = self.NPC_MEMORY_RAPPORT_CAP
         rec["rapport"] = max(-cap, min(cap, rec.get("rapport", 0) + delta))
+        # v0.8.18: re-evaluate the relationship stage whenever rapport moves.
+        # Regression (betrayal / rock-bottom) is checked FIRST so a bad turn can
+        # pull a stage down; otherwise auto-advance toward the rapport ceiling
+        # (early rungs only - the deep rungs need a deliberate commitment).
+        self._regress_relationship(npc_name)
+        self._advance_relationship(npc_name)
         self.eng.player.save()
 
     def _rapport_word(self, rapport):
@@ -1777,6 +1788,329 @@ class Game:
             fact = (reply.get("content") or "").strip().strip('"\'.').strip()
         if fact and fact.lower() != "none":
             self._remember(npc_name, fact)
+        # 3. v0.8.18: judge how the player TREATED the NPC and nudge rapport.
+        #    One more cheap LLM call against an anchored rubric; the delta is
+        #    bounded and asymmetric (easier to lose than gain). Applied on top of
+        #    any mechanical rapport changes (quests, alms) the conversation may
+        #    have already triggered.
+        delta = self._judge_rapport(npc_name, turns)
+        if delta:
+            self._rapport(npc_name, delta)
+
+    # ---- v0.8.18: LLM-judged rapport (the relationship mechanic) ------------
+    # On farewell, ONE cheap LLM call judges how the player TREATED the NPC and
+    # returns a bounded rapport delta, on top of the existing memory fact. The
+    # rubric is explicit and anchored so a small model scores consistently rather
+    # than drifting. Per Apollo's design: relationships are HARDER to build and
+    # EASIER to destroy - the positive band is narrow (+1 at best for a single
+    # kind exchange, and real warmth accrues only over repeated interaction),
+    # while the negative band is wider (a single cruel or dismissive exchange can
+    # cost -2 or -3). The judge scores TREATMENT only (kind/rude/helpful/
+    # cruel/manipulative), not quest/item mechanics (those move rapport via the
+    # existing mechanical triggers). Rapport lives in player state and survives
+    # death (the party remembers who it works for); it resets only on the 'reset'
+    # command (a new world seed).
+    RAPPORT_JUDGE_MIN = -3   # worst single-conversation score (cruel/betrayal)
+    RAPPORT_JUDGE_MAX = 2    # best single-conversation score (genuinely warm)
+    # Minimum exchanges before a conversation is judged (trivial hi/bye is skipped).
+    RAPPORT_JUDGE_MIN_TURNS = 2
+
+    # The rubric handed to the judge. Anchored with concrete examples so a small
+    # model lands on a consistent integer instead of improvising.
+    _RAPPORT_RUBRIC = (
+        "You judge how the PLAYER treated an NPC in a short roleplay exchange, "
+        "and score the effect on that NPC's regard for the player. Score ONLY "
+        "the player's interpersonal TREATMENT - kindness, respect, warmth, "
+        "helpfulness, genuine interest vs. rudeness, cruelty, mockery, "
+        "dismissiveness, greed, or manipulation. Do NOT score quest or item "
+        "mechanics; those are handled elsewhere.\n\n"
+        "Return a SINGLE integer from -3 to +2, using this rubric:\n"
+        "  +2  Exceptionally warm and generous: genuine kindness, selfless help, "
+        "     or deep respect that would visibly move someone.\n"
+        "  +1  Clearly kind or respectful: warmth, courtesy, real interest, or "
+        "     a helpful word. The normal reward for treating someone well.\n"
+        "   0  Neutral or merely social: small talk, business, or no clear "
+        "     kindness or slight either way.\n"
+        "  -1  Slightly rude or cold: curt, dismissive, self-absorbed, or "
+        "     a small slight.\n"
+        "  -2  Rude or hurtful: mockery, greed, a put-down, or thoughtless "
+        "     cruelty.\n"
+        "  -3  Cruel or betraying: a genuine insult, a betrayal of trust, or "
+        "     deliberate harm to the NPC's feelings or standing.\n\n"
+        "Weigh the WHOLE exchange, not a single line. If the player was merely "
+        "polite or neutral, score 0. Output ONLY the integer - no words, no "
+        "punctuation, no explanation.")
+
+    def _judge_rapport(self, npc_name, turns):
+        """One cheap LLM call: score how the player treated this NPC and return
+        a bounded integer delta (RAPPORT_JUDGE_MIN..MAX). Returns 0 on any error
+        or when the exchange is too thin to judge (a trivial hi/bye should not
+        move the needle). The rubric is anchored so a small model is consistent.
+        """
+        if not turns or len(turns) < self.RAPPORT_JUDGE_MIN_TURNS:
+            return 0
+        if not self.llm_ready:
+            return 0
+        recent = turns[-8:]
+        transcript = "\n".join(
+            f"player: {p}\n{npc_name}: {r}" for p, r in recent)
+        user = (f"An exchange between the player and {npc_name}:\n"
+                f"{transcript}\n\nScore the player's treatment of {npc_name} "
+                f"per the rubric. Output only the integer.")
+        reply = self.llm.chat(
+            [{"role": "system", "content": self._RAPPORT_RUBRIC},
+             {"role": "user", "content": user}],
+            max_tokens=8)
+        if "error" in reply:
+            return 0
+        raw = (reply.get("content") or "").strip()
+        # Parse a single integer; ignore anything the model wrapped in prose.
+        import re as _re
+        m = _re.search(r"-?\d+", raw)
+        if not m:
+            return 0
+        try:
+            score = int(m.group())
+        except ValueError:
+            return 0
+        return max(self.RAPPORT_JUDGE_MIN,
+                   min(self.RAPPORT_JUDGE_MAX, score))
+
+    # ---- v0.8.18: the relationship ladder ----------------------------------
+    # A committed progression that sits ON TOP of rapport. Rapport is the
+    # moment-to-moment regard (it moves with treatment and can drop); the STAGE
+    # is the shape of the relationship (stranger -> ... -> spouse). The early
+    # stages advance automatically as rapport climbs; the deep stages (lover,
+    # partner, spouse) require a deliberate commitment so they are earned, not
+    # ground out. The stage colours the NPC's tone in conversation (via the
+    # sheet) and is sticky: it does not collapse from a single bad day, but it
+    # can regress if rapport bottoms out (betrayal). Lives in player state, so
+    # it survives death and resets only on the 'reset' command (new seed).
+    #
+    # Each stage: (key, min_rapport, label_for_sheet, tone_directive).
+    #   min_rapport is the rapport at which the stage UNLOCKS (auto-advance for
+    #   the early rungs; a gate the deep rungs also check before a commitment).
+    RELATIONSHIP_STAGES = [
+        ("stranger",     0,  "a stranger",
+         "You have only just met. Keep a polite, guarded formality."),
+        ("acquaintance", 1,  "an acquaintance",
+         "You are on nodding terms. Warm but not yet familiar."),
+        ("friend",       3,  "a friend",
+         "You are on friendly terms. Speak with easy warmth and trust."),
+        ("ally",         5,  "an ally",
+         "You are trusted allies. Speak with loyalty and plain candour."),
+        ("lover",        6,  "a lover",
+         "You are romantically involved. Speak with tenderness and intimacy, "
+         "keeping it tasteful and grounded."),
+        ("partner",      7,  "your partner",
+         "You are committed partners. Speak with deep, settled devotion."),
+        ("spouse",       8,  "your spouse",
+         "You are bound as spouses. Speak with the ease and depth of a lifelong "
+         "bond."),
+    ]
+    # Index of each stage for comparison / regression.
+    _REL_STAGE_INDEX = {key: i for i, (key, _mr, _lbl, _tone)
+                        in enumerate(RELATIONSHIP_STAGES)}
+    # The deep stages that require a deliberate commitment (not auto-advance).
+    _REL_COMMITMENT_STAGES = {"lover", "partner", "spouse"}
+    # Rapport at or below which a stage MAY regress (betrayal / long neglect).
+    _REL_REGRESS_RAPPORT = -3
+
+    def _rel_stage_index(self, stage):
+        """Integer index of a stage key (0 = stranger). Unknown -> 0."""
+        return self._REL_STAGE_INDEX.get(stage, 0)
+
+    def _rel_stage_for_rapport(self, rapport):
+        """The highest stage whose rapport threshold rapport has reached (the
+        auto-advance ceiling). Deep commitment stages are NOT returned here -
+        they require a deliberate commitment, so the auto-advance stops at 'ally'."""
+        best = "stranger"
+        for key, min_rap, _lbl, _tone in self.RELATIONSHIP_STAGES:
+            if key in self._REL_COMMITMENT_STAGES:
+                continue
+            if rapport >= min_rap:
+                best = key
+        return best
+
+    def relationship_stage(self, npc_name):
+        """The current relationship stage key for an NPC (default 'stranger')."""
+        return self._npc_memory(npc_name).get("stage", "stranger")
+
+    def _advance_relationship(self, npc_name):
+        """Auto-advance the stage toward its rapport ceiling (early rungs only).
+        Never advances INTO a commitment stage (those need a deliberate act), and
+        never regresses here (regression is handled separately on betrayal).
+        Returns the new stage key if it advanced, else None."""
+        rec = self._npc_memory(npc_name)
+        cur = rec.get("stage", "stranger")
+        cur_i = self._rel_stage_index(cur)
+        # The auto-advance ceiling is the highest non-commitment stage reached.
+        ceiling = self._rel_stage_for_rapport(rec.get("rapport", 0))
+        ceil_i = self._rel_stage_index(ceiling)
+        if ceil_i > cur_i and cur not in self._REL_COMMITMENT_STAGES:
+            rec["stage"] = ceiling
+            self.eng.player.save()
+            return ceiling
+        return None
+
+    def _regress_relationship(self, npc_name):
+        """Regression on betrayal / rock-bottom rapport. A committed stage (lover/
+        partner/spouse) is STICKY - it does not collapse from a single bad day,
+        but sustained betrayal (rapport at the regression floor) can undo it one
+        rung at a time. Returns the new stage key if it regressed, else None."""
+        rec = self._npc_memory(npc_name)
+        cur = rec.get("stage", "stranger")
+        rapport = rec.get("rapport", 0)
+        if rapport > self._REL_REGRESS_RAPPORT:
+            return None
+        cur_i = self._rel_stage_index(cur)
+        if cur_i <= 0:
+            return None
+        # Regress exactly one rung per triggering event (sticky, not a cliff).
+        new_key = self.RELATIONSHIP_STAGES[cur_i - 1][0]
+        rec["stage"] = new_key
+        self.eng.player.save()
+        return new_key
+
+    def _rel_sheet_line(self, npc_name):
+        """The relationship-stage tone line for the conversation sheet, or '' for
+        a stranger (the default tone already covers that). Carries the stage label
+        and its tone directive so the LLM voices the relationship correctly."""
+        stage = self.relationship_stage(npc_name)
+        if stage == "stranger":
+            return ""
+        for key, _mr, label, tone in self.RELATIONSHIP_STAGES:
+            if key == stage:
+                return (f" Your relationship: you are {label}. {tone}")
+        return ""
+
+    def cmd_bond(self, arg=None):
+        """v0.8.18: deliberately deepen a relationship to its next COMMITMENT
+        stage (lover / partner / spouse). The early rungs (acquaintance, friend,
+        ally) advance on their own as rapport climbs; the deep rungs must be
+        earned with a deliberate act, gated on rapport AND the NPC's willingness
+        (judged from the relationship so far). Usage: 'bond <name>'.
+
+        This is the one place the player actively moves a relationship forward;
+        it is deliberately not automatic, so a spouse is chosen, not ground out.
+        """
+        name = (arg or "").strip()
+        here = self._here_rid()
+        npcs = self.eng._npcs_in_room(here)
+        if not name:
+            # No name given: if exactly one NPC is present, use them.
+            if len(npcs) == 1:
+                name = npcs[0].name
+            elif not npcs:
+                ui.warn("Bond with whom? (there is no one here)")
+                return
+            else:
+                ui.warn("Bond with whom? Be specific: 'bond <name>'.")
+                return
+        # Resolve the NPC by name (case-insensitive) among those present.
+        target = None
+        for npc in npcs:
+            if npc.name.lower() == name.lower() or name.lower() in npc.name.lower():
+                target = npc
+                break
+        if target is None:
+            ui.warn(f"You see no '{name}' here to bond with.")
+            return
+        self._attempt_bond(target.name)
+
+    def _here_rid(self):
+        """The current room id as 'x_y_z' from the player position."""
+        p = self.eng.player.data["position"]
+        return f"{p['x']}_{p['y']}_{p['z']}"
+
+    def _attempt_bond(self, npc_name):
+        """Attempt to advance the relationship to the next commitment stage.
+        Gates on rapport, then asks the LLM whether THIS NPC would accept (so a
+        beloved NPC says yes and a merely-pleased one may not). On success the
+        stage is set and the bond is recorded in memory."""
+        rec = self._npc_memory(npc_name)
+        # Sync the stage to its rapport ceiling FIRST, so a bond is judged from
+        # the NPC's true current standing (e.g. rapport 7 means 'ally', ready to
+        # be asked to become a lover) even if auto-advance had not yet run.
+        self._advance_relationship(npc_name)
+        cur = rec.get("stage", "stranger")
+        rapport = rec.get("rapport", 0)
+        cur_i = self._rel_stage_index(cur)
+        # The next stage after the current one.
+        if cur_i + 1 >= len(self.RELATIONSHIP_STAGES):
+            ui.say(f"You and {npc_name} are already bound as far as such things go.")
+            return
+        next_key, min_rap, next_label, _tone = self.RELATIONSHIP_STAGES[cur_i + 1]
+        # Gate: the next stage must be a commitment stage AND rapport must reach
+        # its threshold. (Early rungs auto-advance, so 'bond' is for the deep ones.)
+        if next_key not in self._REL_COMMITMENT_STAGES:
+            ui.say(f"Your bond with {npc_name} deepens on its own as you grow "
+                   f"closer - there is nothing to force here. Keep treating them "
+                   f"well.")
+            return
+        if rapport < min_rap:
+            ui.say(f"{npc_name} does not yet see you as more than "
+                   f"{self._rel_noun_for(cur)}. A bond as {next_label} would mean "
+                   f"more than words - keep walking together a while.")
+            return
+        # Rapport gate passed: ask the LLM whether THIS NPC would accept, given
+        # the relationship so far. Willingness is judged, not guaranteed - a NPC
+        # with enough rapport and goodwill says yes; one who is merely tolerant
+        # may hesitate or refuse.
+        willing = self._judge_bond_willingness(npc_name, next_label)
+        if not willing:
+            ui.say(f"You speak to {npc_name} of binding yourselves together. "
+                   f"They are moved, but not yet - the time is not right. "
+                   f"(Their regard for you is not yet deep enough for this.)")
+            # A rejected bond stings a little: a small rapport ding.
+            self._rapport(npc_name, -1)
+            return
+        # Accepted: set the stage and record it.
+        rec["stage"] = next_key
+        self._remember(npc_name, f"bound together as {next_label}")
+        self.eng.player.save()
+        ui.say(f"{npc_name} takes your hand, and the bond is set. You are "
+               f"{next_label} now.")
+
+    def _rel_noun_for(self, stage):
+        """A plain noun for a stage key, for narration ('a friend', 'an ally')."""
+        for key, _mr, label, _tone in self.RELATIONSHIP_STAGES:
+            if key == stage:
+                return label
+        return "a stranger"
+
+    def _judge_bond_willingness(self, npc_name, next_label):
+        """One cheap LLM call: would this NPC accept a bond as {next_label}, given
+        the rapport and shared history so far? Returns True/False. Fails safe to
+        False on any error (a bond should never be granted by a glitch)."""
+        if not self.llm_ready:
+            # No LLM: fall back to a generous rapport check so the mechanic still
+            # works offline (rapport gate already passed; accept if rapport is
+            # comfortably above the threshold).
+            rec = self._npc_memory(npc_name)
+            return rec.get("rapport", 0) >= 6
+        rec = self._npc_memory(npc_name)
+        facts = rec.get("facts", [])[-3:]
+        history = "; ".join(facts) if facts else "nothing much yet"
+        system = (
+            "You decide whether an NPC in a dark-fantasy roleplay would accept a "
+            "romantic or committed bond (becoming the player's " + next_label +
+            ") from the player. Decide from the NPC's regard and shared history. "
+            "A NPC who is genuinely warm toward the player, with real shared "
+            "history, accepts; a NPC who is merely tolerant, wary, or cold refuses. "
+            "Output exactly yes or no - nothing else.")
+        user = (f"The NPC {npc_name} is being asked to become the player's "
+                f"{next_label}. Their regard for the player: {rec.get('rapport', 0)} "
+                f"(on a -10 to +10 scale). Shared history: {history}. "
+                f"Do they accept? Answer yes or no.")
+        reply = self.llm.chat(
+            [{"role": "system", "content": system},
+             {"role": "user", "content": user}],
+            max_tokens=5)
+        if "error" in reply:
+            return False
+        answer = (reply.get("content") or "").strip().lower()
+        return answer.startswith("y")
 
     def cmd_talk(self, name=None):
         """Conversational sub-loop. Free - never costs an insight charge.
@@ -1804,11 +2138,13 @@ class Game:
         # regard for them. Lets the NPC reference shared history and color its
         # tone. Empty on a first meeting.
         memory_line = self._memory_sheet_line(res["npc_name"])
+        # v0.8.18: the relationship stage colours the tone (stranger -> spouse).
+        rel_line = self._rel_sheet_line(res["npc_name"])
         sheet = (f"NPC: {res['npc_name']}. {res['description']} "
                  f"Traits: {', '.join(res['personality_traits'])}. "
                  f"Knowledge: {knowledge_str} "
                  f"Party: {res.get('party', 'You are speaking with a single adventurer.')}"
-                 + appearance_line + memory_line)
+                 + appearance_line + memory_line + rel_line)
         sys_p = SYSTEM_CONV + "\n" + sheet
         msgs = [{"role": "system", "content": sys_p}]
         ui.warn(f"(conversation with {res['npc_name']} - type your words; 'farewell' to leave)")
@@ -3057,6 +3393,9 @@ class Game:
         "  look      describe the room again\n"
         "  talk      free-flowing conversation with an NPC here (talk <name> to\n"
         "            pick one of several; exit: q)\n"
+        "  bond      deepen a relationship to its next committed stage (lover /\n"
+        "            partner / spouse). Earned, not automatic: needs real rapport\n"
+        "            and the NPC's willingness. (bond <name>)\n"
         "  confer    report your deeds to Lord Raika at the Castle (capped +3, once per sleep)\n"
         "  quest     your current task: quest | quest accept | quest decline |\n"
         "            quest abandon (citizens offer quests to you in 'talk';\n"
@@ -3211,6 +3550,10 @@ class Game:
             self.cmd_get(arg or "")
         elif verb == "talk":
             self.cmd_talk(arg or "")
+        elif verb in ("bond", "court", "woo"):
+            # v0.8.18: deliberately deepen a relationship to its next commitment
+            # stage (lover / partner / spouse), gated on rapport + willingness.
+            self.cmd_bond(arg or "")
         elif verb == "alms":
             res = self.eng.alms(arg)
             (ui.say if res.get("success") else ui.warn)(res.get("message", str(res)))
@@ -3620,6 +3963,18 @@ class Game:
             acts["confess"] = "confess"
         if room_id == E.VIRTUE_DATA.get("beggar_room", "-1_0_0"):
             acts["alms"] = "alms"
+        # --- BOND: light when an NPC here is at a rapport deep enough that a
+        # commitment (lover/partner/spouse) is even possible. The cmd names that
+        # NPC so 'bond' acts on them directly (no "who?" prompt). v0.8.18.
+        _bond_npc = None
+        for _h in hotspots:
+            if _h.get("type") == "npc" and _h.get("name"):
+                _rec = self.eng.player.data.get("npc_memory", {}).get(_h["name"])
+                if _rec and _rec.get("rapport", 0) >= 6:
+                    _bond_npc = _h["name"]
+                    break
+        if _bond_npc:
+            acts["bond"] = "bond " + _bond_npc
         # --- META: always available.
         acts["save"] = "save"
         acts["reset"] = "reset"
