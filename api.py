@@ -292,7 +292,7 @@ class ClaimReq(BaseModel):
 
 
 # ---- app ----
-app = FastAPI(title="LuminariaSUD API", version="0.8.18")
+app = FastAPI(title="LuminariaSUD API", version="0.8.19")
 
 # Serve generated images as static files (v0.4.9 image gen)
 from pathlib import Path as _Path
@@ -773,6 +773,37 @@ def _find_npc_visual(name, npcs_data=None, world=None, player=None):
                 role = h.get("role", "")
                 traits = [role] if role else []
                 return h.get("appearance", ""), (", ".join(traits))
+    # v0.8.18: procedural peasants (and any NPC placed in town rooms) live in
+    # world.town_rooms[*]["_npc_keys"] as dicts - nowhere in npcs.json,
+    # providers, or hirelings. Without this fallback their portraits fall
+    # through to the generic default prompt (everyone looks the same).
+    if world is None:
+        try:
+            world = _current_game().eng.world
+        except Exception:
+            world = None
+    if world is not None:
+        try:
+            town_rooms = getattr(world, "town_rooms", None) or {}
+        except Exception:
+            town_rooms = {}
+        for _rid, _room in town_rooms.items():
+            npc_keys = _room.get("_npc_keys") or {}
+            for _npc in npc_keys.values():
+                # _npc_keys values are dicts with name/description/traits.
+                if isinstance(_npc, dict):
+                    npc_nm = (_npc.get("name") or "").lower().strip()
+                else:
+                    npc_nm = (getattr(_npc, "name", "") or "").lower().strip()
+                if npc_nm == target:
+                    if isinstance(_npc, dict):
+                        desc = _npc.get("description", "") or ""
+                        traits = _npc.get("traits", None) or []
+                    else:
+                        desc = getattr(_npc, "description", "") or ""
+                        traits = getattr(_npc, "traits", None) or []
+                    traits_str = ", ".join(traits) if isinstance(traits, (list, tuple)) else str(traits)
+                    return desc, traits_str
     return "", ""
 
 
