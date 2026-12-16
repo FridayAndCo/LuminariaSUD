@@ -331,7 +331,7 @@
 <body>
 <div id="page-bg"></div>
 <div class="wrap">
-  <header><h1>LUMINARIA</h1><span class="sub">the city that forgets itself</span><span id="busydot" title="the game is working"></span><span id="clock" class="sub" style="margin-left:auto"></span><span id="modebadge" class="sub"></span><span id="mmwrap" class="sub"><button id="minimapbtn" type="button" title="minimap">map on</button></span><span id="musicwrap" class="sub"><button id="musicbtn" type="button" title="procedural music">♪ off</button><input id="musicvol" type="range" min="0" max="100" value="50" title="music volume"></span><span class="sub">v0.8.16</span></header>
+  <header><h1>LUMINARIA</h1><span class="sub">the city that forgets itself</span><span id="busydot" title="the game is working"></span><span id="clock" class="sub" style="margin-left:auto"></span><span id="modebadge" class="sub"></span><span id="mmwrap" class="sub"><button id="minimapbtn" type="button" title="minimap">map on</button></span><span id="musicwrap" class="sub"><button id="musicbtn" type="button" title="procedural music">♪ off</button><input id="musicvol" type="range" min="0" max="100" value="50" title="music volume"></span><span class="sub">v0.8.17</span></header>
   <div id="left">
     <div id="room" class="panel"><h2>Room</h2><div id="roombadge" style="display:none"></div><div id="roomstatus" style="display:none"></div><div id="roombody"></div></div>
     <div id="inv" class="panel"><h2>Inventory</h2><div id="invbody"></div></div>
@@ -506,6 +506,78 @@ let CLIENT_ID = 'luminaria_' + Math.random().toString(36).slice(2,10);
 let _logEvents = [];
 let _debugMode = false;
 function _passesDebug(e){ return _debugMode || !e.debug; }
+
+// ---- v0.8.17: reveal queue (pacing weight) ----
+// Consecutive resolution lines used to land all at once (a combat round dumps
+// ~6 lines in one paint), so details got lost in the wall of text. Now each
+// beat-worthy line is revealed one at a time, a beat apart, so every moment -
+// including the one that kills you - gets room to be processed. Only
+// mechanically important lines get the beat; debug plumbing and the player's
+// own typed answers render instantly. beat_ms/beat_enabled arrive on every
+// /api/events poll (j.presentation) so they are tunable from config.json.
+const BEAT_LEVELS = {say:1, warn:1, bad:1, narration:1, panel:1};
+let _revealQ = [];          // pending events awaiting their beat
+let _beatMs = 400;          // current beat interval (from server config)
+let _beatOn = true;         // master switch (from server config)
+let _revealTimer = null;    // the pump's setTimeout handle
+let _revealRunning = false;
+
+// Is this event a beat-worthy resolution line (vs instant plumbing)?
+function _isBeatEvent(e){
+  if(!e) return false;
+  if(e.level === 'answer') return false;   // the player's own typed input
+  if(e.debug) return false;                // plumbing
+  return !!BEAT_LEVELS[e.level];
+}
+
+// Enqueue an event for reveal. Beat-worthy lines queue up; instant lines
+// (debug/answer) render immediately so plumbing never waits on a beat.
+function _enqueueEvent(e){
+  if(_isBeatEvent(e)){
+    _revealQ.push(e);
+    _pumpReveal();
+  } else {
+    addLine(e);
+  }
+}
+
+// The pump: reveal ONE queued line, then schedule the next after a beat.
+// Option (a): uniform full beat between every resolution line. If the backlog
+// grows deep (a long round outran the reveal), the gap shrinks toward a floor
+// so we never fall unboundedly behind - weight is preserved for normal bursts
+// without letting a 20-line dump lag ten seconds.
+function _pumpReveal(){
+  if(_revealRunning) return;          // a pump is already scheduled/running
+  if(!_revealQ.length){ _revealRunning = false; return; }
+  _revealRunning = true;
+  const step = () => {
+    if(!_revealQ.length){ _revealRunning = false; return; }
+    const e = _revealQ.shift();
+    addLine(e);
+    if(_revealQ.length){
+      // Adaptive: full beat when the queue is shallow; tighten as it deepens so
+      // a long backlog catches up. Floor keeps it from becoming instant.
+      const depth = _revealQ.length;
+      let gap = _beatMs;
+      if(depth > 8) gap = Math.max(120, _beatMs - (depth - 8) * 40);
+      else if(depth > 4) gap = Math.max(200, _beatMs - (depth - 4) * 30);
+      _revealTimer = setTimeout(step, _beatOn ? gap : 0);
+    } else {
+      _revealRunning = false;
+    }
+  };
+  // First line of a fresh burst lands immediately (the action's first result
+  // should feel responsive); the beat separates it from the ones AFTER it.
+  step();
+}
+
+// Flush any remaining queued lines at once (used on reset / mode change so a
+// stale queue never bleeds into a fresh session).
+function _flushReveal(){
+  if(_revealTimer){ clearTimeout(_revealTimer); _revealTimer = null; }
+  while(_revealQ.length){ addLine(_revealQ.shift()); }
+  _revealRunning = false;
+}
 function buildLine(e){
   const d = document.createElement('div');
   if(e.level==='panel'){ d.className='panel-'+(e.kind||'x'); d.textContent=(e.title?('['+e.title+'] '):'')+e.text; }
@@ -896,6 +968,8 @@ function renderActions(s){
 }
 async function doReset(){
   try {
+    _flushReveal();   // v0.8.17: clear any paced-reveal backlog so a stale queue
+                      // never bleeds into the fresh session.
     const r = await fetch('/api/reset',{method:'POST'});
     if(!r.ok){ addLine({level:'warn',text:'(reset failed ('+r.status+'))'}); return; }
     const j = await r.json();
@@ -976,7 +1050,13 @@ async function poll(){
     if(!r.ok){ addLine({level:'warn',text:'[server] '+(r.status)+' - backing off'}); polling = setTimeout(poll, 2000); return; }
     j = await r.json();
   } catch(err) { polling = setTimeout(poll, 700); return; }
-  (j.events||[]).forEach(addLine); cursor = j.cursor;
+  // v0.8.17: read the presentation pacing knobs (fresh every poll).
+  if(j.presentation){
+    if(typeof j.presentation.beat_ms === 'number') _beatMs = j.presentation.beat_ms;
+    if(typeof j.presentation.beat_enabled === 'boolean') _beatOn = j.presentation.beat_enabled;
+  }
+  // v0.8.17: enqueue for paced reveal instead of dumping every line at once.
+  (j.events||[]).forEach(_enqueueEvent); cursor = j.cursor;
   if(j.snapshot) renderSnapshot(j.snapshot);
   if(j.mode){ const mb=$('#modebadge'); if(mb) mb.textContent=(j.mode==='multi'?('multi \u00b7 party '+(j.party_size||'')):'single'); }
   // v0.8.6.1: never steal focus while the first-run setup wizard is open.

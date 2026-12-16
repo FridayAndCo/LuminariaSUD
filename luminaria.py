@@ -48,6 +48,16 @@ DEFAULT_CFG = {
     "max_tokens": 300,
     "disable_thinking": True,
     "improvise_room_types": ["Puzzle"],
+    # v0.8.17: presentation pacing. "beat_ms" is the pause (milliseconds) the
+    # web/terminal insert BETWEEN consecutive resolution lines so each moment
+    # lands with weight instead of arriving as a wall of text. "beat_enabled"
+    # is the master switch. Only mechanically important lines (say/warn/bad/
+    # narration/panel) get the beat; debug plumbing and the player's own typed
+    # answers render instantly. Tunable by feel during playtest.
+    "presentation": {
+        "beat_ms": 400,
+        "beat_enabled": True,
+    },
 }
 
 SYSTEM_NARRATOR = (
@@ -344,6 +354,17 @@ def llm_configured(cfg):
 class Game:
     def __init__(self, cfg):
         self.cfg = cfg
+        # v0.8.17: configure the terminal "beat" (pacing weight between
+        # resolution lines) from the presentation config. Only the terminal
+        # sink has configure(); the API/QueueIO sink paces on the web side.
+        try:
+            _pres = cfg.get("presentation", {}) or {}
+            _sink = ui.SINK
+            if hasattr(_sink, "configure"):
+                _sink.configure(_pres.get("beat_ms", 400),
+                                _pres.get("beat_enabled", True))
+        except Exception:
+            pass
         E.load_ledger()
         self.eng = E.GameEngine()
         self.llm = LLMClient(cfg["api_url"], cfg["model"], cfg.get("api_key", "none"),

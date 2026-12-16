@@ -139,6 +139,21 @@ def _set_busy(v):
     _busy = v
 
 
+def _presentation_cfg():
+    """v0.8.17: the presentation pacing knobs (beat_ms / beat_enabled) for the
+    web reveal queue. Read from the merged config so a config.json override
+    wins over DEFAULT_CFG. Returned on every /api/events poll so the browser
+    always has a fresh value (no separate round-trip)."""
+    try:
+        cfg = L.load_cfg()
+        pres = cfg.get("presentation", {}) or {}
+        beat_ms = int(pres.get("beat_ms", 400))
+        beat_enabled = bool(pres.get("beat_enabled", True))
+    except Exception:
+        beat_ms, beat_enabled = 400, True
+    return {"beat_ms": beat_ms, "beat_enabled": beat_enabled}
+
+
 def _snapshot_safe():
     """Snapshot only when the worker isn't mid-command (avoids torn reads).
 
@@ -277,7 +292,7 @@ class ClaimReq(BaseModel):
 
 
 # ---- app ----
-app = FastAPI(title="LuminariaSUD API", version="0.8.16")
+app = FastAPI(title="LuminariaSUD API", version="0.8.17")
 
 # Serve generated images as static files (v0.4.9 image gen)
 from pathlib import Path as _Path
@@ -348,6 +363,7 @@ def events(cursor: int = 0):
         "mode": _GAME["mode"],
         "party_size": _GAME["party_size"],
         "image_gen_enabled": img_enabled,
+        "presentation": _presentation_cfg(),
         # Always send a snapshot so the panels stay live DURING a command -
         # combat in particular runs for many turns inside one _busy worker
         # call, and the player must see their HP bar move as blows land.

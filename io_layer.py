@@ -30,21 +30,65 @@ This is Phase 1 of the graphical refactor: no behaviour changes, one seam.
 
 import queue
 import threading
+import time
+
+
+# v0.8.17: levels that represent a resolution moment worth a beat of weight
+# in the terminal. debug plumbing never gets one. Mirrors the web BEAT_LEVELS.
+_BEAT_LEVELS = {"say", "warn", "bad", "narration", "panel"}
 
 
 class TerminalIO:
-    """Passthrough sink - reproduces the old print()/input() behaviour."""
+    """Passthrough sink - reproduces the old print()/input() behaviour.
+
+    v0.8.17: a configurable "beat" pause between consecutive resolution lines
+    so each moment lands with weight instead of arriving as a wall of text -
+    the terminal counterpart to the web reveal queue. The FIRST line of a
+    command prints instantly (so an action feels responsive); the beat separates
+    it from the lines AFTER it. debug lines and the prompt reset the beat so a
+    new command always starts clean. beat_ms/beat_enabled are set via
+    configure() by the driver from config.json (presentation section)."""
+
+    def __init__(self):
+        self._beat_ms = 0.0        # seconds between beats (0 = no beat)
+        self._beat_on = True       # master switch
+        self._last_was_beat = False
+
+    def configure(self, beat_ms, beat_enabled):
+        """Set the terminal beat from the merged presentation config.
+        beat_ms is milliseconds; beat_enabled is the master switch."""
+        try:
+            self._beat_ms = max(0.0, float(beat_ms) / 1000.0)
+        except (TypeError, ValueError):
+            self._beat_ms = 0.0
+        self._beat_on = bool(beat_enabled)
+
+    def _beat(self, level, debug):
+        """Sleep before printing a beat-worthy line IF the previous line was
+        also beat-worthy (i.e. there is a gap to create). Returns True if this
+        line counts as a beat (so the caller updates _last_was_beat)."""
+        is_beat = (not debug) and (level in _BEAT_LEVELS)
+        if is_beat and self._last_was_beat and self._beat_on and self._beat_ms > 0:
+            time.sleep(self._beat_ms)
+        return is_beat
 
     def emit(self, level, text, debug=False):
         # debug is ignored here - the terminal always shows everything.
+        is_beat = self._beat(level, debug)
         print(text)
+        self._last_was_beat = is_beat
 
     def panel(self, kind, text, title=None, debug=False):
         # ui.py has already rendered the panel (rich or plain) and just hands
         # us finished text for the terminal. debug is ignored (always shown).
+        is_beat = self._beat("panel", debug)
         print(text)
+        self._last_was_beat = is_beat
 
     def prompt(self, text):
+        # A prompt ends the previous command's output; the next command's first
+        # line should land instantly, so reset the beat state.
+        self._last_was_beat = False
         try:
             return input(text)
         except (EOFError, KeyboardInterrupt):
