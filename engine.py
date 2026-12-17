@@ -9662,15 +9662,28 @@ class GameEngine:
         is what makes a giver-turn-in quest point at the room the giver stands
         in, not their registry key."""
         rid = NPC_ROOM_BY_NAME.get(npc_name)
-        if rid is None:
-            return None
-        for store in (self.world.rooms, getattr(self.world, "town_rooms", {})):
-            if rid in store:
-                return rid
-        for store in (getattr(self.world, "town_rooms", {}), self.world.rooms):
-            for room_id, room in store.items():
-                if rid in (room.get("npcs") or []):
-                    return room_id
+        if rid is not None:
+            for store in (self.world.rooms, getattr(self.world, "town_rooms", {})):
+                if rid in store:
+                    return rid
+            for store in (getattr(self.world, "town_rooms", {}), self.world.rooms):
+                for room_id, room in store.items():
+                    if rid in (room.get("npcs") or []):
+                        return room_id
+        # v0.8.19: procedural peasants are NOT in NPC_ROOM_BY_NAME (they are
+        # generated at runtime and live in town_rooms[*]._npc_keys). Without
+        # this fallback, a fetch quest given by a peasant can never complete
+        # because the turn-in location check always fails.
+        target = (npc_name or "").lower().strip()
+        if target:
+            for room_id, room in (getattr(self.world, "town_rooms", None) or {}).items():
+                for _npc in (room.get("_npc_keys") or {}).values():
+                    if isinstance(_npc, dict):
+                        nm = (_npc.get("name") or "").lower().strip()
+                    else:
+                        nm = (getattr(_npc, "name", "") or "").lower().strip()
+                    if nm == target:
+                        return room_id
         return None
 
     def _quest_on_cooldown(self, qb, tid):

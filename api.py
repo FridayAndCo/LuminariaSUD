@@ -292,7 +292,7 @@ class ClaimReq(BaseModel):
 
 
 # ---- app ----
-app = FastAPI(title="LuminariaSUD API", version="0.8.19")
+app = FastAPI(title="LuminariaSUD API", version="0.8.20")
 
 # Serve generated images as static files (v0.4.9 image gen)
 from pathlib import Path as _Path

@@ -2315,7 +2315,12 @@ class Game:
                 ui.say(f"  Objective: {st['objective']} "
                        f"({st['progress']}/{st['needed']}) - {st['turn_in']}.")
                 if st["done"]:
-                    ui.warn("  The deed is done - make the hand-in.")
+                    _tn = st.get("turn_in_npc")
+                    if _tn:
+                        ui.warn(f"  The deed is done - return to {_tn} to "
+                                f"complete (it resolves automatically).")
+                    else:
+                        ui.warn("  The deed is done.")
                 # A decision (choice step): show the options + how to decide.
                 cur = self.eng._quest_current_step(self.eng._quest_book().get("active") or {})
                 if cur and cur.get("choices") and not cur.get("chosen"):
